@@ -8,6 +8,7 @@
     "files.associations": {
         "*.S": "arm"
     },
+    "git.enableCommitSigning": false,
     // Disable Microsoft C++ extension autocomplete + code analysis
     // We only need it for docs & syntax highlighting. LSP is clangd.
     "C_Cpp.codeAnalysis.runAutomatically": false,
