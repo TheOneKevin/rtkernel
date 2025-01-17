@@ -1,0 +1,10 @@
+{
+   "recommendations": [
+      "dan-c-underwood.arm",
+      "ms-vscode.cpptools",
+      "llvm-vs-code-extensions.vscode-clangd",
+      "vadimcn.vscode-lldb",
+      "twxs.cmake",
+      "kylinideteam.cmake-intellisence"
+   ]
+}

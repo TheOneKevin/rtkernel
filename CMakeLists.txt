@@ -1,5 +1,5 @@
 project(cs452-system)
-cmake_minimum_version(VERSION 3.22)
+cmake_minimum_required(VERSION 3.22)
 
 # Set the C++ standard
 set(CMAKE_CXX_STANDARD 20)
@@ -25,9 +25,9 @@ file(GLOB KERNEL_LIB_SOURCES
 add_executable(rtkernel ${KERNEL_LIB_SOURCES})
 set_target_properties(rtkernel PROPERTIES SUFFIX ".sys")
 target_include_directories(
-        cxkernel PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/lib"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    rtkernel PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/lib"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 include(${CMAKE_CURRENT_SOURCE_DIR}/core/build.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/platform/build.cmake)

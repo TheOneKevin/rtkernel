@@ -29,8 +29,8 @@
     ],
     "clangd.fallbackFlags": [
         "-std=c++20",
-        "-I${workspaceFolder}/include",
-        "-I${workspaceFolder}/lib",
+        "-I${workspaceFolder}/kernel/include",
+        "-I${workspaceFolder}/lib/include",
     ],
     "clangd.enableHover": false
 }

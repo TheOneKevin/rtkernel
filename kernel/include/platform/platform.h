@@ -9,4 +9,10 @@ namespace platform {
     */
    void init();
 
+   /**
+    * @brief
+    * Mask all interrupts in the current core.
+    */
+   void disable_interrupts();
+
 } // namespace platform
