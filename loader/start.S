@@ -1,0 +1,79 @@
+// ***************************************
+// SCTLR_EL1, System Control Register (EL1)
+// Architecture Reference Manual Section D17.2.118
+// ***************************************
+SCTLR_RESERVED = (3 << 28) | (3 << 22) | (1 << 20) | (1 << 11)
+SCTLR_WFE_WFI = (1 << 18) | (1 << 16)
+
+// ***************************************
+// CPACR_EL1, Architectural Feature Access Control Register (EL1)
+// Architecture Reference Manual Section D17.2.30
+// CPTR_EL2, Architectural Feature Trap Register (EL2)
+// Architecture Reference Manual Section D17.2.31
+// ***************************************
+FPEN_TRAP = (3 << 20)
+ZEN_TRAP = (3 << 16)
+
+// ***************************************
+// HCR_EL2, Hypervisor Configuration Register (EL2)
+// Architecture Reference Manual Section D17.2.48
+// ***************************************
+HCR_RW = (1 << 31)
+
+// ***************************************
+// SPSR_EL2, Saved Program Status Register (EL2)
+// Architecture Reference Manual Section C5.2.19
+// ***************************************
+SPSR_MASK_ALL = (11 << 6) // mask D,I,F
+SPSR_EL1 = (5 << 0) // EL1 with SP_EL1
+
+// Ensure the linker puts this at the start of the image
+.section ".text.boot"
+.global _start
+_start:
+   // If this is not Core 0, exit to wfe-loop
+   mrs x0, mpidr_el1
+   and x0, x0, #3
+   cbnz x0, exit
+
+   // Are we already in EL1?
+   mrs x1, CurrentEL
+   and x1, x1, #8
+   cbz x1, el1_entry
+
+   // Disable EL1 trap on FP/SIMD/SVE instructions
+   ldr x2, =(FPEN_TRAP | ZEN_TRAP)
+   msr cptr_el2, x2
+
+   // Set execution state for EL1 to AArch64
+   ldr x3, =HCR_RW
+   msr hcr_el2, x3
+
+   // Switch to EL1 by fake exception return
+   ldr x4, =(SPSR_MASK_ALL | SPSR_EL1)
+   msr spsr_el2, x4
+   adr x5, el1_entry
+   msr elr_el2, x5
+
+   // Jump to el1_entry
+   eret
+
+el1_entry:
+   // Configure processor
+   ldr x0, =(SCTLR_RESERVED | SCTLR_WFE_WFI)
+   msr sctlr_el1, x0
+
+   // Disable EL0 trap on FP/SIMD/SVE instructions
+   ldr x1, =(FPEN_TRAP | ZEN_TRAP)
+   msr cpacr_el1, x1
+
+   // Initialize SP (initial stack below text here)
+   movk x2, 0x2000, lsl 16
+   mov sp, x2
+    
+   // Branch and link to main routine in C/C++
+   bl loader_main
+
+exit:
+   wfe
+   b exit
