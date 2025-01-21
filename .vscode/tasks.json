@@ -1,0 +1,16 @@
+{
+   // See https://go.microsoft.com/fwlink/?LinkId=733558
+   // for the documentation about the tasks.json format
+   "version": "2.0.0",
+   "tasks": [
+      {
+         "label": "(Re)-Configure CMake project",
+         "type": "shell",
+         "command": "rm -rf build && cmake -DCMAKE_C_COMPILER=/usr/bin/clang-15 -DCMAKE_CXX_COMPILER=/usr/bin/clang++-15 -DCMAKE_ASM_COMPILER=/usr/bin/llvm-mc-15 . -B build",
+         "options": {
+            "cwd": "${workspaceFolder}"
+         },
+         "problemMatcher": []
+      }
+   ]
+}

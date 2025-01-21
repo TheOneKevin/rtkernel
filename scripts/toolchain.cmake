@@ -1,23 +1,63 @@
+# FIXME(kevin): Detect latest Clang + Objcopy versions too
+set(MY_OBJCOPY_EXEC_PATH /usr/bin/llvm-objcopy-15)
+
 # Check that we are using LLVM/Clang instead of GCC
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
    message(FATAL_ERROR "CMake is not configured to use Clang.")
-elseif(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER 14)
-   message(CHECK_FAIL "Cannot find Clang >= 14. Found ${CMAKE_CXX_COMPILER_VERSION}")
+elseif(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 15)
+   message(STATUS "Success! Found clang version ${CMAKE_CXX_COMPILER_VERSION}")
 else()
-   message(CHECK_FAIL "Success! Found version ${CMAKE_CXX_COMPILER_VERSION}")
+   message(FATAL_ERROR "Cannot find Clang >= 14. Found ${CMAKE_CXX_COMPILER_VERSION}")
 endif()
 
+# Fake the assembler version, this has to be put before enable_language. We
+# want to fake it because otherwise CMake takes forever to configure.
+set(CMAKE_ASM_COMPILER_ID Clang)
+
+# Enable C, C++ and Assembly
+enable_language(C CXX ASM)
+
+# Construct the linker flags
 set(STANDARD_LINKER_FLAGS
-   -lgcc -nostdlib -ffreestanding -g -gdwarf-4
+   # Link in a freestanding environment
+   -nostdlib -ffreestanding
+   # Emit and keep debug symbols
+   -g -gdwarf-4
+   # Define the architecture
+   --target=aarch64-none-elf
+   # Force static linkage
+   -fno-pie -static -Xlinker --apply-dynamic-relocs
+   # Force clang to use ld.lld-*
+   -fuse-ld=lld
 )
+
+# Force the linker to use Clang frontend, because flags are easier to set
+set(CMAKE_LINKER ${CMAKE_CXX_COMPILER})
+set(CMAKE_CXX_LINK_EXECUTABLE
+   "<CMAKE_LINKER> <LINK_FLAGS> <OBJECTS> -o <TARGET> <CMAKE_CXX_LINK_FLAGS>"
+)
+set(CONFIG_USE_PRIVATE_LIBGCC TRUE)
+
+# Construct compiler flags
 set(STANDARD_CXX_FLAGS
    # Compile with all the warnings
    -Wall -Wextra -Werror
-
-   -fno-rtti -fno-exceptions -nostdinc++
-   -fno-omit-frame-pointer -fno-stack-protector
-   -ffreestanding -mno-red-zone
-)
-set(DEBUG_CXX_FLAGS
+   # Define the architecture
+   --target=aarch64-none-elf
+   # Enable freestanding environment
+   -ffreestanding -nostdinc++ -nostdlib++
+   # Disable RTTI and C++ Exceptions
+   -fno-rtti -fno-exceptions
+   # Disable general architecture features
+   -fno-omit-frame-pointer -fno-stack-protector -mno-red-zone -mgeneral-regs-only
+   # Extra linking options
+   -fno-pie -static
+   # Emit and keep debug symbols
    -g -gdwarf-4 -Og
 )
+
+# Configure assembler command to use llvm-mc-*
+string(JOIN " " STANDARD_ASM_FLAGS
+   -n --assemble --filetype=obj --arch=aarch64 --mcpu=cortex-a72
+)
+set(CMAKE_ASM_COMPILE_OBJECT "<CMAKE_ASM_COMPILER> ${STANDARD_ASM_FLAGS} <SOURCE> -o <OBJECT>")

@@ -1,5 +1,5 @@
-project(cs452-system)
 cmake_minimum_required(VERSION 3.22)
+project(cs452-system)
 
 # Set the C++ standard
 set(CMAKE_CXX_STANDARD 20)
@@ -13,6 +13,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
 
 # Define the bootloader target
 add_executable(rtloader "")
+set_target_properties(rtloader PROPERTIES SUFFIX ".elf")
 include(${CMAKE_CURRENT_SOURCE_DIR}/loader/build.cmake)
 
 # Gather the kernel library sources
@@ -22,12 +23,20 @@ file(GLOB KERNEL_LIB_SOURCES
 )
 
 # Define the kernel target
-add_executable(rtkernel ${KERNEL_LIB_SOURCES})
-set_target_properties(rtkernel PROPERTIES SUFFIX ".sys")
-target_include_directories(
-    rtkernel PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/lib"
-    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+# add_executable(rtkernel ${KERNEL_LIB_SOURCES})
+# set_target_properties(rtkernel PROPERTIES SUFFIX ".elf")
+# target_include_directories(
+#     rtkernel PRIVATE
+#     "${CMAKE_CURRENT_SOURCE_DIR}/lib"
+#     "${CMAKE_CURRENT_SOURCE_DIR}/include"
+# )
+# include(${CMAKE_CURRENT_SOURCE_DIR}/core/build.cmake)
+# include(${CMAKE_CURRENT_SOURCE_DIR}/platform/build.cmake)
+
+# Create the image file
+add_custom_target(
+    kernel8.img ALL
+    COMMAND ${MY_OBJCOPY_EXEC_PATH} rtloader.elf -O binary kernel8.img
+    DEPENDS rtloader
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
-include(${CMAKE_CURRENT_SOURCE_DIR}/core/build.cmake)
-include(${CMAKE_CURRENT_SOURCE_DIR}/platform/build.cmake)

@@ -1,33 +1,30 @@
-// ***************************************
+/* ===--------------------------------------------------------------------=== */
+// Constants
+/* ===--------------------------------------------------------------------=== */
+
 // SCTLR_EL1, System Control Register (EL1)
 // Architecture Reference Manual Section D17.2.118
-// ***************************************
 SCTLR_RESERVED = (3 << 28) | (3 << 22) | (1 << 20) | (1 << 11)
 SCTLR_WFE_WFI = (1 << 18) | (1 << 16)
 
-// ***************************************
-// CPACR_EL1, Architectural Feature Access Control Register (EL1)
-// Architecture Reference Manual Section D17.2.30
 // CPTR_EL2, Architectural Feature Trap Register (EL2)
 // Architecture Reference Manual Section D17.2.31
-// ***************************************
 FPEN_TRAP = (3 << 20)
 ZEN_TRAP = (3 << 16)
 
-// ***************************************
 // HCR_EL2, Hypervisor Configuration Register (EL2)
 // Architecture Reference Manual Section D17.2.48
-// ***************************************
 HCR_RW = (1 << 31)
 
-// ***************************************
 // SPSR_EL2, Saved Program Status Register (EL2)
 // Architecture Reference Manual Section C5.2.19
-// ***************************************
 SPSR_MASK_ALL = (11 << 6) // mask D,I,F
 SPSR_EL1 = (5 << 0) // EL1 with SP_EL1
 
-// Ensure the linker puts this at the start of the image
+/* ===--------------------------------------------------------------------=== */
+// Section .text.boot
+/* ===--------------------------------------------------------------------=== */
+
 .section ".text.boot"
 .global _start
 _start:
@@ -68,7 +65,7 @@ el1_entry:
    msr cpacr_el1, x1
 
    // Initialize SP (initial stack below text here)
-   movk x2, 0x2000, lsl 16
+   ldr x2, =stack_top_
    mov sp, x2
     
    // Branch and link to main routine in C/C++
@@ -77,3 +74,14 @@ el1_entry:
 exit:
    wfe
    b exit
+
+/* ===--------------------------------------------------------------------=== */
+// Section .bootloader_stack
+/* ===--------------------------------------------------------------------=== */
+
+.section ".bootloader.stack"
+.align 16
+
+stack_bottom_:
+   .zero 4096
+stack_top_:

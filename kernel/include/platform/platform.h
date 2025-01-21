@@ -13,6 +13,6 @@ namespace platform {
     * @brief
     * Mask all interrupts in the current core.
     */
-   void disable_interrupts();
+   static inline void disable_interrupts() { asm volatile("wfe"); }
 
 } // namespace platform
