@@ -1,5 +1,7 @@
 # FIXME(kevin): Detect latest Clang + Objcopy versions too
-set(MY_OBJCOPY_EXEC_PATH /usr/bin/llvm-objcopy-15)
+if(NOT DEFINED MY_OBJCOPY_EXEC_PATH)
+   set(MY_OBJCOPY_EXEC_PATH /usr/bin/llvm-objcopy-15)
+endif()
 
 # Check that we are using LLVM/Clang instead of GCC
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -14,6 +16,10 @@ endif()
 # want to fake it because otherwise CMake takes forever to configure.
 set(CMAKE_ASM_COMPILER_ID Clang)
 
+# Do not let CMake add these stupid flags
+set(CMAKE_C_LINK_FLAGS "")
+set(CMAKE_CXX_LINK_FLAGS "")
+
 # Enable C, C++ and Assembly
 enable_language(C CXX ASM)
 
@@ -24,7 +30,7 @@ set(STANDARD_LINKER_FLAGS
    # Emit and keep debug symbols
    -g -gdwarf-4
    # Define the architecture
-   --target=aarch64-linux-elf
+   --target=aarch64-none-elf
    # Force static linkage
    -fno-pie -static -Xlinker --apply-dynamic-relocs
    # Force clang to use ld.lld-*
@@ -43,7 +49,7 @@ set(STANDARD_CXX_FLAGS
    # Compile with all the warnings
    -Wall -Wextra -Werror
    # Define the architecture
-   --target=aarch64-linux-elf
+   --target=aarch64-none-elf
    # Enable freestanding environment
    -ffreestanding -nostdinc++ -nostdlib++
    # Disable RTTI and C++ Exceptions
@@ -58,6 +64,6 @@ set(STANDARD_CXX_FLAGS
 
 # Configure assembler command to use llvm-mc-*
 string(JOIN " " STANDARD_ASM_FLAGS
-   -n --assemble --filetype=obj --arch=aarch64 --mcpu=cortex-a72
+   -n --assemble --filetype=obj --triple=aarch64-none-elf
 )
 set(CMAKE_ASM_COMPILE_OBJECT "<CMAKE_ASM_COMPILER> ${STANDARD_ASM_FLAGS} <SOURCE> -o <OBJECT>")

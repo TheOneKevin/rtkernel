@@ -34,4 +34,8 @@
         "-I${workspaceFolder}/lib/include",
     ],
     "clangd.enableHover": false,
+    // Do not let CMake extension configure the projects
+    "cmake.automaticReconfigure": false,
+    "cmake.configureOnEdit": false,
+    "cmake.configureOnOpen": false
 }
