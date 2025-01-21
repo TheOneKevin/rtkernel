@@ -7,17 +7,42 @@
          "label": "(Re)-Configure CMake project",
          "type": "shell",
          "osx": {
-            "command": "rm -rf build && cmake -DCMAKE_C_COMPILER=/opt/homebrew/Cellar/llvm/19.1.6/bin/clang -DCMAKE_CXX_COMPILER=/opt/homebrew/Cellar/llvm/19.1.6/bin/clang++ -DCMAKE_ASM_COMPILER=/opt/homebrew/Cellar/llvm/19.1.6/bin/llvm-mc . -B build",
-
+            "command": [
+               "rm -rf build &&",
+               "cmake",
+               "-DCMAKE_C_COMPILER=/opt/homebrew/Cellar/llvm/19.1.6/bin/clang",
+               "-DCMAKE_CXX_COMPILER=/opt/homebrew/Cellar/llvm/19.1.6/bin/clang++",
+               "-DCMAKE_ASM_COMPILER=/opt/homebrew/Cellar/llvm/19.1.6/bin/llvm-mc",
+               ". -B build"
+            ]
          },
          "linux": {
-            "command": "rm -rf build && cmake -DCMAKE_C_COMPILER=/usr/bin/clang-15 -DCMAKE_CXX_COMPILER=/usr/bin/clang++-15 -DCMAKE_ASM_COMPILER=/usr/bin/llvm-mc-15 . -B build",
-
+            "command": [
+               "rm -rf build &&",
+               "cmake",
+               "-DCMAKE_C_COMPILER=/usr/bin/clang-15",
+               "-DCMAKE_CXX_COMPILER=/usr/bin/clang++-15",
+               "-DCMAKE_ASM_COMPILER=/usr/bin/llvm-mc-15",
+               " . -B build"
+            ]
          },
          "options": {
             "cwd": "${workspaceFolder}"
          },
          "problemMatcher": []
+      },
+      {
+         "label": "Make",
+         "type": "shell",
+         "command": "make -C build",
+         "options": {
+            "cwd": "${workspaceFolder}"
+         },
+         "problemMatcher": "$gcc",
+         "group": {
+            "kind": "build",
+            "isDefault": true
+         }
       }
    ]
 }

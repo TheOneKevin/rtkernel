@@ -33,5 +33,5 @@
         "-I${workspaceFolder}/kernel/include",
         "-I${workspaceFolder}/lib/include",
     ],
-    "clangd.enableHover": false
+    "clangd.enableHover": false,
 }
