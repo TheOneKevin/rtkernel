@@ -1,31 +1,28 @@
 #pragma once
 
-#include <cxx/linked_list.h>
+#include <libkernel/string.h>
+#include <cxx/priority_queue.h>
 
 namespace core::thread {
 
-   typedef void (*ThreadEntryFunction)();
+   using EntryFunction = void(*)();
 
-   struct Thread : cxx::IntrusiveListNode<Thread, 2> {
-      char name[32];
+   struct Thread : public cxx::IntrusivePQueueNode<Thread> {
+      char name[32]; 
       int thread_id;
-      int priority;
-      ThreadEntryFunction entry;
-      void* stack;
+      void* stack_ptr;
       size_t stack_size;
+      EntryFunction entry;
+
+      Thread(const char* name, int thread_id, void* stack_ptr,
+             size_t stack_size, EntryFunction entry, int priority);
+      ~Thread() = default;
    };
 
    /**
-    * @brief
-    * List of all tasks, including ones that are not active, but still
-    * alive (i.e., in other parts of the lifecycle)
+    * @brief 
+    * Priority queue for all active threads.
     */
-   extern cxx::IntrusiveList<Thread, 0> g_thread_list;
-
-   /**
-    * @brief
-    * List of all active/running tasks
-    */
-   extern cxx::IntrusiveList<Thread, 1> g_active_queue;
+   extern cxx::IntrusivePQueue<Thread> thread_pqueue;
 
 } // namespace core::thread
