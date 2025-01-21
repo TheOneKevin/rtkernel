@@ -24,7 +24,7 @@ set(STANDARD_LINKER_FLAGS
    # Emit and keep debug symbols
    -g -gdwarf-4
    # Define the architecture
-   --target=aarch64-none-elf
+   --target=aarch64-linux-elf
    # Force static linkage
    -fno-pie -static -Xlinker --apply-dynamic-relocs
    # Force clang to use ld.lld-*
@@ -43,7 +43,7 @@ set(STANDARD_CXX_FLAGS
    # Compile with all the warnings
    -Wall -Wextra -Werror
    # Define the architecture
-   --target=aarch64-none-elf
+   --target=aarch64-linux-elf
    # Enable freestanding environment
    -ffreestanding -nostdinc++ -nostdlib++
    # Disable RTTI and C++ Exceptions
