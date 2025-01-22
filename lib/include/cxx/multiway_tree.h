@@ -10,10 +10,10 @@ namespace cxx {
    // has_member_numberofways_
 
    namespace {
-      template <class, class = void>
+      template <typename, typename = void>
       struct has_member_numberofways_ : cxx::false_type {};
 
-      template <class T>
+      template <typename T>
       struct has_member_numberofways_<T, cxx::void_t<decltype(&T::NumberOfWays)>>
             : cxx::true_type {};
    }; // namespace
@@ -191,7 +191,7 @@ namespace cxx {
          Base::set_child_unsafe(parent, child, idx);
       }
       Result<T*> remove_child(T* parent, int idx) { return Base::remove_child_unsafe(parent, idx); }
-      Result<void> clear(Base::FreeNodeFunction free) { Base::clear_unsafe(free); }
+      Result<void> clear(typename Base::FreeNodeFunction free) { Base::clear_unsafe(free); }
    };
 
 } // namespace cxx

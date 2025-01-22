@@ -8,7 +8,7 @@ namespace cxx {
    //===-------------------------------------------------------------------===//
    // IntrusivePQueueNode
 
-   template <class T>
+   template <typename T>
    class IntrusivePQueueNode : public IntrusiveTreeNode<T> {
    public:
       IntrusivePQueueNode(int priority) : priority(priority){};
@@ -26,11 +26,11 @@ namespace cxx {
    // IntrusivePQueueInternal
    // Smaller "priority" value means higher priority.
 
-   template <class T>
+   template <typename T>
    class IntrusivePQueueInternal : public IntrusiveTreeInternal<T> {
    protected:
       using InternelBase = IntrusiveTreeInternal<T>;
-      using FreeNodeFunction = InternelBase::FreeNodeFunction;
+      using FreeNodeFunction = typename InternelBase::FreeNodeFunction;
 
       size_t count;
 
@@ -293,7 +293,7 @@ namespace cxx {
       T* top() const { return Base::top(); }
       Result<void> push(T* node) { return Base::push(node); }
       Result<T*> pop() { return Base::pop(); }
-      Result<void> clear(Base::FreeNodeFunction free) { return Base::clear_unsafe(free); }
+      Result<void> clear(typename Base::FreeNodeFunction free) { return Base::clear_unsafe(free); }
    };
 
 } // namespace cxx

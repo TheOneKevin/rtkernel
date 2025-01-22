@@ -1,6 +1,6 @@
 #pragma once
 
-#include <libkernel/string.h>
+#include <cxx/string.h>
 #include <cxx/priority_queue.h>
 
 namespace core::thread {
