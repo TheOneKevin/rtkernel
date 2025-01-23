@@ -1,8 +1,10 @@
-#include "legacy_platform.h"
+#include "platform/platform.h"
+#include "platform/legacy_platform.h"
+#include "libkernel/stdio.h"
 
 extern "C" void loader_main() {
    platform::legacy::gpio_init();
-   platform::legacy::uart_config_and_enable(platform::legacy::CONSOLE);
-   platform::legacy::uart_puts(platform::legacy::CONSOLE, "Hello, World!\n");
+   platform::init_uart0();
+   libkernel::out("Hello, World %d!\n", 100);
    for(;;);
 }

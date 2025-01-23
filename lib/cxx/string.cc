@@ -2,7 +2,7 @@
 
 using namespace cxx;
 
-int strlen(const char *str) {
+int cxx::strlen(const char *str) {
    int len = 0;
    while(*str) {
       len++;
@@ -12,7 +12,7 @@ int strlen(const char *str) {
    return len;
 }
 
-int strcmp(const char *str1, const char *str2) {
+int cxx::strcmp(const char *str1, const char *str2) {
    while(*str1 && *str2) {
       if(*str1 != *str2) {
          return *str1 - *str2;
@@ -24,7 +24,7 @@ int strcmp(const char *str1, const char *str2) {
    return *str1 - *str2;
 }
 
-void strcpy(char *dest, const char *src) {
+void cxx::strcpy(char *dest, const char *src) {
    while(*src) {
       *dest = *src;
       dest++;
@@ -33,7 +33,7 @@ void strcpy(char *dest, const char *src) {
    *dest = '\0';
 }
 
-void strcat(char *dest, const char *src) {
+void cxx::strcat(char *dest, const char *src) {
    while(*dest) {
       dest++;
    }
@@ -45,7 +45,7 @@ void strcat(char *dest, const char *src) {
    *dest = '\0';
 }
 
-char *strtok(char *str, const char *delim) {
+char *cxx::strtok(char *str, const char *delim) {
    static char *last = NULL;
 
    if(str) {
@@ -97,7 +97,7 @@ char *strtok(char *str, const char *delim) {
    return token_start;
 }
 
-void *memset(void *ptr, int ch, size_t len) {
+void *cxx::memset(void *ptr, int ch, size_t len) {
    char *p = (char *)ptr;
    while(len--) {
       *p = ch;

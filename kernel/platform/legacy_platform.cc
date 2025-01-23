@@ -1,7 +1,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 
-#include "legacy_platform.h"
+#include "platform/legacy_platform.h"
 
 static char* const MMIO_BASE = (char*)0xFE000000;
 
