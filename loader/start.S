@@ -15,6 +15,7 @@ ZEN_TRAP = (3 << 16)
 // HCR_EL2, Hypervisor Configuration Register (EL2)
 // Architecture Reference Manual Section D17.2.48
 HCR_RW = (1 << 31)
+HCR_E2H = (1 << 34)
 
 // SPSR_EL2, Saved Program Status Register (EL2)
 // Architecture Reference Manual Section C5.2.19
@@ -43,6 +44,9 @@ _start:
    msr cptr_el2, x2
 
    // Set execution state for EL1 to AArch64
+   // NOTE: This also clears the E2H bit of the register. This puts
+   // the processor into "D8.1.2.1 Non-secure EL1&0 translation regime"
+   // with Secure EL2 disabled.
    ldr x3, =HCR_RW
    msr hcr_el2, x3
 

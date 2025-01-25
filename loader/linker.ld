@@ -35,5 +35,6 @@ SECTIONS
       *(.bootloader_stack)
    }
 
+   . = ALIGN(4k);
    loader_end_ = .;
 }
