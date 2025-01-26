@@ -114,8 +114,8 @@ namespace cxx {
          }
 
          // insert the node to the end position (left most)
-         int insert_heap_idx = count + 1;
-         int parent_heap_idx = insert_heap_idx / 2;
+         size_t insert_heap_idx = count + 1;
+         size_t parent_heap_idx = insert_heap_idx / 2;
          T* insert_parent = get_node_by_heap_index(parent_heap_idx);
 
          node->parent = insert_parent;
@@ -372,13 +372,13 @@ namespace cxx {
        * Note that heap_idx has no relation to Node::idx. Node::idx represents the
        * idx of the node in its parent's children array (0 or 1 in this case).
        */
-      T* get_node_by_heap_index(int heap_idx) {
+      T* get_node_by_heap_index(size_t heap_idx) {
          if (heap_idx <= 0 || heap_idx > count || !root) return nullptr;
          if (heap_idx == 1) return root;
 
-         int parent_heap_idx = heap_idx / 2;
+         size_t parent_heap_idx = heap_idx / 2;
          T* parent = get_node_by_heap_index(parent_heap_idx);
-         int child_idx = (heap_idx % 2 == 0) ? 0 : 1;
+         size_t child_idx = (heap_idx % 2 == 0) ? 0 : 1;
          return parent->children[child_idx];
       }
    };
