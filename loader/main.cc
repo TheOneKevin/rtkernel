@@ -5,6 +5,8 @@
 #include "platform/legacy_platform.h"
 #include "platform/platform.h"
 
+extern "C" void kernel_main();
+
 /**
  * @brief
  * Table descriptor for 4KiB granule and 48-bit output address.
@@ -73,6 +75,36 @@ static inline void write_tcr_el1(uint64_t value) {
    asm volatile("MSR TCR_EL1, %0" ::"r"(value)); //
 }
 
+static inline uint64_t read_ttbr0_el1() {
+   uint64_t value;
+   asm volatile("MRS %0, TTBR0_EL1" : "=r"(value));
+   return value;
+}
+
+static inline void write_ttbr0_el1(uint64_t value) {
+   asm volatile("MSR TTBR0_EL1, %0" ::"r"(value));
+}
+
+static inline uint64_t read_ttbr1_el1() {
+   uint64_t value;
+   asm volatile("MRS %0, TTBR1_EL1" : "=r"(value));
+   return value;
+}
+
+static inline void write_ttbr1_el1(uint64_t value) {
+   asm volatile("MSR TTBR1_EL1, %0" ::"r"(value));
+}
+
+static inline uint64_t read_id_aa64mmfr1_el1() {
+   uint64_t value;
+   asm volatile("MRS %0, ID_AA64MMFR1_EL1" : "=r"(value));
+   return value;
+}
+
+static inline void write_mair_el1(uint64_t value) {
+   asm volatile("MSR MAIR_EL1, %0" ::"r"(value)); //
+}
+
 extern "C" void loader_main() {
    platform::legacy::gpio_init();
    platform::init_uart0();
@@ -80,10 +112,28 @@ extern "C" void loader_main() {
    libkernel::out("There are %llu bytes in 1 GiB.\r\n", 1_GiB);
    libkernel::out("Loader ranges from 0x%llX to 0x%llX.\r\n", &loader_begin_, &loader_end_);
    libkernel::out("TCR_EL1 = 0x%llX\r\n", read_tcr_el1());
-   write_tcr_el1((0b10ULL << 30 /* Set TG1 = 0b10 => 4KB graunlarity for TTBR1 */) |
-                 (0b10000ULL << 16 /* Set T1SZ = 16 => 48bit virtual address for TTBR0 */) |
-                 (0b00ULL << 14 /* Set TG0 = 0b00 => 4KB graunlarity for TTBR0 */) |
-                 (0b10000ULL /* Set T0SZ = 16 => 48bit virtual address for TTBR0 */));
+   libkernel::out("ID_AA64MMFR1_EL1 = 0x%llX\r\n", read_id_aa64mmfr1_el1());
+   (void)&write_ttbr0_el1;
+   (void)&write_ttbr1_el1;
+   (void)&read_ttbr0_el1;
+   (void)&read_ttbr1_el1;
+   write_tcr_el1(
+         // Set TG1 = 0b10 => 4KB graunlarity for TTBR1
+         (0b10ULL << 30) |
+         // Set T1SZ = 16 => 48bit virtual address for TTBR0
+         (0b10000ULL << 16) |
+         // Set TG0 = 0b00 => 4KB graunlarity for TTBR0
+         (0b00ULL << 14) |
+         // Set T0SZ = 16 => 48bit virtual address for TTBR0
+         (0b10000ULL));
+   write_mair_el1(
+         // Entry 0: Device type, nG/nR/nE
+         //          non-Gather, non-Reorder, non-Eary-Write-Ack
+         (0b0000'0000) |
+         // Entry 1: Normal type
+         //          Inner Write-Back, Read + Write Allocates
+         //          Outer Write-Back, Read + Write Allocates
+         (0b1111'1111 << 8));
    libkernel::out("TCR_EL1 = 0x%llX\r\n", read_tcr_el1());
-   for(;;);
+   kernel_main();
 }

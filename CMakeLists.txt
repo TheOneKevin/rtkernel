@@ -22,10 +22,8 @@ file(GLOB KERNEL_LIB_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/lib/kernel/*.cc"
 )
 
-# Gather the user program sources
-file(GLOB USER_PROGRAM_SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/user/*.cc"
-)
+# Build the user programs
+include(${CMAKE_CURRENT_SOURCE_DIR}/userspace/build.cmake)
 
 # Define the kernel target
 # add_executable(rtkernel ${KERNEL_LIB_SOURCES})
@@ -35,8 +33,8 @@ file(GLOB USER_PROGRAM_SOURCES
 #     "${CMAKE_CURRENT_SOURCE_DIR}/lib"
 #     "${CMAKE_CURRENT_SOURCE_DIR}/include"
 # )
-# include(${CMAKE_CURRENT_SOURCE_DIR}/core/build.cmake)
-# include(${CMAKE_CURRENT_SOURCE_DIR}/platform/build.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/build.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/platform/build.cmake)
 
 # Create the image file
 add_custom_target(
