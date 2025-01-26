@@ -1,24 +1,59 @@
 #pragma once
 
-#include <cxx/multiway_tree.h>
 #include <stddef.h>
+#include <cxx/type_traits.h>
+#include <libkernel/assert.h>
 
 namespace cxx {
 
    //===-------------------------------------------------------------------===//
+   // has_member_IsIntrusivePQueueNode_
+
+   namespace {
+      template <typename, typename = void>
+      struct has_member_IsIntrusivePQueueNode_ : cxx::false_type {};
+
+      template <typename T>
+      struct has_member_IsIntrusivePQueueNode_<T,
+         cxx::void_t<decltype(&T::IsIntrusivePQueueNode)>> : cxx::true_type {};
+   }; // namespace
+
+   //===-------------------------------------------------------------------===//
    // IntrusivePQueueNode
 
+   /**
+    * @brief A node for an intrusive priority queue. Classes that want to be
+    *        used in an intrusive priority queue must inherit from this class.
+    *
+    * @tparam T The type of the node. If T is a RefPtr, then T is the type of the
+    *           RefPtr, otherwise T is the type of the pointer.
+    */
    template <typename T>
-   class IntrusivePQueueNode : public IntrusiveTreeNode<T> {
+   class IntrusivePQueueNode {
    public:
-      IntrusivePQueueNode(int priority) : priority(priority){};
+      static constexpr bool IsIntrusivePQueueNode = true;
+
+      IntrusivePQueueNode(int priority)
+         : parent(nullptr), idx(-1), priority(priority)
+      {
+         children[0] = nullptr;
+         children[1] = nullptr;
+      };
+
       ~IntrusivePQueueNode() = default;
+
+      void change_proirity(int new_priority) {
+         priority = new_priority;
+      }
 
    private:
       template <typename V>
       friend class IntrusivePQueueInternal;
 
    protected:
+      T* parent;
+      T* children[2];
+      int idx;
       int priority;
    };
 
@@ -27,39 +62,55 @@ namespace cxx {
    // Smaller "priority" value means higher priority.
 
    template <typename T>
-   class IntrusivePQueueInternal : public IntrusiveTreeInternal<T> {
+   class IntrusivePQueueInternal {
    protected:
-      using InternelBase = IntrusiveTreeInternal<T>;
-      using FreeNodeFunction = typename InternelBase::FreeNodeFunction;
+      using FreeNodeFunction = void (*)(T*);
 
+      T* root;
       size_t count;
 
+   protected:
+      static consteval void check_validity() {
+         static_assert(has_member_IsIntrusivePQueueNode_<T>::value,
+                       "IntrusivePQueueInternal must be used with a type T that "
+                       "has a static member IsIntrusivePQueueNode "
+                       "(e.g. 'static constexpr bool IsIntrusivePQueueNode = true;').");
+         static_assert(is_base_of_v<IntrusivePQueueNode<T>, T>,
+                       "T must inherit from IntrusivePQueueNode<T>.");
+      }
+
    public:
-      IntrusivePQueueInternal() : InternelBase(), count(0) {}
+      IntrusivePQueueInternal() : root(nullptr), count(0) {}
       ~IntrusivePQueueInternal() = default;
 
    protected:
       size_t size() const {
-         InternelBase::check_validity();
+         check_validity();
          return count;
       }
 
-      T* top() const {
-         InternelBase::check_validity();
-         return InternelBase::root;
+      bool empty() const {
+         check_validity();
+         return root == nullptr;
       }
 
-      Result<void> push(T* node) {
-         InternelBase::check_validity();
-         if (!node) return E::INVALID_ARGUMENT;
-         if (InternelBase::empty()) {
-            InternelBase::root = node;
+      T* top() const {
+         check_validity();
+         return root;
+      }
+
+      void push(T* node) {
+         check_validity();
+         assert(node, "node is nullptr");
+
+         if (empty()) {
+            root = node;
             node->parent = nullptr;
             node->children[0] = nullptr;
             node->children[1] = nullptr;
             node->idx = -1;
             count = 1;
-            return {};
+            return;
          }
 
          // insert the node to the end position (left most)
@@ -67,22 +118,21 @@ namespace cxx {
          int parent_heap_idx = insert_heap_idx / 2;
          T* insert_parent = get_node_by_heap_index(parent_heap_idx);
 
-         int child_idx = (insert_heap_idx % 2 == 0) ? 0 : 1;
-         auto result = InternelBase::set_child_unsafe(insert_parent, node, child_idx);
-         if (!result) return result;
+         node->parent = insert_parent;
+         node->idx = (insert_heap_idx % 2 == 0) ? 0 : 1;
+         insert_parent->children[node->idx] = node;
          count += 1;
 
          // bubble up
          bubble_up(node);
-         return {};
       }
 
-      Result<T*> pop() {
-         if (InternelBase::empty()) return nullptr;
-         T* min_node = InternelBase::root;
+      T* pop() {
+         if (empty()) return nullptr;
+         T* min_node = root;
 
          if (count == 1) {
-            InternelBase::root = nullptr;
+            root = nullptr;
             count = 0;
             min_node->parent = nullptr;
             min_node->children[0] = nullptr;
@@ -91,28 +141,22 @@ namespace cxx {
             return min_node;
          }
 
-         // find the last node
+         // find the last node and detach it from the queue
          size_t last_heap_idx = count;
          T* last_node = get_node_by_heap_index(last_heap_idx);
-         T* last_parent = last_node->parent;
-         int last_child_idx = last_node->idx;
-
-         // remove the last node from the queue
-         auto result = InternelBase::remove_child_unsafe(last_parent, last_child_idx);
-         if (!result) return result;
+         last_node->parent->children[last_node->idx] = nullptr;
+         last_node->parent = nullptr;
 
          // move the last node to the root
-         last_node->children[0] = InternelBase::root->children[0];
-         last_node->children[1] = InternelBase::root->children[1];
+         last_node->children[0] = root->children[0];
+         last_node->children[1] = root->children[1];
          if (last_node->children[0]) {
             last_node->children[0]->parent = last_node;
-            last_node->children[0]->idx = 0;
          }
          if (last_node->children[1]) {
             last_node->children[1]->parent = last_node;
-            last_node->children[1]->idx = 1;
          }
-         InternelBase::root = last_node;
+         root = last_node;
 
          // remove the old root
          min_node->parent = nullptr;
@@ -122,14 +166,14 @@ namespace cxx {
          count -= 1;
 
          // bubble down
-         bubble_down(InternelBase::root);
+         bubble_down(root);
 
          return min_node;
       }
 
    private:
       void bubble_up(T* node) {
-         if (!node) return;
+         assert(node, "node is nullptr");
          while (node->parent) {
             T* parent = node->parent;
             if (node->priority < parent->priority) {
@@ -141,7 +185,7 @@ namespace cxx {
       }
 
       void bubble_down(T* node) {
-         if (!node) return;
+         assert(node, "node is nullptr");
          while (true) {
             T* left = node->children[0];
             T* right = node->children[1];
@@ -160,102 +204,162 @@ namespace cxx {
       }
 
       void swap_nodes(T* node1, T* node2) {
-         if (!node1 || !node2) return;
+         assert(node1, "node1 is nullptr");
+         assert(node2, "node2 is nullptr");
 
-         T* parent_node1 = node1->parent;
-         T* parent_node2 = node2->parent;
-         int idx_node1 = node1->idx;
-         int idx_node2 = node2->idx;
+         if (node1 == node2) return;
 
-         T* left_child_node1 = node1->children[0];
-         T* right_child_node1 = node1->children[1];
-         T* left_child_node2 = node2->children[0];
-         T* right_child_node2 = node2->children[1];
+         T* node1_parent = node1->parent;
+         T* node2_parent = node2->parent;
+         int node1_idx = node1->idx;
+         int node2_idx = node2->idx;
 
-         // disattach from parent
-         if (parent_node1) {
-            InternelBase::remove_child_unsafe(parent_node1, idx_node1);
+         T* node1_left_child = node1->children[0];
+         T* node1_right_child = node1->children[1];
+         T* node2_left_child = node2->children[0];
+         T* node2_right_child = node2->children[1];
+
+         // detach all children
+         if (node1_left_child) {
+            node1_left_child->parent = nullptr;
+            node1->children[0] = nullptr;
          }
-         if (parent_node2) {
-            InternelBase::remove_child_unsafe(parent_node2, idx_node2);
+         if (node1_right_child) {
+            node1_right_child->parent = nullptr;
+            node1->children[1] = nullptr;
          }
-
-         // disattach all children
-         if (left_child_node1) InternelBase::remove_child_unsafe(node1, 0);
-         if (right_child_node1) InternelBase::remove_child_unsafe(node1, 1);
-         if (left_child_node2) InternelBase::remove_child_unsafe(node2, 0);
-         if (right_child_node2) InternelBase::remove_child_unsafe(node2, 1);
+         if (node2_left_child) {
+            node2_left_child->parent = nullptr;
+            node2->children[0] = nullptr;
+         }
+         if (node2_right_child) {
+            node2_right_child->parent = nullptr;
+            node2->children[1] = nullptr;
+         }
 
          // swap positions and re-attach children
-         if (node1 == parent_node2) {
+         if (node1 == node2_parent) {
             // swap positions
-            if (!parent_node1) {
+            if (!node1_parent) {
                // node1 was the root
-               InternelBase::root = node2;
+               root = node2;
                node2->parent = nullptr;
                node2->idx = -1;
             } else {
-               InternelBase::set_child_unsafe(parent_node1, node2, idx_node1);
+               node2->parent = node1_parent;
+               node2->idx = node1_idx;
+               node1_parent->children[node1_idx] = node2;
             }
-            InternelBase::set_child_unsafe(node2, node1, idx_node2);
+            node1->parent = node2;
+            node1->idx = node2_idx;
+            node2->children[node2_idx] = node1;
 
             // re-attach children
-            if (idx_node2 == 0) {
-               if (right_child_node1) InternelBase::set_child_unsafe(node2, right_child_node1, 1);
+            if (node2_idx == 0) {
+               node2->children[1] = node1_right_child;
+               if (node1_right_child) {
+                  node1_right_child->parent = node2;
+               }
             } else {
-               if (left_child_node1) InternelBase::set_child_unsafe(node2, left_child_node1, 0);
+               node2->children[0] = node1_left_child;
+               if (node1_left_child) {
+                  node1_left_child->parent = node2;
+               }
             }
 
-            if (left_child_node2) InternelBase::set_child_unsafe(node1, left_child_node2, 0);
-            if (right_child_node2) InternelBase::set_child_unsafe(node1, right_child_node2, 1);
+            node1->children[0] = node2_left_child;
+            if (node2_left_child) {
+               node2_left_child->parent = node1;
+            }
 
-         } else if (node2 == parent_node1) {
+            node1->children[1] = node2_right_child;
+            if (node2_right_child) {
+               node2_right_child->parent = node1;
+            }
+
+         } else if (node2 == node1_parent) {
             // swap positions
-            if (!parent_node2) {
+            if (!node2_parent) {
                // node2 was the root
-               InternelBase::root = node1;
+               root = node1;
                node1->parent = nullptr;
                node1->idx = -1;
             } else {
-               InternelBase::set_child_unsafe(parent_node2, node1, idx_node2);
+               node2_parent->children[node2_idx] = node1;
+               node1->parent = node2_parent;
+               node1->idx = node2_idx;
             }
-            InternelBase::set_child_unsafe(node1, node2, idx_node1);
+            node1->children[node1_idx] = node2;
+            node2->parent = node1;
+            node2->idx = node1_idx;
 
             // re-attach children
-            if (idx_node1 == 0) {
-               if (right_child_node2) InternelBase::set_child_unsafe(node1, right_child_node2, 1);
+            if (node1_idx == 0) {
+               node1->children[1] = node2_right_child;
+               if (node2_right_child) {
+                 node2_right_child->parent = node1;
+               }
             } else {
-               if (left_child_node2) InternelBase::set_child_unsafe(node1, left_child_node2, 0);
+               node1->children[0] = node2_left_child;
+               if (node2_left_child) {
+                 node2_left_child->parent = node1;
+               }
             }
 
-            if (left_child_node1) InternelBase::set_child_unsafe(node2, left_child_node1, 0);
-            if (right_child_node1) InternelBase::set_child_unsafe(node2, right_child_node1, 1);
+            node2->children[0] = node1_left_child;
+            if (node1_left_child) {
+               node1_left_child->parent = node2;
+            }
+
+            node2->children[1] = node1_right_child;
+            if (node1_right_child) {
+               node1_right_child->parent = node2;
+            }
 
          } else {
             // swap positions
-            if (!parent_node1) {
+            if (!node1_parent) {
                // node1 was the root
-               InternelBase::root = node2;
+               root = node2;
                node2->parent = nullptr;
                node2->idx = -1;
             } else {
-               InternelBase::set_child_unsafe(parent_node1, node2, idx_node1);
+               node2->parent = node1_parent;
+               node2->idx = node1_idx;
+               node1_parent->children[node1_idx] = node2;
             }
 
-            if (!parent_node2) {
+            if (!node2_parent) {
                // node2 was the root
-               InternelBase::root = node1;
+               root = node1;
                node1->parent = nullptr;
                node1->idx = -1;
             } else {
-               InternelBase::set_child_unsafe(parent_node2, node1, idx_node2);
+               node1->parent = node2_parent;
+               node1->idx = node2_idx;
+               node2_parent->children[node2_idx] = node1;
             }
 
             // re-attach children
-            if (left_child_node1) InternelBase::set_child_unsafe(node2, left_child_node1, 0);
-            if (right_child_node1) InternelBase::set_child_unsafe(node2, right_child_node1, 1);
-            if (left_child_node2) InternelBase::set_child_unsafe(node1, left_child_node2, 0);
-            if (right_child_node2) InternelBase::set_child_unsafe(node1, right_child_node2, 1);
+            node1->children[0] = node2_left_child;
+            if (node2_left_child) {
+               node2_left_child->parent = node1;
+            }
+
+            node1->children[1] = node2_right_child;
+            if (node2_right_child) {
+               node2_right_child->parent = node1;
+            }
+
+            node2->children[0] = node1_left_child;
+            if (node1_left_child) {
+               node1_left_child->parent = node2;
+            }
+
+            node2->children[1] = node1_right_child;
+            if (node1_right_child) {
+               node1_right_child->parent = node2;
+            }
          }
       }
 
@@ -269,8 +373,8 @@ namespace cxx {
        * idx of the node in its parent's children array (0 or 1 in this case).
        */
       T* get_node_by_heap_index(int heap_idx) {
-         if (heap_idx <= 0 || heap_idx > count || !InternelBase::root) return nullptr;
-         if (heap_idx == 1) return InternelBase::root;
+         if (heap_idx <= 0 || heap_idx > count || !root) return nullptr;
+         if (heap_idx == 1) return root;
 
          int parent_heap_idx = heap_idx / 2;
          T* parent = get_node_by_heap_index(parent_heap_idx);
@@ -280,8 +384,13 @@ namespace cxx {
    };
 
    //===-------------------------------------------------------------------===//
-   // IntrusivePQueue
+   // IntrusivePQueue<T> where T inherits from IntrusivePQueueNode
 
+   /**
+    * @brief An intrusive priority queue.
+    *
+    * @tparam T The type of the node. T must inherit from IntrusivePQueueNode.
+    */
    template <typename T>
    class IntrusivePQueue final : public IntrusivePQueueInternal<T> {
       using Base = IntrusivePQueueInternal<T>;
@@ -290,10 +399,10 @@ namespace cxx {
       IntrusivePQueue() = default;
       ~IntrusivePQueue() = default;
       size_t size() const { return Base::size(); }
+      bool empty() const { return Base::empty(); }
       T* top() const { return Base::top(); }
-      Result<void> push(T* node) { return Base::push(node); }
-      Result<T*> pop() { return Base::pop(); }
-      Result<void> clear(typename Base::FreeNodeFunction free) { return Base::clear_unsafe(free); }
+      void push(T* node) { return Base::push(node); }
+      T* pop() { return Base::pop(); }
    };
 
 } // namespace cxx
