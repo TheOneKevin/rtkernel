@@ -12,11 +12,10 @@ vector_table_init:
    ret
 
 
-.macro save_registers:
-   // Save x0 first to avoid overwriting it
+.macro save_registers
+   // Save x0 on SP_EL1 to avoid overwriting it
    // Then read SP_EL0 to x0 as the base to save registers on the user stack
-   // 32 bytes are reserved for x30, ELR_EL1, SPSR_EL1 and SP_EL0
-   str x0, [sp, #-registers_size_offset-32]
+   str x0, [sp, #-8]!
    mrs x0, SP_EL0
 
    // Skip the space for x30, ELR_EL1, SPSR_EL1 and SP_EL0
@@ -38,7 +37,7 @@ vector_table_init:
    stp x4, x5, [x0, #-16]!
    stp x2, x3, [x0, #-16]!
    str x1, [x0, #-8]!
-   // Only move the pointer since x0 is already saved
+   // Only move the pointer, come back to save x0 later
    sub x0, x0, #8
 
    // x1-3 have already been saved, now can use them to save system registers
@@ -47,6 +46,10 @@ vector_table_init:
    mrs x3, SP_EL0
    stp x30, x1, [x0, #registers_size_offset]
    stp x2, x3, [x0, #registers_size_offset+16]
+
+   // Finally read x0 back to x1 and save it
+   ldr x1, [sp], #8
+   str x1, [x0]
 
    // Now we have x0 points to the start of the context frame
 .endm
@@ -90,8 +93,9 @@ set_up_and_eret:
    cmp  x0, #0
    b.ne restore_registers_and_eret
 
-   mov  SP_EL0, x1
-   mov  ELR_EL1, x2
+   msr  SP_EL0, x1
+   msr  SP_EL0, x1
+   msr  ELR_EL1, x2
    mov  x3, #0
    msr  SPSR_EL1, x3
    eret  
@@ -101,41 +105,41 @@ set_up_and_eret:
 .align 11
 vector_table:
 // [0x000 - 0x180]: Exception from the current EL while using SP_EL0
-.org 0x000
+.org vector_table+0x000
 vt_sync_current_EL_SP0:
    b  .
 
-.org 0x080
+.org vector_table+0x080
 vt_irq_current_EL_SP0:
    b  .
 
-.org 0x100
+.org vector_table+0x100
 vt_fiq_current_EL_SP0:
    b  .
 
-.org 0x180
+.org vector_table+0x180
 vt_serr_current_EL_SP0:
    b  .
 
 // [0x200 - 0x380]: Exception from the current EL while using SP_ELx
-.org 0x200
+.org vector_table+0x200
 vt_sync_current_EL_SPx:
    b  .
 
-.org 0x280
+.org vector_table+0x280
 vt_irq_current_EL_SPx:
    b  .
 
-.org 0x300
+.org vector_table+0x300
 vt_fiq_current_EL_SPx:
    b  .
-9
-.org 0x380
+
+.org vector_table+0x380
 vt_serr_current_EL_SPx:
    b  .
 
 // [0x400 - 0x580]: Exception from lower EL (AArch64)
-.org 0x400
+.org vector_table+0x400
 vt_sync_lower64:
    save_registers
    // Now x0 points to the start of the context frame, which will be
@@ -143,32 +147,32 @@ vt_sync_lower64:
    bl sync_exception_handler
    b  set_up_and_eret
 
-.org 0x480
+.org vector_table+0x480
 vt_irq_lower64:
    b  .
 
-.org 0x500
+.org vector_table+0x500
 vt_fiq_lower64:
    b  .
 
-.org 0x580
+.org vector_table+0x580
 vt_serr_lower64:
    b  .
 
 // [0x600 - 0x780]: Exception from lower EL (AArch32)
-.org 0x600
+.org vector_table+0x600
 vt_sync_lower32:
    b  .
 
-.org 0x680
+.org vector_table+0x680
 vt_irq_lower32:
    b  .
 
-.org 0x700
+.org vector_table+0x700
 vt_fiq_lower32:
    b  .
 
-.org 0x780
+.org vector_table+0x780
 vt_serr_lower32:
    b  .
 //-----------------------------Vector table ends------------------------------
