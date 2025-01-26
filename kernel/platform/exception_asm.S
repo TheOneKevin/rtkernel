@@ -3,7 +3,7 @@
 
 // The offset is the size of all saved registers (except x30 and x31)
 // Each register is 8 bytes, so the offset is 30 * 8 = 240 bytes
-#define registers_size_offset 0xf0
+registers_size_offset = 0xf0
 
 vector_table_init:
    ldr x0, =vector_table

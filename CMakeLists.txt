@@ -28,11 +28,13 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/userspace/build.cmake)
 # Define the kernel target
 # add_executable(rtkernel ${KERNEL_LIB_SOURCES})
 # set_target_properties(rtkernel PROPERTIES SUFFIX ".elf")
-# target_include_directories(
-#     rtkernel PRIVATE
-#     "${CMAKE_CURRENT_SOURCE_DIR}/lib"
-#     "${CMAKE_CURRENT_SOURCE_DIR}/include"
-# )
+
+# FIXME(kevin): Once we have a ramdisk, change rtloader -> rtkernel
+target_include_directories(
+    rtloader PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/lib"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
 include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/build.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/platform/build.cmake)
 

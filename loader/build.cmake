@@ -1,6 +1,5 @@
+# Add all sources and set the target sources too
 set(SOURCES "")
-
-# Add all sources
 file(GLOB SOURCES
    # Include the standard libraries
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/libkernel/*.cc"
@@ -13,6 +12,7 @@ file(GLOB SOURCES
    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/platform/init.cc"
    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/platform/legacy_platform.cc"
 )
+target_sources(rtloader PRIVATE ${SOURCES})
 
 # Manually set the language + flags for the assembly file
 set_source_files_properties(
@@ -20,9 +20,6 @@ set_source_files_properties(
    PROPERTIES
    LANGUAGE ASM
 )
-
-# Update target sources
-target_sources(rtloader PRIVATE ${SOURCES})
 
 # Update target include paths
 target_include_directories(
