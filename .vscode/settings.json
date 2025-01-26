@@ -32,6 +32,8 @@
         "-std=c++20",
         "-I${workspaceFolder}/kernel/include",
         "-I${workspaceFolder}/lib/include",
+        "-I${workspaceFolder}/loader/include",
+        "-I${workspaceFolder}/user/include",
     ],
     "clangd.enableHover": false,
     // Do not let CMake extension configure the projects

@@ -29,7 +29,8 @@ target_include_directories(
    rtloader PRIVATE
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/include"
    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/include"
-   "${CMAKE_CURRENT_LIST_DIR}/"
+   "${CMAKE_CURRENT_SOURCE_DIR}/loader/include"
+   "${CMAKE_CURRENT_SOURCE_DIR}/user/include"
 )
 
 # Set compile and linker flags

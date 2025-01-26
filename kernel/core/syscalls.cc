@@ -1,26 +1,28 @@
+#include "platform/exception.h"
+#include "core/thread.h"
 #include "core/syscalls.h"
 
-using namespace core::syscalls;
+using namespace core::thread;
 
-int Create(int priority, void (*function)()) {
-   // FIXME(kevin): Implement
-   return -1;
-}
-
-int MyTid() {
-   // FIXME(kevin): Implement
-   return -1;
-}
-
-int MyParentTid() {
-   // FIXME(kevin): Implement
-   return -1;
-}
-
-void Yield() {
-   // FIXME(kevin): Implement
-}
-
-void Exit() {
-   // FIXME(kevin): Implement
+void core::syscalls::syscall_handler(SyscallID syscall_id, ExceptionFrame* frame) {
+   switch (syscall_id) {
+   case THREAD_CREATE: {
+      auto priority = frame->x[0];
+      auto entry = reinterpret_cast<EntryFunction>(frame->x[1]);
+      create(priority, entry);
+      break;
+   }
+   case THREAD_MY_TID:
+      my_tid();
+      break;
+   case THREAD_MY_PARENT_TID:
+      my_parent_tid();
+      break;
+   case THREAD_YIELD:
+      yield();
+      break;
+   case THREAD_EXIT:
+      exit();
+      break;
+   }
 }

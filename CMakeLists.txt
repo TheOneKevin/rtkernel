@@ -22,6 +22,11 @@ file(GLOB KERNEL_LIB_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/lib/kernel/*.cc"
 )
 
+# Gather the user program sources
+file(GLOB USER_PROGRAM_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/user/*.cc"
+)
+
 # Define the kernel target
 # add_executable(rtkernel ${KERNEL_LIB_SOURCES})
 # set_target_properties(rtkernel PROPERTIES SUFFIX ".elf")

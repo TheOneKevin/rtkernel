@@ -1,5 +1,6 @@
 #include "platform/platform.h"
 #include "platform/uart.h"
+#include "platform/exception.h"
 
 platform::regs::MemoryMap platform::PeripheralMemoryMap;
 
@@ -24,4 +25,6 @@ void platform::init_uart0() {
 void platform::init() {
    // Initialize the UART output port
    init_uart0();
+   // Initialize the exception handling
+   platform::exception::init();
 }
