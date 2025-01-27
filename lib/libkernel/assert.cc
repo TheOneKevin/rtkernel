@@ -15,7 +15,7 @@ void assert(bool condition, const char* message, std::source_location const& loc
    (void) loc;
 }
 
-void panic(const char* message, std::source_location const& loc) {
+void NORETURN panic(const char* message, std::source_location const& loc) {
    // FIXME(kevin): Implement
    (void) message;
    (void) loc;

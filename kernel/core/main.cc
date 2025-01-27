@@ -1,10 +1,32 @@
+#include <cxx/units.h>
+#include <libkernel/assert.h>
+#include <libkernel/stdio.h>
+
+#include "platform/arch.h"
 #include "platform/platform.h"
 
 extern "C" void userspace_entry();
 
-extern "C" void kernel_main() {
+static NORETURN void jump_to_el1(uint64_t entry, uint64_t sp) {
+   // Set the stack pointer for EL0
+   platform::arch::write_sp_el0(sp);
+   // Clear the lower 4 bits of SPSR_EL1 => Switch to EL0 on eret
+   uint64_t spsr = platform::arch::read_spsr_el1();
+   spsr &= ~0b1111;
+   platform::arch::write_spsr_el1(spsr);
+   // Set the ELR_EL1 to the entry point of the userspace program
+   platform::arch::write_elr_el1(entry);
+   // Jump!
+   asm volatile("eret");
+   // This is needed for the compiler to not complain about missing return
+   __builtin_unreachable();
+}
+
+extern "C" NORETURN void kernel_main() {
    platform::init();
-   // ...
-   // FIXME(kevin): Jump into EL0 and start the user-space program
-   userspace_entry();
+   libkernel::out("Hello from the kernel!\r\n");
+   // Do more kernel bootstrapping here
+   jump_to_el1(reinterpret_cast<uint64_t>(userspace_entry), 4_KiB);
+   // Ensure we never return
+   panic("Failed to jump to usersace! Halting now...\r\n");
 }
