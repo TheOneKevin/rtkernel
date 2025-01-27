@@ -6,6 +6,7 @@
       "vadimcn.vscode-lldb",
       "twxs.cmake",
       "kylinideteam.cmake-intellisence",
-      "gruntfuggly.todo-tree"
+      "gruntfuggly.todo-tree",
+      "spmeesseman.vscode-taskexplorer"
    ]
 }
