@@ -6,7 +6,7 @@
 #define FENCE                            \
    do {                                  \
       __asm__ volatile("" ::: "memory"); \
-   } while(0)
+   } while (0)
 #define STRINGIFY_HIDDEN(x) #x
 #define STRINGIFY(x) STRINGIFY_HIDDEN(x)
 #define PACKED __attribute__((packed))
@@ -59,5 +59,20 @@ namespace cxx {
    template <typename T>
    constexpr T align_up(T const& val, T const& align) {
       return (val + align - 1) & ~(align - 1);
+   }
+
+   /**
+    * @brief Given a 64-bit number X, returns X[High:Low]. Bit indices are in
+    * [0, 63] and High >= Low must be obeyed.
+    *
+    * @tparam High The high index to select (inclusive).
+    * @tparam Low  The low index to select (inclusive).
+    */
+   template <unsigned High, unsigned Low>
+      requires(High <= 63) && (Low <= 63) && (High >= Low)
+   constexpr auto bits(uint64_t X) {
+      unsigned count = High - Low + 1;
+      uint64_t mask = (count == 64) ? ~0ULL : (((1ULL << count) - 1) << Low);
+      return (X & mask) >> Low;
    }
 } // namespace cxx

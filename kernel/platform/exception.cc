@@ -1,75 +1,95 @@
-#include "core/thread.h"
-#include "core/syscalls.h"
-#include "libkernel/stdio.h"
-#include "libkernel/assert.h"
 #include "platform/exception.h"
 
-using namespace core::thread;
-using namespace core::syscalls;
-using namespace libkernel;
-using namespace platform::exception;
+#include <cxx/util.h>
+#include <libkernel/assert.h>
+#include <libkernel/stdio.h>
 
-extern "C" void vector_table_init();
+// #include "core/syscalls.h"
+// #include "core/thread.h"
+#include "platform/arch.h"
+#include "user/syscalls.h"
+
+using platform::exception::Frame;
+
+extern "C" void* vector_table;
 
 void platform::exception::init() {
-   vector_table_init();
+   platform::arch::write_vbar_el1(reinterpret_cast<uint64_t>(&vector_table));
+   asm volatile("isb");
 }
 
-static uint32_t uint64_extract_bits(uint64_t number, int high, int low) {
-   uint64_t mask;
-   if (high - low + 1 == 64) {
-      mask = ~0ULL;
-   } else {
-      mask = ((1ULL << (high - low + 1)) - 1) << low;
-   }
-
-   return (number & mask) >> low;
-}
-
-static void dump_frame(ExceptionFrame* frame) {
+static void dump_frame(Frame* frame) {
    for (int i = 0; i < 30; i += 4) {
-      out("x%d: 0x%016lx  x%d: 0x%016lx  x%d: 0x%016lx  x%d: 0x%016lx\n",
-          i, frame->x[i], i + 1, frame->x[i + 1], i + 2,
-         frame->x[i + 2], i + 3, frame->x[i + 3]);
+      libkernel::log("x%d: 0x%016lx  x%d: 0x%016lx  x%d: 0x%016lx  x%d: 0x%016lx\n",
+                     i,
+                     frame->x[i],
+                     i + 1,
+                     frame->x[i + 1],
+                     i + 2,
+                     frame->x[i + 2],
+                     i + 3,
+                     frame->x[i + 3]);
    }
-   out("lr: 0x%016lx  elr: 0x%016lx  sp: 0x%016lx  pstate: 0x%016lx\r\n",
-       frame->link_register, frame->ret_addr, frame->stack_ptr, frame->pstate);
+   libkernel::log("lr: 0x%016lx  elr: 0x%016lx  sp: 0x%016lx  spsr: 0x%016lx\r\n",
+                  frame->lr,
+                  frame->elr_elx,
+                  frame->sp_elx,
+                  frame->spsr_elx);
 }
 
-extern "C" void sync_exception_handler(ExceptionFrame* frame) {
-   uint64_t esr = 0;
-   asm volatile("mrs %0, ESR_EL1" : "=r"(esr));
-
-   uint32_t ec = uint64_extract_bits(esr, 31, 26);
-   uint32_t iss = uint64_extract_bits(esr, 24, 0);
-   out("ESR_EL1: 0x%016lx, EC: 0x%02x, ISS: 0x%08x\n", esr, ec, iss);
-
-   switch (ec) {
-   case 0b010101: {  // syscall from aarch64
-      auto syscall_id = static_cast<SyscallID>(iss);
-      syscall_handler(syscall_id, frame);
-      break;
+static uint64_t syscall_handler(uint16_t raw_id, Frame* frame) {
+   using user::SystemCallId;
+   (void)frame;
+   if (raw_id >= static_cast<uint16_t>(SystemCallId::TOTAL_SYSCALL_COUNT)) {
+      // FIXME(kevin): Invalid system call
    }
-   default:
-      err("Unhandled Exception. Dumping the frame:\r\n");
-      dump_frame(frame);
-      panic("Unhandled Exception");
-      break;
+   // FIXME(kevin): Fill with things that actually work, for now, just test
+   // the syscalls themselves.
+   switch (static_cast<SystemCallId>(raw_id)) {
+      case SystemCallId::THREAD_CREATE:
+      case SystemCallId::THREAD_EXIT:
+      case SystemCallId::THREAD_YIELD:
+      case SystemCallId::THREAD_MY_TID:
+      case SystemCallId::THREAD_MY_PARENT_TID:
+         return 0xDEADBEEF'CAFEBABE;
+      default:
+         break;
+   }
+   return 0xFFFFFFFF'FFFFFFFF;
+}
+
+extern "C" void sync_exception_handler(Frame* frame) {
+   // Grab the exception state from the ESR_EL1 register
+   const auto esr = platform::arch::read_esr_el1();
+   const auto ec = cxx::bits<31, 26>(esr);
+   const auto iss = cxx::bits<24, 0>(esr);
+   libkernel::log("ESR_EL1: 0x%016lx, EC: 0x%02x, ISS: 0x%08x\n", esr, ec, iss);
+
+   // Decode the exception based off the EC
+   switch (ec) {
+      case 0b010101:
+         syscall_handler(iss, frame);
+         break;
+      default:
+         libkernel::err("Unhandled Exception. Dumping the frame:\r\n");
+         dump_frame(frame);
+         // panic("Unhandled Exception");
+         break;
    }
 
    // Finally return to the the assembly code to get back to the user space.
    // See kernel/platform/exception.S::set_up_and_eret for details
-   if (current_thread->state == NEW) {
-      asm volatile("mov x0, #0\n"
-                   "mov x1, %0\n"
-                   "mov x2, %1\n"
-                   ::"r"(current_thread->stack_ptr),
-                     "r"(current_thread->entry)
-                   : "x0", "x1", "x2");
-   } else {
-      asm volatile("mov x0, #1\n"
-                   "mov x1, %0\n"
-                   ::"r"(current_thread->context_ptr)
-                   : "x0", "x1");
-   }
+   // if (current_thread->state == NEW) {
+   //    asm volatile(
+   //          "mov x0, #0\n"
+   //          "mov x1, %0\n"
+   //          "mov x2, %1\n" ::"r"(current_thread->stack_ptr),
+   //          "r"(current_thread->entry)
+   //          : "x0", "x1", "x2");
+   // } else {
+   //    asm volatile(
+   //          "mov x0, #1\n"
+   //          "mov x1, %0\n" ::"r"(current_thread->context_ptr)
+   //          : "x0", "x1");
+   // }
 }

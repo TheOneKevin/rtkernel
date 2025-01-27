@@ -4,7 +4,7 @@ using namespace cxx;
 
 int cxx::strlen(const char *str) {
    int len = 0;
-   while(*str) {
+   while (*str) {
       len++;
       str++;
    }
@@ -13,8 +13,8 @@ int cxx::strlen(const char *str) {
 }
 
 int cxx::strcmp(const char *str1, const char *str2) {
-   while(*str1 && *str2) {
-      if(*str1 != *str2) {
+   while (*str1 && *str2) {
+      if (*str1 != *str2) {
          return *str1 - *str2;
       }
       str1++;
@@ -25,7 +25,7 @@ int cxx::strcmp(const char *str1, const char *str2) {
 }
 
 void cxx::strcpy(char *dest, const char *src) {
-   while(*src) {
+   while (*src) {
       *dest = *src;
       dest++;
       src++;
@@ -34,10 +34,10 @@ void cxx::strcpy(char *dest, const char *src) {
 }
 
 void cxx::strcat(char *dest, const char *src) {
-   while(*dest) {
+   while (*dest) {
       dest++;
    }
-   while(*src) {
+   while (*src) {
       *dest = *src;
       dest++;
       src++;
@@ -48,42 +48,42 @@ void cxx::strcat(char *dest, const char *src) {
 char *cxx::strtok(char *str, const char *delim) {
    static char *last = NULL;
 
-   if(str) {
+   if (str) {
       last = str;
    } else {
-      if(!last) {
+      if (!last) {
          return NULL;
       }
       str = last;
    }
 
    // jump over the leading delims
-   while(*str) {
+   while (*str) {
       const char *d = delim;
       int is_delim = 0;
-      while(*d) {
-         if(*str == *d) {
+      while (*d) {
+         if (*str == *d) {
             is_delim = 1;
             break;
          }
          d++;
       }
-      if(!is_delim) {
+      if (!is_delim) {
          break;
       }
       str++;
    }
-   if(!*str) {
+   if (!*str) {
       last = NULL;
       return NULL;
    }
 
    char *token_start = str;
 
-   while(*str) {
+   while (*str) {
       const char *d = delim;
-      while(*d) {
-         if(*str == *d) {
+      while (*d) {
+         if (*str == *d) {
             *str = '\0';
             last = str + 1;
             return token_start;
@@ -97,12 +97,24 @@ char *cxx::strtok(char *str, const char *delim) {
    return token_start;
 }
 
-void *cxx::memset(void *ptr, int ch, size_t len) {
+// The compiler needs memset and memcpy
+
+extern "C" void *memset(void *ptr, int ch, size_t len) {
    char *p = (char *)ptr;
-   while(len--) {
+   while (len--) {
       *p = ch;
       p++;
    }
 
    return ptr;
+}
+
+extern "C" void memcpy(void *dest, const void *src, size_t len) {
+   char *d = (char *)dest;
+   const char *s = (const char *)src;
+   while (len--) {
+      *d = *s;
+      d++;
+      s++;
+   }
 }

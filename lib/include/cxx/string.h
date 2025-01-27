@@ -2,11 +2,30 @@
 
 #include <stddef.h>
 
+/**
+ * @brief
+ * Wrap the C versions (naked memset/memcpy) as internal in C++
+ * We still need to expose the C versions for compiler (plain memset/memcpy)
+ * to use, as we're in -ffreestanding
+ */
+namespace cxx::internal {
+   extern "C" void *memset(void *ptr, int ch, size_t len);
+   extern "C" void memcpy(void *dest, const void *src, size_t len);
+} // namespace cxx::internal
+
 namespace cxx {
    int strlen(const char *str);
    int strcmp(const char *str1, const char *str2);
    void strcpy(char *dest, const char *src);
    void strcat(char *dest, const char *src);
    char *strtok(char *str, const char *delim);
-   void *memset(void *ptr, int ch, size_t len);
+
+   static inline void *memset(void *ptr, int ch, size_t len) {
+      return internal::memset(ptr, ch, len); // Patch the (private) C versions
+   }
+
+   static inline void memcpy(void *dest, const void *src, size_t len) {
+      internal::memcpy(dest, src, len); // Patch the (private) C versions
+   }
+
 } // namespace cxx

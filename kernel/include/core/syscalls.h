@@ -1,20 +1,19 @@
+/**
+ * @brief
+ * This file defines the system call implementation functions in the kernel.
+ * The actual code to intercept and handle system calls is located elsewhere.
+ */
+
 #pragma once
 
 #include <stdint.h>
-#include "platform/exception.h"
 
 namespace core::syscalls {
 
-   enum SyscallID : uint16_t {
-      THREAD_CREATE = 0,
-      THREAD_MY_TID,
-      THREAD_MY_PARENT_TID,
-      THREAD_YIELD,
-      THREAD_EXIT,
-   };
-
-   using ExceptionFrame = platform::exception::ExceptionFrame;
-
-   void syscall_handler(SyscallID syscall_id, ExceptionFrame* frame);
+   int64_t Create(int priority, void (*function)());
+   int64_t MyTid();
+   int64_t MyParentTid();
+   void Yield();
+   void Exit();
 
 } // namespace core::syscalls

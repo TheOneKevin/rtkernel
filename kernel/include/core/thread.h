@@ -1,40 +1,47 @@
 #pragma once
 
-#include <cxx/string.h>
 #include <cxx/priority_queue.h>
+#include <cxx/string.h>
+
 #include "platform/exception.h"
 
 namespace core::thread {
 
-   using ExceptionFrame = platform::exception::ExceptionFrame;
-   using EntryFunction = void(*)();
-
-   enum State {
-      NEW = 0,
-      CONTINUE
-   };
-
+   /**
+    * @brief
+    * ...
+    */
    struct Thread : public cxx::IntrusivePQueueNode<Thread> {
-      char name[32]; 
-      int thread_id;
-      int parent_id;
-      void* stack_ptr;
-      size_t stack_size;
-      State state;
-      ExceptionFrame* context_ptr;
-      EntryFunction entry;
+      /// @brief Finite state machine states describing thread lifecycle
+      enum State { NEW, CONTINUE };
 
-      Thread(const char* name, int thread_id, void* stack_ptr,
-             size_t stack_size, EntryFunction entry, int priority);
+      /// @brief The name of the task, to be used for debug only
+      char name[32];
+      /// @brief The user-facing thread ID
+      int64_t user_tid;
+      /// @brief The thread's parent's thread ID
+      int64_t user_pid;
+      /// @brief The size of the thread's stack, in pages
+      unsigned stack_size;
+      /// @brief The state of the thread, see the `Thread::State` enum
+      State state;
+      /// @brief The virtual address of the thread's entry point
+      uint64_t entry_address;
+      /// @brief Saved exception context and thread state
+      platform::exception::Frame context;
+
+      Thread(const char* name, uint64_t entry_address, int priority);
       ~Thread() = default;
    };
 
-   extern Thread* current_thread;
-   extern cxx::IntrusivePQueue<Thread> thread_ready_pqueue;
+   /**
+    * @brief
+    * A global read-only pointer to the current thread.
+    */
+   extern Thread const* current_thread;
 
-   void create(int priority, void (*function)());
-   void my_tid();
-   void my_parent_tid();
+   void create(Thread& thread);
+   void schedule();
    void yield();
    void exit();
 

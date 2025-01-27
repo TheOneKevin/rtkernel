@@ -42,7 +42,7 @@ namespace cxx {
 
       ~IntrusivePQueueNode() = default;
 
-      void change_proirity(int new_priority) {
+      void change_priority(int new_priority) {
          priority = new_priority;
       }
 

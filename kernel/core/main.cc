@@ -7,7 +7,7 @@
 
 extern "C" void userspace_entry();
 
-static NORETURN void jump_to_el1(uint64_t entry, uint64_t sp) {
+[[noreturn]] static void jump_to_el1(uint64_t entry, uint64_t sp) {
    // Set the stack pointer for EL0
    platform::arch::write_sp_el0(sp);
    // Clear the lower 4 bits of SPSR_EL1 => Switch to EL0 on eret
@@ -22,7 +22,7 @@ static NORETURN void jump_to_el1(uint64_t entry, uint64_t sp) {
    __builtin_unreachable();
 }
 
-extern "C" NORETURN void kernel_main() {
+extern "C" [[noreturn]] void kernel_main() {
    platform::init();
    libkernel::out("Hello from the kernel!\r\n");
    // Do more kernel bootstrapping here

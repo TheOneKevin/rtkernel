@@ -1,4 +1,4 @@
-#include "thread.h"
+#include "user/thread.h"
 #include "core/syscalls.h"
 #include <stdint.h>
 

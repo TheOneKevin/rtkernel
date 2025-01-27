@@ -39,10 +39,4 @@ namespace platform {
     */
    void init_uart0();
 
-   /**
-    * @brief
-    * Mask all interrupts in the current core.
-    */
-   static inline void disable_interrupts() { asm volatile("wfe"); }
-
 } // namespace platform

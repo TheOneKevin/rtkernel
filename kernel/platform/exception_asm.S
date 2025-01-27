@@ -1,16 +1,9 @@
-.section .text.boot.vector_table
-.global vector_table_init
+.section .text
+.global vector_table
 
 // The offset is the size of all saved registers (except x30 and x31)
 // Each register is 8 bytes, so the offset is 30 * 8 = 240 bytes
 registers_size_offset = 0xf0
-
-vector_table_init:
-   ldr x0, =vector_table
-   msr VBAR_EL1, x0
-   isb
-   ret
-
 
 .macro save_registers
    // Save x0 on SP_EL1 to avoid overwriting it
