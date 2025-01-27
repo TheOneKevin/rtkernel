@@ -7,9 +7,9 @@
 #include "platform/platform.h"
 
 using namespace platform::arch;
-extern "C" void kernel_main();
+extern "C" [[noreturn]] void kernel_main();
 
-extern "C" void loader_main() {
+extern "C" [[noreturn]] void loader_main() {
    platform::legacy::gpio_init();
    platform::init_uart0();
    libkernel::out("Hello, World!\r\n");

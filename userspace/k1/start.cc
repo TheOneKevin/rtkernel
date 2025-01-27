@@ -1,7 +1,9 @@
 #include "libkernel/stdio.h"
 #include "platform/arch.h"
 
-extern "C" void userspace_entry() {
+extern "C" [[noreturn]] void userspace_entry() {
    libkernel::out("Hello from the userspace!\r\n");
-   for(;;);
+   // Need asm volatile inside for loop otherwise compiler
+   // will optimize this entire thing out
+   for (;;) asm volatile("wfi");
 }
