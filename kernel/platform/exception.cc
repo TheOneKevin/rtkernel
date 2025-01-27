@@ -58,7 +58,7 @@ static uint64_t syscall_handler(uint16_t raw_id, Frame* frame) {
    return 0xFFFFFFFF'FFFFFFFF;
 }
 
-extern "C" void sync_exception_handler(Frame* frame) {
+extern "C" uint64_t sync_exception_handler(Frame* frame) {
    // Grab the exception state from the ESR_EL1 register
    const auto esr = platform::arch::read_esr_el1();
    const auto ec = cxx::bits<31, 26>(esr);
@@ -68,7 +68,7 @@ extern "C" void sync_exception_handler(Frame* frame) {
    // Decode the exception based off the EC
    switch (ec) {
       case 0b010101:
-         syscall_handler(iss, frame);
+         return syscall_handler(iss, frame);
          break;
       default:
          libkernel::err("Unhandled Exception. Dumping the frame:\r\n");
@@ -76,6 +76,7 @@ extern "C" void sync_exception_handler(Frame* frame) {
          // panic("Unhandled Exception");
          break;
    }
+   return 0;
 
    // Finally return to the the assembly code to get back to the user space.
    // See kernel/platform/exception.S::set_up_and_eret for details
