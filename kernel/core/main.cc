@@ -2,10 +2,13 @@
 #include <libkernel/assert.h>
 #include <libkernel/stdio.h>
 
+#include "core/pmm.h"
+#include "core/thread.h"
 #include "platform/arch.h"
 #include "platform/platform.h"
 
 extern "C" void userspace_entry();
+void* operator new(size_t, void*) throw();
 
 [[noreturn]] static void jump_to_el1(uint64_t entry, uint64_t sp) {
    // Set the stack pointer for EL0
@@ -26,6 +29,12 @@ extern "C" [[noreturn]] void kernel_main() {
    platform::init();
    libkernel::out("Hello from the kernel!\r\n");
    // Do more kernel bootstrapping here
+   void* root_thread_page = core::pmm::alloc_page();
+   // Placement-new the thread structure
+   auto thread = new (root_thread_page)
+         core::thread::Thread("root thread", reinterpret_cast<uint64_t>(userspace_entry), 0);
+   // Add the thread to the queue
+   core::thread::create(*thread, false);
    jump_to_el1(reinterpret_cast<uint64_t>(userspace_entry), 4_KiB);
    // Ensure we never return
    panic("Failed to jump to usersace! Halting now...\r\n");

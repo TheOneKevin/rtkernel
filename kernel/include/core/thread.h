@@ -15,6 +15,7 @@ namespace core::thread {
       /// @brief Finite state machine states describing thread lifecycle
       enum State { NEW, CONTINUE };
 
+   public:
       /// @brief The name of the task, to be used for debug only
       char name[32];
       /// @brief The user-facing thread ID
@@ -27,9 +28,10 @@ namespace core::thread {
       State state;
       /// @brief The virtual address of the thread's entry point
       uint64_t entry_address;
-      /// @brief Saved exception context and thread state
-      platform::exception::Frame context;
+      /// @brief Saved thread state
+      platform::exception::Frame saved_context;
 
+   public:
       Thread(const char* name, uint64_t entry_address, int priority);
       ~Thread() = default;
    };
@@ -40,9 +42,13 @@ namespace core::thread {
     */
    extern Thread const* current_thread;
 
-   void create(Thread& thread);
+   void create(Thread& thread, bool add_to_queue = true);
+   void save_thread_state(platform::exception::Frame*);
+   void restore_thread_state();
    void schedule();
    void yield();
+   void switch_to(Thread* other);
+   platform::exception::Frame& get_context();
    void exit();
 
 } // namespace core::thread

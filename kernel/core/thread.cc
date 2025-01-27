@@ -1,23 +1,25 @@
 #include "core/thread.h"
 
-#include <cxx/units.h>
 #include <cxx/string.h>
+#include <cxx/units.h>
 #include <stdint.h>
 
+#include "core/pmm.h"
 #include "platform/exception.h"
 
 using namespace core::thread;
+using platform::exception::Frame;
 
 Thread const* core::thread::current_thread = nullptr;
 static Thread* current_thread_mut = nullptr;
 cxx::IntrusivePQueue<Thread> thread_ready_pqueue;
-int64_t thread_id_counter = 0;
+static int64_t thread_id_counter = 0;
 
 Thread::Thread(const char* name, uint64_t entry_address, int priority)
       : cxx::IntrusivePQueueNode<Thread>{priority},
         state{NEW},
         entry_address{entry_address},
-        context{} {
+        saved_context{} {
    // Copy over the name, and ensure it is null-terminated
    cxx::memcpy(this->name, name, 32);
    this->name[31] = '\0';
@@ -27,21 +29,53 @@ Thread::Thread(const char* name, uint64_t entry_address, int priority)
    user_pid = current_thread ? current_thread->user_tid : -1;
 }
 
-void core::thread::create(Thread& thread) {
-   thread.stack_size = 1;
-   
-   // FIXME(kevin): Allocate stack space
-   // FIXME(kevin): Get rid of the thread.context structure
+void core::thread::create(Thread& thread, bool add_to_queue) {
+   using platform::exception::Frame;
 
-   cxx::memset(&thread.context.x, 0, sizeof(platform::exception::Frame::x));
+   // Set the stack size to 1 page for now
+   // FIXME(kevin): Allow stack growth? Guard pages?
+   thread.stack_size = 1;
+   // Allocate the stack and clear it
+   auto stack_page_ptr = pmm::alloc_page();
+   auto stack_limit = reinterpret_cast<uint64_t>(stack_page_ptr);
+   auto stack_top = stack_limit + 4_KiB - sizeof(Frame);
+   // Now stuff the stack register states
+   thread.saved_context.sp_elx = stack_top;
+   thread.saved_context.elr_elx = thread.entry_address;
+
+   // Allocate a new ID for the thread
    thread.user_tid = thread_id_counter++;
-   thread.context.elr_elx = thread.entry_address;
-   thread.context.lr = 0;
-   thread.context.sp_elx = 0;
-   thread.context.spsr_elx = 0;
+
+   // Now we're ready to add the thread to the scheduling queue
+   if (add_to_queue) {
+      thread_ready_pqueue.push(&thread);
+   } else {
+      switch_to(&thread);
+   }
 }
 
-void core::thread::schedule() {}
+void core::thread::save_thread_state(Frame* frame) {
+   cxx::memcpy(&current_thread_mut->saved_context, frame, sizeof(Frame));
+}
+
+void core::thread::restore_thread_state() {
+   auto sp = reinterpret_cast<void*>(current_thread->saved_context.sp_elx);
+   cxx::memcpy(sp, &current_thread->saved_context, sizeof(Frame));
+}
+
+void core::thread::switch_to(Thread* other) {
+   current_thread = other;
+   current_thread_mut = other;
+   // FIXME(kevin): When MMU, do ASPACE switch here
+}
+
+platform::exception::Frame& core::thread::get_context() {
+   return current_thread_mut->saved_context;
+}
+
+void core::thread::schedule() {
+   // FIXME(kevin): Implement when we have preemption in userspace
+}
 
 void core::thread::yield() {
    // When a thread yields, its priority will become the lowest, and
@@ -49,12 +83,10 @@ void core::thread::yield() {
    current_thread_mut->state = Thread::State::CONTINUE;
    current_thread_mut->change_priority(INT32_MAX);
    thread_ready_pqueue.push(current_thread_mut);
-   current_thread_mut = thread_ready_pqueue.pop();
-   current_thread = current_thread_mut;
+   switch_to(thread_ready_pqueue.pop());
 }
 
 void core::thread::exit() {
-   // FIXME: free current_thread
-   current_thread_mut = thread_ready_pqueue.pop();
-   current_thread = current_thread_mut;
+   // FIXME(frank): Destroy the current_thread
+   switch_to(thread_ready_pqueue.pop());
 }
