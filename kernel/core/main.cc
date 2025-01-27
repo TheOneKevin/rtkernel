@@ -29,6 +29,7 @@ extern "C" [[noreturn]] void kernel_main() {
    platform::init();
    libkernel::out("Hello from the kernel!\r\n");
    // Do more kernel bootstrapping here
+   core::pmm::init();
    void* root_thread_page = core::pmm::alloc_page();
    // Placement-new the thread structure
    auto thread = new (root_thread_page)

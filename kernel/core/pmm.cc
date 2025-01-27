@@ -12,7 +12,7 @@ void core::pmm::init() {
 
 void* core::pmm::alloc_page() {
    void* ret = reinterpret_cast<void*>(bump_ptr);
-   libkernel::log("Allocated page at: 0x%llX", bump_ptr);
+   libkernel::log("Allocated page at: 0x%llX\r\n", bump_ptr);
    bump_ptr += 4_KiB;
    return ret;
 }
