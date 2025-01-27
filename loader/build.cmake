@@ -5,6 +5,8 @@ file(GLOB SOURCES
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/libkernel/*.cc"
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/*.cc"
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/elf/*.cc"
+   # FIXME(frank): Remove this after K1
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/user/*.cc"
    # Add the loader code
    "${CMAKE_CURRENT_LIST_DIR}/*.cc"
    "${CMAKE_CURRENT_LIST_DIR}/start.S"

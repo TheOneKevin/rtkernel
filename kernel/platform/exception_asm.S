@@ -75,7 +75,7 @@ restore_registers_and_eret:
    ldp x28, x29, [x0], #16
 
    // Now go back to restore x0, and we are done, eret back to the user space
-   ldr x0, [x0, #registers_size_offset]
+   // ldr x0, [x0, #registers_size_offset]
    eret
 
 
@@ -138,7 +138,7 @@ vt_sync_lower64:
    // Now x0 points to the start of the context frame, which will be
    // the parameter for sync_exception_handler
    bl sync_exception_handler
-   b  set_up_and_eret
+   b  restore_registers_and_eret
 
 .org vector_table+0x480
 vt_irq_lower64:
