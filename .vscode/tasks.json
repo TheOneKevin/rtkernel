@@ -3,6 +3,9 @@
    // for the documentation about the tasks.json format
    "version": "2.0.0",
    "tasks": [
+      // ==================================================================== //
+      // Task to re-run CMake, will remove the build directory
+      // ==================================================================== //
       {
          "label": "(Re)-Configure CMake project",
          "type": "shell",
@@ -32,6 +35,9 @@
          },
          "problemMatcher": []
       },
+      // ==================================================================== //
+      // Task to make the entire project
+      // ==================================================================== //
       {
          "label": "Make",
          "type": "shell",
@@ -44,6 +50,56 @@
             "kind": "build",
             "isDefault": true
          }
+      },
+      // ==================================================================== //
+      // Task to launch QEMU normal, requires project to be Make first
+      // ==================================================================== //
+      {
+         "type": "shell",
+         "label": "Launch QEMU",
+         "linux": {
+            "command": "./launch_qemu.sh"
+         },
+         "options": {
+            "cwd": "${workspaceFolder}/scripts"
+         },
+         "isBackground": true,
+         "problemMatcher": [],
+         "dependsOn": [
+            "Make"
+         ]
+      },
+      // ==================================================================== //
+      // Task to launch QEMU in debug mode, do not run!
+      // ==================================================================== //
+      {
+         "label": "Launch QEMU Debug (do not run)",
+         "type": "shell",
+         "linux": {
+            "command": [
+               "tmux new-session -d -s qemu ./launch_qemu.sh -debug;",
+               "sleep 1;"
+            ]
+         },
+         "options": {
+            "cwd": "${workspaceFolder}/scripts"
+         },
+         "problemMatcher": [],
+         "hide": true,
+         "dependsOn": [
+            "Make"
+         ]
+      },
+      // ==================================================================== //
+      // Task to kill QEMU if it's still running
+      // ==================================================================== //
+      {
+         "label": "Kill TMUX",
+         "type": "shell",
+         "linux": {
+            "command": "tmux kill-session -t qemu; echo ''"
+         },
+         "hide": true
       }
    ]
 }
