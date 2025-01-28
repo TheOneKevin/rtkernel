@@ -33,9 +33,10 @@ extern "C" [[noreturn]] void kernel_main() {
    core::thread::init();
    // Placement-new the thread structure
    auto thread = new (core::pmm::alloc_page())
-         core::thread::Thread("root thread", reinterpret_cast<uint64_t>(userspace_entry), 0);
-   // Add the thread to the queue
+         core::thread::Thread("root thread", reinterpret_cast<uint64_t>(userspace_entry), 5);
+   // Create the first thread with priority 5 (smaller number means higher priority)
    core::thread::create(*thread, false);
+   // Jump to the userspace!
    jump_to_el1(thread->entry_address, thread->saved_context.sp_elx);
    // Ensure we never return
    panic("Failed to jump to usersace! Halting now...\r\n");
