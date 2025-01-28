@@ -58,9 +58,8 @@ void core::thread::save_thread_state(Frame* frame) {
    cxx::memcpy(&current_thread_mut->saved_context, frame, sizeof(Frame));
 }
 
-void core::thread::restore_thread_state() {
-   auto sp = reinterpret_cast<void*>(current_thread->saved_context.sp_elx);
-   cxx::memcpy(sp, &current_thread->saved_context, sizeof(Frame));
+void core::thread::restore_thread_state(Frame* where) {
+   cxx::memcpy(where, &current_thread->saved_context, sizeof(Frame));
 }
 
 void core::thread::switch_to(Thread* other) {

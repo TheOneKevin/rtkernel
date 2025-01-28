@@ -44,7 +44,7 @@ namespace core::thread {
 
    void create(Thread& thread, bool add_to_queue = true);
    void save_thread_state(platform::exception::Frame*);
-   void restore_thread_state();
+   void restore_thread_state(platform::exception::Frame*);
    void schedule();
    void yield();
    void switch_to(Thread* other);

@@ -59,7 +59,7 @@ static uint64_t syscall_handler(uint16_t raw_id, Frame* frame) {
    return 0xFFFFFFFF'FFFFFFFF;
 }
 
-extern "C" uint64_t sync_exception_handler(Frame* frame) {
+extern "C" void sync_exception_handler(Frame* frame) {
    // Grab the exception state from the ESR_EL1 register
    const auto esr = platform::arch::read_esr_el1();
    const auto ec = cxx::bits<31, 26>(esr);
@@ -85,8 +85,5 @@ extern "C" uint64_t sync_exception_handler(Frame* frame) {
    }
 
    // After dispatching the system call handlers, restore the thread context
-   // core::thread::restore_thread_state();
-
-
-   return (uint64_t)(&core::thread::get_context());
+   core::thread::restore_thread_state(frame);
 }
