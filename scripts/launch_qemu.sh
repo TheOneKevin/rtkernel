@@ -17,9 +17,9 @@ fi
 
 # Grab the build directory absolute path wrt. current script path
 SCRIPT_DIR="$( cd "$( dirname "$0" )" && pwd )"
-BUILD_DIR=$SCRIPT_DIR/../build
+BUILD_DIR="$SCRIPT_DIR/../build"
 
 # Assemble the QEMU command
-$QEMU_BINARY $DEBUG_ARGS -M raspi4b -kernel $BUILD_DIR/kernel8.img \
-	-chardev stdio,id=char1,logfile=$BUILD_DIR/UART0.log,signal=on \
+$QEMU_BINARY $DEBUG_ARGS -M raspi4b -kernel "$BUILD_DIR/kernel8.img" \
+	-chardev stdio,id=char1,logfile="$BUILD_DIR/UART0.log",signal=on \
 	-serial chardev:char1 -no-reboot

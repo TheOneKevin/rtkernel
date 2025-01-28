@@ -36,7 +36,7 @@ void core::thread::init() {
    thread_ready_pqueue = cxx::IntrusivePQueue<Thread>{};
 }
 
-void core::thread::create(Thread& thread, bool add_to_queue) {
+int core::thread::create(Thread& thread, bool add_to_queue) {
    using platform::exception::Frame;
 
    // Set the stack size to 1 page for now
@@ -59,6 +59,8 @@ void core::thread::create(Thread& thread, bool add_to_queue) {
    } else {
       switch_to(&thread);
    }
+
+   return thread.user_tid;
 }
 
 void core::thread::save_thread_state(Frame* frame) {

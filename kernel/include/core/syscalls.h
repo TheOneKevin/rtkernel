@@ -10,7 +10,7 @@
 
 namespace core::syscalls {
 
-   int64_t Create(int priority, void (*function)());
+   int64_t Create(int priority, uint64_t entry_function);
    int64_t MyTid();
    int64_t MyParentTid();
    void Yield();

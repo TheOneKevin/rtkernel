@@ -76,12 +76,10 @@
       {
          "label": "Launch QEMU Debug (do not run)",
          "type": "shell",
-         "linux": {
-            "command": [
-               "tmux new-session -d -s qemu ./launch_qemu.sh -debug;",
-               "sleep 1;"
-            ]
-         },
+         "command": [
+            "tmux new-session -d -s cs452_qemu ./launch_qemu.sh -debug;",
+            "sleep 1;"
+         ],
          "options": {
             "cwd": "${workspaceFolder}/scripts"
          },
@@ -97,9 +95,7 @@
       {
          "label": "Kill TMUX",
          "type": "shell",
-         "linux": {
-            "command": "tmux kill-session -t qemu; echo ''"
-         },
+         "command": "tmux kill-session -t cs452_qemu; echo ''",
          "hide": true
       }
    ]

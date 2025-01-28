@@ -43,13 +43,13 @@ namespace core::thread {
    extern Thread const* current_thread;
 
    void init();
-   void create(Thread& thread, bool add_to_queue = true);
+   int create(Thread& thread, bool add_to_queue = true);
    void save_thread_state(platform::exception::Frame*);
    void restore_thread_state(platform::exception::Frame*);
    void schedule();
-   void yield();
    void switch_to(Thread* other);
    platform::exception::Frame& get_context();
+   void yield();
    void exit();
 
 } // namespace core::thread
