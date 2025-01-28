@@ -14,19 +14,17 @@ using cxx::strlen;
 
 static void console_emit(char c) {
    using namespace platform;
-   while(PeripheralMemoryMap.UART0.FR->tx_fifo_full);
+   while (PeripheralMemoryMap.UART0.FR->tx_fifo_full);
    PeripheralMemoryMap.UART0.DR->data = static_cast<uint8_t>(c);
 }
 
-static void console_puts(char const* c) {
-   while(*c) console_emit(*(c++));
+[[maybe_unused]] static void console_puts(char const* c) {
+   while (*c) console_emit(*(c++));
 }
 
-#ifdef LOG_ENABLE
-static void console_log(char const* c) {
-   while(*c) console_emit(*(c++));
+[[maybe_unused]] static void console_log(char const* c) {
+   while (*c) console_emit(*(c++));
 }
-#endif
 
 //===----------------------------------------------------------------------===//
 // ssprintf and vsprintf
@@ -44,7 +42,7 @@ constexpr bool is_digit(char c) { return (c) >= '0' && (c) <= '9'; }
 // Reads a number from the format string
 static int parse_num(const char** c) {
    int num = 0;
-   while(is_digit(**c)) num = num * 10 + *((*c)++) - '0';
+   while (is_digit(**c)) num = num * 10 + *((*c)++) - '0';
    return num;
 }
 
@@ -70,19 +68,19 @@ static int num(void (*g)(char, char**),
    int w = 0, p = percision == -1 ? 0 : percision;
    unsigned long long divide = (num < 0) && (flags & SIGNED) ? -num : (unsigned long long)num;
    // Base conversion
-   for(int i = 0; divide > 0; i++) {
+   for (int i = 0; divide > 0; i++) {
       str[i] = base_str[divide % base];
       divide /= base;
    }
-   if(num == 0) str[0] = '0';
+   if (num == 0) str[0] = '0';
    // Prepare some values for padding
-   if((flags & PREFIX) && (base == 16)) {
+   if ((flags & PREFIX) && (base == 16)) {
       w += 2;
-   } else if((flags & PREFIX) && (base == 8)) {
+   } else if ((flags & PREFIX) && (base == 8)) {
       w++;
    }
-   if(((flags & SIGNED) && (num < 0)) || ((flags & SIGNED) && (flags & FPLUS)) ||
-      ((flags & SIGNED) && (flags & SPLUS))) {
+   if (((flags & SIGNED) && (num < 0)) || ((flags & SIGNED) && (flags & FPLUS)) ||
+       ((flags & SIGNED) && (flags & SPLUS))) {
       w++;
    }
    w = strlen(str) + w;
@@ -92,27 +90,27 @@ static int num(void (*g)(char, char**),
    sign = (num >= 0) && (flags & FPLUS) ? '+' : sign;
    sign = (num >= 0) && (flags & SPLUS) ? ' ' : sign;
    // Deal with paddings
-   if(!(flags & ZEROPAD) && !(flags & LEFT))
-      while(w-- > 0) written += f(g, ' ', _buf);
+   if (!(flags & ZEROPAD) && !(flags & LEFT))
+      while (w-- > 0) written += f(g, ' ', _buf);
    // Sign and prefixes go before the zero padding and after the space padding
    written = sign != 0 ? written + f(g, sign, _buf) : written;
-   if((flags & PREFIX) && (base == 16)) {
+   if ((flags & PREFIX) && (base == 16)) {
       written += f(g, '0', _buf);
       written += flags & SMALL ? f(g, 'x', _buf) : f(g, 'X', _buf);
-   } else if((flags & PREFIX) && (base == 8)) {
+   } else if ((flags & PREFIX) && (base == 8)) {
       written += f(g, '0', _buf);
    }
    // Zero padding
-   while(p-- > 0) {
+   while (p-- > 0) {
       written += f(g, '0', _buf);
    }
-   if(flags & ZEROPAD)
-      while(w-- > 0) written += f(g, '0', _buf);
-   for(int i = strlen(str); i > 0; i--) {
+   if (flags & ZEROPAD)
+      while (w-- > 0) written += f(g, '0', _buf);
+   for (int i = strlen(str); i > 0; i--) {
       written += f(g, str[i - 1], _buf);
    }
-   if(!(flags & ZEROPAD) && (flags & LEFT))
-      while(w-- > 0) written += f(g, ' ', _buf);
+   if (!(flags & ZEROPAD) && (flags & LEFT))
+      while (w-- > 0) written += f(g, ' ', _buf);
    return written;
 }
 
@@ -123,16 +121,16 @@ static int ssprintf(void (*g)(char, char**), char* buf, const char* fmt, va_list
    int percision;
    char length;
 
-   while(*fmt != '\0') {
+   while (*fmt != '\0') {
       long long val = 0;
       char base = 0;
 
-      if(*fmt == '%') {
+      if (*fmt == '%') {
          // Collect and parse the flags
          flags = 0;
       repeat:
          fmt++;
-         switch(*fmt) {
+         switch (*fmt) {
             case '0':
                flags |= ZEROPAD;
                goto repeat;
@@ -152,60 +150,60 @@ static int ssprintf(void (*g)(char, char**), char* buf, const char* fmt, va_list
 
          // Parse the width
          width = -1;
-         if(*fmt == '*') {
+         if (*fmt == '*') {
             fmt++;
             width = va_arg(args, int);
-            if(width < 0) {
+            if (width < 0) {
                width = -width;
                flags |= LEFT;
             }
-         } else if(is_digit(*fmt))
+         } else if (is_digit(*fmt))
             width = parse_num(&fmt);
 
          // Parse percision
          percision = -1;
-         if(*fmt == '.') {
+         if (*fmt == '.') {
             fmt++;
-            if(*fmt == '*') {
+            if (*fmt == '*') {
                percision = va_arg(args, int);
                fmt++;
-            } else if(is_digit(*fmt))
+            } else if (is_digit(*fmt))
                percision = parse_num(&fmt);
             percision = percision < 0 ? 0 : percision;
          }
 
          // Parse length
          length = 0;
-         if((*fmt == 'h') || (*fmt == 'l') || (*fmt == 'L')) {
+         if ((*fmt == 'h') || (*fmt == 'l') || (*fmt == 'L')) {
             length = *fmt;
             fmt++;
          }
 
          // Ignore llX vs lX
-         if((*fmt == 'l')) fmt++;
+         if ((*fmt == 'l')) fmt++;
 
          // Parse the type
          char* str = nullptr;
          int* foo = nullptr;
          int w = 0;
-         switch(*fmt) {
+         switch (*fmt) {
             case 's':;
                str = va_arg(args, char*);
                w = (width - strlen(str) > 0) ? width - strlen(str) : 0;
                // Deal with padding before the text
-               if(!(flags & LEFT))
-                  while(w-- > 0) written += f(g, ' ', &buf);
-               for(int i = 0; str[i] != '\0'; i++) written += f(g, str[i], &buf);
+               if (!(flags & LEFT))
+                  while (w-- > 0) written += f(g, ' ', &buf);
+               for (int i = 0; str[i] != '\0'; i++) written += f(g, str[i], &buf);
                // Deal with padding after the text
-               while(w-- > 0) written += f(g, ' ', &buf);
+               while (w-- > 0) written += f(g, ' ', &buf);
                break;
             case 'c':
                // Deal with padding before the character (do you see a trend?)
-               if(!(flags & LEFT))
-                  while(--width > 0) written += f(g, ' ', &buf);
+               if (!(flags & LEFT))
+                  while (--width > 0) written += f(g, ' ', &buf);
                written += f(g, (uint8_t)va_arg(args, int), &buf);
                // I'm just a comment don't mind me
-               while(--width > 0) written += f(g, ' ', &buf);
+               while (--width > 0) written += f(g, ' ', &buf);
                break;
             case 'x':
                flags |= SMALL;
@@ -215,16 +213,16 @@ static int ssprintf(void (*g)(char, char**), char* buf, const char* fmt, va_list
                base = base == 0 ? 8 : base;
             case 'u':
                base = base == 0 ? 10 : base;
-               if(length == 'l')
+               if (length == 'l')
                   val = va_arg(args, uint64_t);
-               else if(length == 'h')
+               else if (length == 'h')
                   val = (unsigned short)va_arg(args, uint32_t);
                else
                   val = va_arg(args, uint32_t);
                written += num(g, &buf, val, base, flags, width, percision);
                break;
             case 'p':
-               if(width == -1) {
+               if (width == -1) {
                   width = 8;
                   flags |= ZEROPAD;
                }
@@ -234,9 +232,9 @@ static int ssprintf(void (*g)(char, char**), char* buf, const char* fmt, va_list
             case 'i':
             case 'd':
                flags |= SIGNED;
-               if(length == 'l')
+               if (length == 'l')
                   val = va_arg(args, long long);
-               else if(length == 'h')
+               else if (length == 'h')
                   val = (short)va_arg(args, long);
                else
                   val = va_arg(args, long);
@@ -289,24 +287,19 @@ static char stream_buffer_org[2][512];
 static char* stream_buffer[] = {&stream_buffer_org[0][0], &stream_buffer_org[1][0]};
 
 static void fflush(int fd) {
-   switch(fd) {
+   switch (fd) {
       case libkernel::CLOG:
-         *stream_buffer[1] = 0; // Null terminator
 #ifdef LOG_ENABLE
+         *stream_buffer[1] = 0; // Null terminator
          console_log(&stream_buffer_org[1][0]);
-#else
-         console_puts(&stream_buffer_org[1][0]);
-#endif
          stream_buffer[1] = &stream_buffer_org[1][0];
+#endif
          break;
       case libkernel::COUT:
          *stream_buffer[0] = 0;                       // Null terminator
          stream_buffer[0] = &stream_buffer_org[0][0]; // Reset buffer ptr
-         while((*stream_buffer[0]) && ((stream_buffer[0] - &stream_buffer_org[0][0]) < 512))
+         while ((*stream_buffer[0]) && ((stream_buffer[0] - &stream_buffer_org[0][0]) < 512))
             console_emit(*stream_buffer[0]++);
-#ifdef LOG_ALL_OUTPUT
-         console_log(&stream_buffer_org[0][0]);
-#endif
          stream_buffer[0] = &stream_buffer_org[0][0];
          break;
    }
@@ -314,16 +307,19 @@ static void fflush(int fd) {
 
 static void stream_log(char c, char** buf) {
    (void)buf;
+   (void)c;
+#ifdef LOG_ENABLE
    *stream_buffer[1]++ = c;
-   if(c == '\n' || (stream_buffer[1] - &stream_buffer_org[1][0]) > 512) {
+   if (c == '\n' || (stream_buffer[1] - &stream_buffer_org[1][0]) > 512) {
       fflush(libkernel::CLOG);
    }
+#endif
 }
 
 static void stream_out(char c, char** buf) {
    (void)buf;
    *stream_buffer[0]++ = c;
-   if(c == '\n' || (stream_buffer[0] - &stream_buffer_org[0][0]) > 512) {
+   if (c == '\n' || (stream_buffer[0] - &stream_buffer_org[0][0]) > 512) {
       fflush(libkernel::COUT);
    }
 }

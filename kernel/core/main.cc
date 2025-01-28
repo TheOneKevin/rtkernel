@@ -27,7 +27,7 @@ extern "C" void userspace_entry();
 
 extern "C" [[noreturn]] void kernel_main() {
    platform::init();
-   libkernel::out("Hello from the kernel!\r\n");
+   libkernel::log("Hello from the kernel!\r\n");
    // Do more kernel bootstrapping here
    core::pmm::init();
    core::thread::init();

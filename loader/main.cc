@@ -10,11 +10,11 @@ extern "C" [[noreturn]] void kernel_main();
 
 extern "C" [[noreturn]] void loader_main() {
    platform::init();
-   libkernel::out("Hello, World!\r\n");
-   libkernel::out("There are %llu bytes in 1 GiB.\r\n", 1_GiB);
-   libkernel::out("Loader ranges from 0x%llX to 0x%llX.\r\n", &loader_begin_, &loader_end_);
-   libkernel::out("TCR_EL1 = 0x%llX\r\n", read_tcr_el1());
-   libkernel::out("ID_AA64MMFR1_EL1 = 0x%llX\r\n", read_id_aa64mmfr1_el1());
+   libkernel::log("Hello, World!\r\n");
+   libkernel::log("There are %llu bytes in 1 GiB.\r\n", 1_GiB);
+   libkernel::log("Loader ranges from 0x%llX to 0x%llX.\r\n", &loader_begin_, &loader_end_);
+   libkernel::log("TCR_EL1 = 0x%llX\r\n", read_tcr_el1());
+   libkernel::log("ID_AA64MMFR1_EL1 = 0x%llX\r\n", read_id_aa64mmfr1_el1());
 
    // Prepare TCR for virtual memory mappings
    write_tcr_el1(
@@ -38,6 +38,6 @@ extern "C" [[noreturn]] void loader_main() {
          (0b1111'1111 << 8));
 
 
-   libkernel::out("TCR_EL1 = 0x%llX\r\n", read_tcr_el1());
+   libkernel::log("TCR_EL1 = 0x%llX\r\n", read_tcr_el1());
    kernel_main();
 }

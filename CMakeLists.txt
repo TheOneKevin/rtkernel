@@ -6,10 +6,15 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Export compile_commands.json for language server features
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-# Other settings below...
+# Set to ON to enable logging
+option(LOG_ENABLE OFF)
 
 # Set up the compiler toolchain and compilation flags
 include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
+
+if(LOG_ENABLE)
+    add_compile_definitions(LOG_ENABLE)
+endif()
 
 # Define the bootloader target
 add_executable(rtloader "")
