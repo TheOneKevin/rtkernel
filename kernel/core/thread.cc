@@ -6,6 +6,7 @@
 
 #include "core/pmm.h"
 #include "platform/exception.h"
+#include "platform/arch.h"
 
 using namespace core::thread;
 using platform::exception::Frame;
@@ -70,6 +71,8 @@ void core::thread::restore_thread_state(Frame* where) {
 }
 
 void core::thread::switch_to(Thread* other) {
+   if (!other) { platform::arch::halt(); }
+
    current_thread = other;
    current_thread_mut = other;
    // FIXME(kevin): When MMU, do ASPACE switch here
