@@ -1,13 +1,13 @@
 #include "platform/exception.h"
 
-#include <stdint.h>
 #include <cxx/string.h>
 #include <cxx/util.h>
 #include <libkernel/assert.h>
 #include <libkernel/stdio.h>
+#include <stdint.h>
 
-#include "core/thread.h"
 #include "core/syscalls.h"
+#include "core/thread.h"
 #include "platform/arch.h"
 #include "user/syscalls.h"
 
@@ -39,19 +39,16 @@ static void dump_frame(Frame* frame) {
                   frame->spsr_elx);
 }
 
-static void syscall_handler(uint16_t raw_id) {
+static uint64_t syscall_handler(uint16_t raw_id, Frame* frame) {
    using user::SystemCallId;
    using namespace core::syscalls;
    if (raw_id >= static_cast<uint16_t>(SystemCallId::TOTAL_SYSCALL_COUNT)) {
       // FIXME(kevin): Invalid system call
    }
-
-   auto& frame = core::thread::get_context();
-   int64_t ret_val = 0;
-
+   uint64_t ret_val = 0xDEADBEEF'CAFEBABE;
    switch (static_cast<SystemCallId>(raw_id)) {
       case SystemCallId::THREAD_CREATE:
-         ret_val = Create(frame.x[0], reinterpret_cast<uint64_t>(frame.x[1]));
+         ret_val = Create(frame->x[0], frame->x[1]);
          break;
       case SystemCallId::THREAD_EXIT:
          Exit();
@@ -68,8 +65,7 @@ static void syscall_handler(uint16_t raw_id) {
       default:
          break;
    }
-
-   frame.x[0] = ret_val;
+   return ret_val;
 }
 
 extern "C" void sync_exception_handler(Frame* frame) {
@@ -85,7 +81,9 @@ extern "C" void sync_exception_handler(Frame* frame) {
    // Decode the exception based off the EC
    switch (ec) {
       case 0b010101: {
-         syscall_handler(iss);
+         auto& curr_frame = core::thread::get_context();
+         auto syscall_ret = syscall_handler(iss, frame);
+         curr_frame.x[0] = syscall_ret;
          break;
       }
       default:

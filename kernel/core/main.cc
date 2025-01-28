@@ -1,3 +1,4 @@
+#include <cxx/new.h>
 #include <cxx/units.h>
 #include <libkernel/assert.h>
 #include <libkernel/stdio.h>
@@ -8,7 +9,6 @@
 #include "platform/platform.h"
 
 extern "C" void userspace_entry();
-void* operator new(size_t, void*) throw();
 
 [[noreturn]] static void jump_to_el1(uint64_t entry, uint64_t sp) {
    // Set the stack pointer for EL0
@@ -31,9 +31,8 @@ extern "C" [[noreturn]] void kernel_main() {
    // Do more kernel bootstrapping here
    core::pmm::init();
    core::thread::init();
-   void* root_thread_page = core::pmm::alloc_page();
    // Placement-new the thread structure
-   auto thread = new (root_thread_page)
+   auto thread = new (core::pmm::alloc_page())
          core::thread::Thread("root thread", reinterpret_cast<uint64_t>(userspace_entry), 0);
    // Add the thread to the queue
    core::thread::create(*thread, false);
