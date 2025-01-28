@@ -14,9 +14,9 @@ void* operator new(size_t, void*) throw();
    // Set the stack pointer for EL0
    platform::arch::write_sp_el0(sp);
    // Clear the lower 4 bits of SPSR_EL1 => Switch to EL0 on eret
-   uint64_t spsr = platform::arch::read_spsr_el1();
-   spsr &= ~0b1111;
-   platform::arch::write_spsr_el1(spsr);
+   // NOTE(kevin): We want to overwrite the entire SPSR register because in
+   // real hardware, this is filled with garbage. This was a nightmare.
+   platform::arch::write_spsr_el1(0);
    // Set the ELR_EL1 to the entry point of the userspace program
    platform::arch::write_elr_el1(entry);
    // Jump!
@@ -30,13 +30,14 @@ extern "C" [[noreturn]] void kernel_main() {
    libkernel::out("Hello from the kernel!\r\n");
    // Do more kernel bootstrapping here
    core::pmm::init();
+   core::thread::init();
    void* root_thread_page = core::pmm::alloc_page();
    // Placement-new the thread structure
    auto thread = new (root_thread_page)
          core::thread::Thread("root thread", reinterpret_cast<uint64_t>(userspace_entry), 0);
    // Add the thread to the queue
    core::thread::create(*thread, false);
-   jump_to_el1(reinterpret_cast<uint64_t>(userspace_entry), 4_KiB);
+   jump_to_el1(thread->entry_address, thread->saved_context.sp_elx);
    // Ensure we never return
    panic("Failed to jump to usersace! Halting now...\r\n");
 }

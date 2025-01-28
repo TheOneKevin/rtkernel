@@ -26,7 +26,14 @@ Thread::Thread(const char* name, uint64_t entry_address, int priority)
    // Set the ID only when the thread is added to the scheduler
    user_tid = -1;
    // Set the parent_id to the current thread's id
-   user_pid = current_thread ? current_thread->user_tid : -1;
+   user_pid = current_thread != nullptr ? current_thread->user_tid : -1;
+}
+
+void core::thread::init() {
+   current_thread = nullptr;
+   current_thread_mut = nullptr;
+   thread_id_counter = 0;
+   thread_ready_pqueue = cxx::IntrusivePQueue<Thread>{};
 }
 
 void core::thread::create(Thread& thread, bool add_to_queue) {

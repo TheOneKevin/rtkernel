@@ -1,6 +1,7 @@
+#include "platform/exception.h"
+#include "platform/legacy_platform.h"
 #include "platform/platform.h"
 #include "platform/uart.h"
-#include "platform/exception.h"
 
 platform::regs::MemoryMap platform::PeripheralMemoryMap;
 
@@ -24,7 +25,9 @@ void platform::init_uart0() {
 
 void platform::init() {
    // Initialize the UART output port
-   init_uart0();
+   // init_uart0();
+   platform::legacy::gpio_init();
+   platform::legacy::uart_config_and_enable(1);
    // Initialize the exception handling
    platform::exception::init();
 }

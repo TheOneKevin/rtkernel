@@ -42,6 +42,7 @@ namespace core::thread {
     */
    extern Thread const* current_thread;
 
+   void init();
    void create(Thread& thread, bool add_to_queue = true);
    void save_thread_state(platform::exception::Frame*);
    void restore_thread_state(platform::exception::Frame*);

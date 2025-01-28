@@ -1,5 +1,4 @@
 #include "libkernel/stdio.h"
-#include "platform/arch.h"
 #include <user/thread.h>
 
 extern "C" [[noreturn]] void userspace_entry() {
