@@ -1,28 +1,8 @@
-**TODO**:
--  Interrupt handlers - Add exception handling and reporting in platform.cc
-   Routine pseudocode:
+Build instructions:
+1. Clone this repository
+2. `cd` into it
+3. Run this monster command:
    ```
-
-   .global cxx_irq_handler
-   common_irq_stub:
-      // Setup here (i.e., set up C call stack)
-      ...
-      // Make the call
-      bl cxx_irq_handler
-      // Teardown (if any)
-      popa
-      ...
-      eret
+   rm -rf build && cmake -DCMAKE_C_COMPILER=/usr/bin/clang-15 -DCMAKE_CXX_COMPILER=/usr/bin/clang++-15 -DCMAKE_ASM_COMPILER=/usr/bin/llvm-mc-15 -DMY_OBJCOPY_EXEC_PATH=/usr/bin/llvm-objcopy-15 . -B build && make -j8 -C build
    ```
-   Then in C, we have:
-   ```c
-   extern "C" void cxx_irq_handler(
-      uint32_t vector_table_index,
-      regs_t register_state,
-      ...
-   ) {
-      // Do something here
-   }
-   ```
-- Memory management - Add PMM + Slab allocator
-- Context switching (collaborate?)
+4. Then run it on hardware and it should just work
