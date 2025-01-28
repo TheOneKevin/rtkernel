@@ -1,6 +1,6 @@
 # FIXME(kevin): Detect latest Clang + Objcopy versions too
 if(NOT DEFINED MY_OBJCOPY_EXEC_PATH)
-   set(MY_OBJCOPY_EXEC_PATH /usr/bin/llvm-objcopy-15)
+   message(FATAL_ERROR "Please set MY_OBJCOPY_EXEC_PATH to the path of llvm-objcopy.")
 endif()
 
 # Check that we are using LLVM/Clang instead of GCC
@@ -66,4 +66,6 @@ set(STANDARD_CXX_FLAGS
 string(JOIN " " STANDARD_ASM_FLAGS
    -n --assemble --filetype=obj --triple=aarch64-none-elf
 )
+
+# If debug symbols is enabled in assembler, we need llvm-symbolizer
 set(CMAKE_ASM_COMPILE_OBJECT "<CMAKE_ASM_COMPILER> ${STANDARD_ASM_FLAGS} <SOURCE> -o <OBJECT>")

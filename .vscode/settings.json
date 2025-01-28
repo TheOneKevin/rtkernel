@@ -39,5 +39,7 @@
     // Do not let CMake extension configure the projects
     "cmake.automaticReconfigure": false,
     "cmake.configureOnEdit": false,
-    "cmake.configureOnOpen": false
+    "cmake.configureOnOpen": false,
+    // Do not let Task explorer discover non-VS tasks
+    "taskExplorer.exclude": ["scripts/**", "build/**"],
 }
