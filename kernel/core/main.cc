@@ -8,7 +8,7 @@
 #include "platform/arch.h"
 #include "platform/platform.h"
 
-extern "C" void userspace_entry();
+// extern "C" void userspace_entry();
 
 [[noreturn]] static void jump_to_el1(uint64_t entry, uint64_t sp) {
    // Set the stack pointer for EL0
@@ -33,7 +33,7 @@ extern "C" [[noreturn]] void kernel_main() {
    core::thread::init();
    // Placement-new the thread structure
    auto thread = new (core::pmm::alloc_page())
-         core::thread::Thread("root thread", reinterpret_cast<uint64_t>(userspace_entry), 5);
+         core::thread::Thread("root thread", 0x80000, 5);
    // Create the first thread with priority 5 (smaller number means higher priority)
    core::thread::create(*thread, false);
    // Jump to the userspace!

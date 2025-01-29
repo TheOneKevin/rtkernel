@@ -5,6 +5,8 @@
 extern "C" int loader_begin_;
 extern "C" int loader_end_;
 
+void init_paging();
+
 /**
  * @brief
  * Table descriptor for 4KiB granule and 48-bit output address.

@@ -17,6 +17,7 @@
                "-DCMAKE_CXX_COMPILER=/opt/homebrew/Cellar/llvm@15/15.0.7/bin/clang++",
                "-DCMAKE_ASM_COMPILER=/opt/homebrew/Cellar/llvm@15/15.0.7/bin/llvm-mc",
                "-DMY_OBJCOPY_EXEC_PATH=/opt/homebrew/Cellar/llvm@15/15.0.7/bin/llvm-objcopy",
+               "-DLOG_ENABLE=ON",
                ". -B build"
             ]
          },
@@ -28,6 +29,7 @@
                "-DCMAKE_CXX_COMPILER=/usr/bin/clang++-15",
                "-DCMAKE_ASM_COMPILER=/usr/bin/llvm-mc-15",
                "-DMY_OBJCOPY_EXEC_PATH=/usr/bin/llvm-objcopy-15",
+               "-DLOG_ENABLE=ON",
                " . -B build"
             ]
          },
@@ -42,7 +44,7 @@
       {
          "label": "Make",
          "type": "shell",
-         "command": "make -C build",
+         "command": "make -C build -j4 --no-print-directory",
          "options": {
             "cwd": "${workspaceFolder}"
          },
