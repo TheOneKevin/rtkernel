@@ -2,11 +2,12 @@
 
 static unsigned parse_octal(char const* octal_size) {
    unsigned size = 0;
-   for (int i = 0; i < 12; i++) size = size * 8 + (octal_size[i] - '0');
+   for (int i = 0; i < 11; i++) size = size * 8 + (octal_size[i] - '0');
    return size;
 }
 
 void tar::Parser::iterator::populate_cur_file() {
+   if(ptr_ == nullptr) return;
    auto header = reinterpret_cast<PosixHeader const*>(ptr_);
    cur_file_.header = header;
    cur_file_.size = parse_octal(header->size);
