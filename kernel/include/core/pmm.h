@@ -1,6 +1,9 @@
 #pragma once
 
+#include "cxx/linked_list.h"
 namespace core::pmm {
+
+   struct Page final : cxx::IntrusiveListNode<Page> {};
 
    void init();
 
