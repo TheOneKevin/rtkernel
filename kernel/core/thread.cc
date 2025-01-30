@@ -45,7 +45,7 @@ void core::thread::create(Thread& thread, bool add_to_queue) {
    thread.stack_size = 1;
    // Allocate the stack and clear it
    auto stack_page_ptr = pmm::alloc_page();
-   auto stack_limit = reinterpret_cast<uint64_t>(stack_page_ptr);
+   auto stack_limit = reinterpret_cast<uintptr_t>(stack_page_ptr);
    auto stack_top = stack_limit + 4_KiB - sizeof(Frame);
    // Now stuff the stack register states
    thread.saved_context.sp_elx = stack_top;

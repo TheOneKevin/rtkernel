@@ -16,7 +16,7 @@ using platform::exception::Frame;
 extern "C" void* vector_table;
 
 void platform::exception::init() {
-   platform::arch::write_vbar_el1(reinterpret_cast<uint64_t>(&vector_table));
+   platform::arch::write_vbar_el1(reinterpret_cast<uintptr_t>(&vector_table));
    asm volatile("isb");
 }
 

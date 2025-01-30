@@ -5,6 +5,7 @@
     ],
     "editor.indentSize": "tabSize",
     "editor.tabSize": 3,
+    "editor.detectIndentation": false,
     "files.associations": {
         "*.S": "arm"
     },
