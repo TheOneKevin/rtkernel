@@ -41,7 +41,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/userspace/build.cmake)
 
 add_custom_target(
    rtloader.img ALL
-   COMMAND ${MY_OBJCOPY_EXEC_PATH} rtloader.elf -O binary rtloader.img
+   COMMAND ${MY_OBJCOPY_EXEC_PATH} rtloader.elf -O binary --set-section-flags=.bss=alloc,load rtloader.img
    DEPENDS rtloader
    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
    COMMENT "Dumping rtloader.elf into a binary image"

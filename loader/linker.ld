@@ -1,16 +1,24 @@
+/**
+ * !! NOTE !!
+ * WE CANNOT ALIGN ANY OF THE SECTIONS IN THE LOADER OTHERWISE
+ * OBJCOPY WILL MESS IT UP (both gcc and LLVM versions) BECAUSE
+ * THEY USE THE FILE OFFSETS, NOT THE VMA.
+ * !! NOTE !!
+ */
+
 ENTRY(_start)
 SECTIONS
 {
    . = 0x80000;
    loader_begin_ = .;
 
-   .text ALIGN (4K):
+   .text :
    {
       *(.text.boot)
       *(.text*, .gnu.linkonce.t.*)
    }
 
-   .rodata ALIGN (4K):
+   .rodata :
    {
       *(.rodata*, .gnu.linkonce.r.*)
    }
@@ -23,18 +31,17 @@ SECTIONS
       init_array_end_ = .;
    }
 
-   .data ALIGN (4K):
+   .data :
    {
       *(.data*, .gnu.linkonce.d.*)
    }
 
-   .bss ALIGN (4K):
+   .bss :
    {
       *(COMMON)
       *(.bss*, .gnu.linkonce.b.*)
       *(.bootloader_stack)
    }
 
-   . = ALIGN(4k);
    loader_end_ = .;
 }
