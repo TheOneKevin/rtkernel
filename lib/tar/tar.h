@@ -25,7 +25,9 @@ namespace tar {
       char devminor[8];   /* 337 */
       char prefix[155];   /* 345 */
                           /* 500 */
+      char padding[12] ;
    };
+   static_assert(sizeof(PosixHeader) == 512, "Tar header invalid.");
 
    /// @brief Encapsulates a single file in the tarball
    struct File final {

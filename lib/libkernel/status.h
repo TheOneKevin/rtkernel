@@ -55,10 +55,14 @@ struct Result {
 public:
    Result(T&& v) : value_{cxx::move(v)}, error_{E::OK}, armed_{true} {}
 
-   /* implicit */ Result(E e) : unused_{0}, error_{e}, armed_{true} {}
+   /* implicit */ Result(E e) : unused_{0}, error_{e}, armed_{true} {
+      // Do not accept an OK implicit conversion, as that is invalid. But
+      // I don't know how to design a template for that, so fail runtime.
+      assert(e != E::OK, "Result<T> where T is not void cannot implicitly convert E::OK.");
+   }
 
    ~Result() {
-      if(error_ == E::OK) value_.~T();
+      if (error_ == E::OK) value_.~T();
    }
 
    operator bool() { return this->status() == E::OK; }
@@ -69,8 +73,8 @@ public:
    }
 
    T unwrap() {
-      if(armed_ == true) panic("Attempted to unwrap an armed Result");
-      if(error_ != E::OK) panic("Attempted to unwrap an error Result");
+      if (armed_ == true) panic("Attempted to unwrap an armed Result");
+      if (error_ != E::OK) panic("Attempted to unwrap an error Result");
       // Set these to avoid double unwrapping Result
       error_ = E::INVALID;
       armed_ = true;
@@ -99,7 +103,7 @@ public:
       return error_;
    }
    ~Result() {
-      if(armed_ == true) panic("Attempted to destroy an armed Result");
+      if (armed_ == true) panic("Attempted to destroy an armed Result");
    }
 
 private:
