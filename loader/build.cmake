@@ -40,3 +40,4 @@ target_compile_options(
    rtloader PRIVATE
    $<$<COMPILE_LANGUAGE:CXX>:${STANDARD_CXX_FLAGS}>
 )
+target_compile_definitions(rtloader PRIVATE LOADER)

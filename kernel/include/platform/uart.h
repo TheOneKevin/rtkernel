@@ -56,7 +56,7 @@ namespace platform::regs::uart {
    };
 
    // Ref: BCM2711 Arm Peripherals, Table 172., UART Registers
-   template <uint32_t Base>
+   template <uint64_t Base>
    struct UartReg {
       [[no_unique_address]] Register<Base, 0, DataReg> DR;
       [[no_unique_address]] Register<Base, 0x18, FlagReg> FR;

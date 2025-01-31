@@ -35,6 +35,7 @@ file(GLOB KERNEL_LIB_SOURCES
 
 add_executable(rtloader "")
 add_executable(rtkernel "")
+
 include(${CMAKE_CURRENT_SOURCE_DIR}/loader/build.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/build.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/userspace/build.cmake)
