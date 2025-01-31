@@ -40,7 +40,8 @@ SECTIONS
    {
       *(COMMON)
       *(.bss*, .gnu.linkonce.b.*)
-      *(.bootloader_stack)
+      *(.bootloader.stack)
+      . = ALIGN(4K);
    }
 
    loader_end_ = .;

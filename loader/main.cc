@@ -6,6 +6,11 @@
 #include "loader.h"
 #include "platform/arch.h"
 #include "platform/legacy_platform.h"
+#include "platform/platform.h"
+
+namespace platform {
+   platform::regs::MemoryMap PeripheralMemoryMap;
+}
 
 extern "C" [[noreturn]] void loader_main() {
    // Set up pre-kernel printing routines
@@ -14,7 +19,6 @@ extern "C" [[noreturn]] void loader_main() {
    libkernel::log("Hello from the loader!\r\n");
    libkernel::log("Loader ranges from 0x%08llX to 0x%08llX.\r\n", &loader_begin_, &loader_end_);
    libkernel::log("Now dumping INITRD contents...\r\n---\r\n");
-
    // Go through the initrd and find the kernel, as well as the end of the image
    uint8_t const* initrd_end = &loader_end_;
    for (auto& file : tar::Parser{&loader_end_}) {
@@ -34,10 +38,15 @@ extern "C" [[noreturn]] void loader_main() {
    }
    initrd_end += 512 * 2;
    libkernel::log("End of INITRD dump\r\n");
-
    // Now bootstrap the physical memory allocator
-   bootstrap_pmm(cxx::align_up(reinterpret_cast<uintptr_t>(initrd_end), 4_KiB));
-   bootstrap_paging();
+   loader::bootstrap_pmm(cxx::align_up(reinterpret_cast<uintptr_t>(initrd_end), 4_KiB));
+   // Set up the initial identity mapping
+   loader::bootstrap_paging();
+   // TODO: Map the kernel ELF sections out here
+
+   // Enable paging now
+   platform::arch::write_sctlr_el1(1 | (3 << 28) | (3 << 22) | (1 << 20) | (1 << 11));
+   libkernel::log("Hello from paging!\r\n");
 
    platform::arch::halt();
 }

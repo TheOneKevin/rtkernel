@@ -2,16 +2,24 @@
 #include <cxx/string.h>
 #include <cxx/units.h>
 #include <cxx/util.h>
+#include <libkernel/assert.h>
 #include <libkernel/stdio.h>
 
+#include "core/loader.h"
 #include "core/pmm.h"
 #include "loader.h"
 #include "platform/arch.h"
 #include "platform/mmu.h"
 
+using namespace loader;
+using platform::mmu::PageDescriptor;
+using platform::mmu::TableDescriptor;
+
 static core::pmm::Page* pfndb_arr;
-static cxx::IntrusiveList<core::pmm::Page> pfndb_free_list;
-static platform::mmu::TableDescriptor* l1table;
+static PageList pfndb_free_list;
+static TableDescriptor* l0table_lo;
+static TableDescriptor* l0table_hi;
+static LoaderData loader_data{};
 
 /**
  * Our physical memory map will look like this:
@@ -26,17 +34,18 @@ static platform::mmu::TableDescriptor* l1table;
  *  > phys_mem_end
  *       Reserved region past here
  */
-void bootstrap_pmm(uintptr_t initrd_end_addr) {
+void loader::bootstrap_pmm(uintptr_t initrd_end_addr) {
    // 1. Grab the loader start address + end of physical memory
    //    Taken from Linux mem map: https://wiki.osdev.org/Raspberry_Pi_4
    const auto loader_start_addr = reinterpret_cast<uintptr_t>(&loader_begin_);
+   const auto loader_end_addr = reinterpret_cast<uintptr_t>(&loader_end_);
    const uintptr_t phys_mem_end = 0x3b400000;
    // 2. Next, we calculate the number of pages we need to store the pfn_db.
    //    This is roughly going to be ~4 MiB of memory total.
    const auto n_phys_pages = phys_mem_end / 4_KiB;
    const auto sizeof_pfndb = cxx::align_up(n_phys_pages * sizeof(core::pmm::Page), 4_KiB);
    const auto pfndb_start_addr = initrd_end_addr;
-   const auto pfndb_end_addr = pfndb_start_addr + sizeof_pfndb;
+   const auto pfndb_end_addr = cxx::align_up(pfndb_start_addr + sizeof_pfndb, 4_KiB);
    libkernel::log("PMM reserved range: 0x%08llX - 0x%08llX\r\n", loader_start_addr, pfndb_end_addr);
    // 3. Initialize the linked list for the pfn, making sure the reserved
    //    pages are marked as "allocated".
@@ -53,26 +62,75 @@ void bootstrap_pmm(uintptr_t initrd_end_addr) {
    libkernel::log("PFN database initialized successfully: 0x%08llX - 0x%08llX\r\n",
                   pfndb_start_addr,
                   pfndb_end_addr);
+   // 4. Fill in the static variables to reserve this chunk of memory
+   loader_data.loader_range = Range(loader_start_addr, loader_end_addr);
+   loader_data.initrd_range = Range(loader_end_addr, initrd_end_addr);
+   loader_data.pfndb_range = Range(pfndb_start_addr, pfndb_end_addr);
 }
 
-uint64_t alloc_page_phys() {
+uint64_t loader::alloc_page_phys(PageList& out) {
    // Calculate i such that pfndb_arr[i] = page, this will give us the paddr
    auto page = pfndb_free_list.pop_back();
    auto i = page - pfndb_arr;
    auto paddr = i * 4_KiB;
-   // Then, we can memset the page (only in the loader)
    cxx::memset(reinterpret_cast<void*>(paddr), 0, 4_KiB);
+   // Account for the allocated page
+   out.push_back(page);
    return paddr;
 }
 
-void map(uint64_t va, uint64_t pa) {
-   (void)va;
-   (void)pa;
+void loader::map(uint64_t va, PageDescriptor pd, PageList& out) {
+   // 1. Calculate all the table indices from the input address
+   // See Figure D8-3 Arm Architecture Reference Manual (DDI 0487)
+   auto l3idx = cxx::bits<20, 12>(va);
+   auto l2idx = cxx::bits<29, 21>(va);
+   auto l1idx = cxx::bits<38, 30>(va);
+   auto l0idx = cxx::bits<47, 39>(va);
+   // 2. Figure out if we're in the LO or HI address space
+   TableDescriptor* l0table;
+   if (cxx::bits<63, 48>(va) == 0xFFFF) {
+      l0table = l0table_hi;
+   } else if (cxx::bits<63, 48>(va) == 0) {
+      l0table = l0table_lo;
+   } else {
+      panic("The given virtual address is non-canonical!");
+   }
+   // 3. Now go through each level, allocating a table if needed
+   if (!l0table[l0idx].valid) {
+      l0table[l0idx] = TableDescriptor{
+            .valid = 1,
+            .table_phys_addr = alloc_page_phys(out) / 4_KiB,
+      };
+   }
+   auto l1table = (TableDescriptor*)(l0table[l0idx].table_phys_addr * 4_KiB);
+   if (!l1table[l1idx].valid) {
+      l1table[l1idx] = TableDescriptor{
+            .valid = 1,
+            .table_phys_addr = alloc_page_phys(out) / 4_KiB,
+      };
+   }
+   auto l2table = (TableDescriptor*)(l1table[l1idx].table_phys_addr * 4_KiB);
+   if (!l2table[l2idx].valid) {
+      l2table[l2idx] = TableDescriptor{
+            .valid = 1,
+            .table_phys_addr = alloc_page_phys(out) / 4_KiB,
+      };
+   }
+   auto l3table = (PageDescriptor*)(l2table[l2idx].table_phys_addr * 4_KiB);
+   // 4. Now we have the L3 table, populate it with the final translation
+   l3table[l3idx] = pd;
 }
 
-uint64_t bootstrap_paging() {
-   using namespace platform::arch;
+void loader::map_range(Range pa, uint64_t offset, PageDescriptor pd, PageList& out) {
+   for (uint64_t addr = pa.start; addr < pa.end; addr += 4_KiB) {
+      PageDescriptor pd_dup{pd};
+      pd_dup.phys_addr = addr / 4_KiB;
+      map(addr + offset, pd_dup, out);
+   }
+}
 
+void loader::bootstrap_paging() {
+   using namespace platform::arch;
    // 1. Prepare TCR for virtual memory mappings
    libkernel::log("ID_AA64MMFR1_EL1 = 0x%016llX\r\n", read_id_aa64mmfr1_el1());
    libkernel::log("TCR_EL1 = 0x%016llX\r\n", read_tcr_el1());
@@ -86,23 +144,45 @@ uint64_t bootstrap_paging() {
          // Set T0SZ = 16 => 48bit virtual address for TTBR0
          (0b10000ULL));
    libkernel::log("TCR_EL1 = 0x%016llX\r\n", read_tcr_el1());
-
    // 2. Prepare the memory region definition
    write_mair_el1(
          // Entry 0: Device type, nG/nR/nE
-         //          non-Gather, non-Reorder, non-Eary-Write-Ack
+         //          non-Gather, non-Reorder, non-Early-Write-Ack
          (0b0000'0000) |
          // Entry 1: Normal type
          //          Inner Write-Back, Read + Write Allocates
          //          Outer Write-Back, Read + Write Allocates
          (0b1111'1111 << 8));
-
-   // 3. Allocate space for the L1 table, and set up recursive mapping
-   auto l1table_phys = alloc_page_phys();
-   l1table = reinterpret_cast<platform::mmu::TableDescriptor*>(l1table_phys);
-   l1table[511] = platform::mmu::TableDescriptor{
+   // 3. Allocate space for the L0 table, and set up recursive mapping.
+   const auto l0table_lo_phys = alloc_page_phys(loader_data.loader_list);
+   l0table_lo = reinterpret_cast<TableDescriptor*>(l0table_lo_phys);
+   l0table_lo[511] = TableDescriptor{
          .valid = 1,
-         .table_phys_addr = l1table_phys / 4_KiB,
+         .table_phys_addr = l0table_lo_phys / 4_KiB,
    };
-   return l1table_phys;
+   const auto l0table_hi_phys = alloc_page_phys(loader_data.kernel_list);
+   l0table_hi = reinterpret_cast<TableDescriptor*>(l0table_hi_phys);
+   l0table_hi[511] = TableDescriptor{
+         .valid = 1,
+         .table_phys_addr = l0table_hi_phys / 4_KiB,
+   };
+   // 4. Create the mappings
+   //    Loader -> Loader (Identity Mapping)
+   //    Loader -> Loader + Kernel Offset
+   //    Pfndb  -> Pfndb  + Kernel Offset
+   //    Initrd -> Initrd + Kernel Offset
+   //    Device -> Device + Kernel Offset
+   const PageDescriptor normal_desc{.valid = 1, .attr_index = 1, .ap = 0b00, .phys_addr = 0};
+   const PageDescriptor device_desc{.valid = 1, .attr_index = 0, .ap = 0b00, .phys_addr = 0};
+   const Range dev_range(0xfe00'7000ULL, 0xfec00'000ULL);
+   const auto krn_offset = 0xffff'0000'00000000ULL;
+   map_range(loader_data.loader_range, 0, normal_desc, loader_data.loader_list);
+   map_range(dev_range, 0, device_desc, loader_data.loader_list);
+   map_range(loader_data.loader_range, krn_offset, normal_desc, loader_data.kernel_list);
+   map_range(loader_data.initrd_range, krn_offset, normal_desc, loader_data.kernel_list);
+   map_range(loader_data.pfndb_range, krn_offset, normal_desc, loader_data.kernel_list);
+   map_range(dev_range, krn_offset, device_desc, loader_data.kernel_list);
+   // 5. Write to TTBR0 and TTBR1
+   write_ttbr0_el1(l0table_lo_phys);
+   write_ttbr1_el1(l0table_hi_phys);
 }
