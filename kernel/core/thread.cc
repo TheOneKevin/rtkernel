@@ -22,7 +22,7 @@ Thread::Thread(const char* name, uint64_t entry_address, int priority)
         entry_address{entry_address},
         saved_context{} {
    // Copy over the name, and ensure it is null-terminated
-   cxx::memcpy(this->name, name, 32);
+   cxx::strncpy(this->name, name, 32);
    this->name[31] = '\0';
    // Set the ID only when the thread is added to the scheduler
    user_tid = -1;

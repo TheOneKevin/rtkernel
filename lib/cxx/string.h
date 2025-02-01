@@ -11,13 +11,16 @@
 namespace cxx::internal {
    extern "C" void *memset(void *ptr, int ch, size_t len);
    extern "C" void memcpy(void *dest, const void *src, size_t len);
+   extern "C" void *memmove(void *dest, const void *src, size_t len);
 } // namespace cxx::internal
 
 namespace cxx {
    int strlen(const char *str);
    int strcmp(const char *str1, const char *str2);
    void strcpy(char *dest, const char *src);
+   void strncpy(char *dest, const char *src, size_t len);
    void strcat(char *dest, const char *src);
+   void strncat(char *dest, const char *src, size_t len);
    char *strtok(char *str, const char *delim);
 
    static inline void *memset(void *ptr, int ch, size_t len) {
@@ -26,6 +29,10 @@ namespace cxx {
 
    static inline void memcpy(void *dest, const void *src, size_t len) {
       internal::memcpy(dest, src, len); // Patch the (private) C versions
+   }
+
+   static inline void *memmove(void *dest, const void *src, size_t len) {
+      return internal::memmove(dest, src, len); // Patch the (private) C versions
    }
 
 } // namespace cxx
