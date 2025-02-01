@@ -118,3 +118,25 @@ extern "C" void memcpy(void *dest, const void *src, size_t len) {
       s++;
    }
 }
+
+extern "C" void *memmove(void *dest, const void *src, size_t len) {
+   char *d = (char *)dest;
+   const char *s = (const char *)src;
+   if (d < s) {
+      while (len--) {
+         *d = *s;
+         d++;
+         s++;
+      }
+   } else {
+      d += len;
+      s += len;
+      while (len--) {
+         d--;
+         s--;
+         *d = *s;
+      }
+   }
+
+   return dest;
+}
