@@ -20,6 +20,8 @@ static PageList pfndb_free_list;
 static TableDescriptor* l0table_lo;
 static TableDescriptor* l0table_hi;
 LoaderData loader::gLoaderData{};
+PageList loader::KernelPages;
+PageList loader::LoaderPages;
 
 /**
  * Our physical memory map will look like this:
@@ -54,6 +56,7 @@ void loader::bootstrap_pmm(uintptr_t initrd_end_addr) {
    for (auto i = 0UL; i < n_phys_pages; i++, pfndb++) {
       const auto paddr = i * 4_KiB;
       if (paddr >= loader_start_addr && paddr < pfndb_end_addr) {
+         pfndb->flags = 1;
          continue;
       } else {
          pfndb_free_list.push_back(pfndb);
@@ -76,6 +79,7 @@ uint64_t loader::alloc_page_phys(PageList& out) {
    cxx::memset(reinterpret_cast<void*>(paddr), 0, 4_KiB);
    // Account for the allocated page
    out.push_back(page);
+   page->flags = 1;
    return paddr;
 }
 
@@ -169,13 +173,13 @@ void loader::bootstrap_paging() {
          //          Outer Write-Back, Read + Write Allocates
          (0b1111'1111 << 8));
    // 3. Allocate space for the L0 table, and set up recursive mapping.
-   const auto l0table_lo_phys = alloc_page_phys(gLoaderData.loader_list);
+   const auto l0table_lo_phys = alloc_page_phys(LoaderPages);
    l0table_lo = reinterpret_cast<TableDescriptor*>(l0table_lo_phys);
    l0table_lo[511] = TableDescriptor{
          .valid = 1,
          .table_phys_addr = l0table_lo_phys / 4_KiB,
    };
-   const auto l0table_hi_phys = alloc_page_phys(gLoaderData.kernel_list);
+   const auto l0table_hi_phys = alloc_page_phys(KernelPages);
    l0table_hi = reinterpret_cast<TableDescriptor*>(l0table_hi_phys);
    l0table_hi[511] = TableDescriptor{
          .valid = 1,
@@ -189,12 +193,12 @@ void loader::bootstrap_paging() {
    //    Device -> Device + Kernel Offset
    const PageDescriptor normal_desc{.valid = 1, .attr_index = 1, .ap = 0b00, .phys_addr = 0};
    const PageDescriptor device_desc{.valid = 1, .attr_index = 0, .ap = 0b00, .phys_addr = 0};
-   map_range(gLoaderData.loader_range, 0, normal_desc, gLoaderData.loader_list);
-   map_range(DeviceRange, 0, device_desc, gLoaderData.loader_list);
-   map_range(gLoaderData.loader_range, KernelOffset, normal_desc, gLoaderData.kernel_list);
-   map_range(gLoaderData.initrd_range, KernelOffset, normal_desc, gLoaderData.kernel_list);
-   map_range(gLoaderData.pfndb_range, KernelOffset, normal_desc, gLoaderData.kernel_list);
-   map_range(DeviceRange, KernelOffset, device_desc, gLoaderData.kernel_list);
+   map_range(gLoaderData.loader_range, 0, normal_desc, LoaderPages);
+   map_range(DeviceRange, 0, device_desc, LoaderPages);
+   map_range(gLoaderData.loader_range, KernelOffset, normal_desc, KernelPages);
+   map_range(gLoaderData.initrd_range, KernelOffset, normal_desc, KernelPages);
+   map_range(gLoaderData.pfndb_range, KernelOffset, normal_desc, KernelPages);
+   map_range(DeviceRange, KernelOffset, device_desc, KernelPages);
    // 5. Write to TTBR0 and TTBR1
    write_ttbr0_el1(l0table_lo_phys);
    write_ttbr1_el1(l0table_hi_phys);

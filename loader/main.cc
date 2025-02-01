@@ -15,8 +15,16 @@
 using loader::PageList;
 using loader::Range;
 using platform::mmu::PageDescriptor;
+using namespace loader;
 
-extern "C" [[noreturn]] void jump_to_kernel(uint64_t entry);
+/**
+ * @brief Routine is implemented in assembly
+ *
+ * @param arg0 The argument to pass to the kernel main function
+ * @param entry The virt-addr of the kernel entry point
+ * @param stack The virt-addr of the kernel stack pointer
+ */
+extern "C" [[noreturn]] void jump_to_kernel(uint64_t arg0, uint64_t entry, uint64_t stack);
 
 namespace platform {
    platform::regs::MemoryMap PeripheralMemoryMap;
@@ -50,8 +58,7 @@ static uint64_t load_kernel_elf(elf::Parser& krn, PageList& out) {
    return krn.img->e_entry;
 }
 
-[[maybe_unused]]
-static void dump_elf_sections(elf::Parser& krn) {
+[[maybe_unused]] static void dump_elf_sections(elf::Parser& krn) {
    auto img = krn.img;
    auto shdr = krn.shdr;
    auto sh_offset = shdr[img->e_shstrndx].sh_offset;
@@ -92,24 +99,49 @@ extern "C" [[noreturn]] void loader_main() {
    initrd_end += 512 * 2;
    libkernel::log("End of INITRD dump\r\n");
    // 3. Now bootstrap the physical memory allocator & set up initial mappings
+   libkernel::log("Bootstrapping PM allocator\r\n");
    loader::bootstrap_pmm(cxx::align_up(reinterpret_cast<uintptr_t>(initrd_end), 4_KiB));
+   libkernel::log("Configuring for and setting up initial page mappings\r\n");
    loader::bootstrap_paging();
    // 4. Parse and load the kernel ELF file
+   libkernel::log("Loading and mapping kernel ELF file\r\n");
    auto parsed_elf_wrapped = elf::Parser::parse(kernel_image);
    if (!parsed_elf_wrapped) {
       panic("ELF file format invalid - failed to load.\r\n");
       platform::arch::halt();
    }
    auto parsed_elf = parsed_elf_wrapped.unwrap();
-   auto entry = load_kernel_elf(parsed_elf, loader::gLoaderData.kernel_list);
+   auto entry = load_kernel_elf(parsed_elf, KernelPages);
    libkernel::log("Kernel entry point at 0x%016llX\r\n", entry);
-   // 5. Allocate the kernel stack page
-   // FIXME(kevin): ahhhhhhhhhhhhhh
-   // auto stack = loader::alloc_page_phys(loader::gLoaderData.kernel_list);
-   // 6. Enable paging now
-   platform::arch::write_sctlr_el1(1 | (3 << 28) | (3 << 22) | (1 << 20) | (1 << 11));
+   // 5. Allocate the kernel stack page + guard page + zero page
+   const auto stack_va = loader::KernelStart - 4_KiB;
+   const auto stack_pa = loader::alloc_page_phys(KernelPages);
+   loader::map(stack_va - 4_KiB,
+               PageDescriptor{
+                     .valid = 1,
+                     .attr_index = 1,
+                     .ap = 0b00, // RW
+                     .phys_addr = stack_pa / 4_KiB,
+                     .pxn_table = 1 // Disable X
+               },
+               KernelPages);
+   loader::map(stack_va - 8_KiB,
+               PageDescriptor{.valid = 1,
+                              .attr_index = 1,
+                              .ap = 0b00,
+                              .access_flag = 0, // Effectively cause page fault
+                              .phys_addr = 0,
+                              .pxn_table = 1},
+               KernelPages);
+   gLoaderData.zero_page_addr = loader::alloc_page_phys(KernelPages);
+   // 6. Since no more pages are being allocated, we can free all the loader pages
+   for (auto page : LoaderPages) page->flags = 0;
+   // 7a. Enable paging now
+   platform::arch::write_sctlr_el1(1);
    libkernel::log("Hello from paging!\r\n");
-   jump_to_kernel(entry);
-   // 7. Jump into the kernel!
+   // 7b. Jump into the kernel!
+   const auto arg0 = reinterpret_cast<uint64_t>(&gLoaderData);
+   gLoaderData.magic = loader::LoaderData::MAGIC_VALUE;
+   jump_to_kernel(arg0, entry, stack_va);
    platform::arch::halt();
 }

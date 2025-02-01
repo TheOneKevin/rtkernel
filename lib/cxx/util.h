@@ -75,4 +75,28 @@ namespace cxx {
       uint64_t mask = (count == 64) ? ~0ULL : (((1ULL << count) - 1) << Low);
       return (X & mask) >> Low;
    }
+
+   /**
+    * @brief Structure to encapsulate a pair of types (T, V). Access
+    * via (first, second) or (start, end) or (x, y).
+    * 
+    * @tparam T First type 
+    * @tparam V Second type
+    */
+   template <typename T, typename V = T>
+   struct pair final {
+      union {
+         T first;
+         T start;
+         T x;
+      };
+      union {
+         V second;
+         V end;
+         V y;
+      };
+
+      constexpr pair() = default;
+      constexpr pair(T x, V y) : x{x}, y{y} {}
+   };
 } // namespace cxx

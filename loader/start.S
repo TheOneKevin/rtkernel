@@ -80,8 +80,10 @@ exit:
    b exit
 
 .global jump_to_kernel
+// We keep x0 intact because it will be passed onto kernel_main
 jump_to_kernel:
-   br x0
+   mov sp, x2
+   br x1
 
 /* ===--------------------------------------------------------------------=== */
 // Section .bootloader_stack

@@ -100,4 +100,14 @@ namespace platform::arch {
       while (1) asm volatile("wfi");
    }
 
+   /**
+    * @brief Flushes the entire TLB. See:
+    * https://f.osdev.org/viewtopic.php?t=36412
+    */
+   static inline void flush_tlb() {
+      asm volatile("tlbi VMALLE1" ::: "memory");
+      asm volatile("dsb ISH" ::: "memory");
+      asm volatile("isb" ::: "memory");
+   }
+
 } // namespace platform::arch

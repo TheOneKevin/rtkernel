@@ -28,13 +28,6 @@ namespace platform {
 
    /**
     * @brief
-    * Called by the kernel main function to initialize the platform-sepecific
-    * features, such as GPIO, UART, timers and interrupts.
-    */
-   void init();
-
-   /**
-    * @brief
     * Initialize the STDOUT serial port for the kernel to dump logs.
     */
    void init_uart0();

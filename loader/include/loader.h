@@ -14,10 +14,14 @@ namespace loader {
 
    /// @brief Data passed by the loader to the kernel
    extern LoaderData gLoaderData;
+   /// @brief List of pages allocated for the kernel (incl. page tables)
+   extern PageList KernelPages;
+   /// @brief List of pages allocated for the loader (incl. page tables)
+   extern PageList LoaderPages;
 
    /**
     * @brief Bootstrap the PMM by setting up the PFNDB (Page Frame Number DB).
-    * 
+    *
     * @param initrd_end The physical end of the loader + initrd complex.
     */
    void bootstrap_pmm(uintptr_t initrd_end);
@@ -30,14 +34,14 @@ namespace loader {
 
    /**
     * @brief Allocate a physical page
-    * 
+    *
     * @param out The allocated page's PFNDB struct will be appended here
     * @return uint64_t The physical address of the page
     */
    uint64_t alloc_page_phys(PageList& out);
 
    /**
-    * @brief 
+    * @brief
     * Puts descriptor `pa` at the L3 table pointed by virtual address `va`.
     * The lower 12 bits of `va` will be ignored. Any newly allocated pages
     * will be appended to `out`.
@@ -54,7 +58,7 @@ namespace loader {
    void map_range(Range pa, uint64_t offset, PageDescriptor pd, PageList& out);
 
    /**
-    * @brief 
+    * @brief
     * Creates and allocates a virtual address chunk defined by `va` and populate
     * it with data copied from the physical address `copy_from`. The range will
     * have the flags given by `pd`, and ALL newly allocated pages will be
