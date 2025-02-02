@@ -33,6 +33,16 @@ void cxx::strcpy(char *dest, const char *src) {
    *dest = '\0';
 }
 
+void cxx::strncpy(char *dest, const char *src, size_t len) {
+   while (*src && len) {
+      *dest = *src;
+      dest++;
+      src++;
+      len--;
+   }
+   *dest = '\0';
+}
+
 void cxx::strcat(char *dest, const char *src) {
    while (*dest) {
       dest++;
@@ -41,6 +51,19 @@ void cxx::strcat(char *dest, const char *src) {
       *dest = *src;
       dest++;
       src++;
+   }
+   *dest = '\0';
+}
+
+void cxx::strncat(char *dest, const char *src, size_t len) {
+   while (*dest) {
+      dest++;
+   }
+   while (*src && len) {
+      *dest = *src;
+      dest++;
+      src++;
+      len--;
    }
    *dest = '\0';
 }
