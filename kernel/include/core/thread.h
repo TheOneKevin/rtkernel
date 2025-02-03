@@ -3,6 +3,7 @@
 #include <cxx/priority_queue.h>
 #include <cxx/string.h>
 #include <libkernel/status.h>
+#include <libkernel/stdio.h>
 
 #include "cxx/linked_list.h"
 #include "platform/exception.h"
@@ -40,7 +41,8 @@ namespace core::thread {
     * @brief
     * ...
     */
-   struct Thread final : public cxx::IntrusivePQueueNode<Thread>, public cxx::IntrusiveListNode<Thread> {
+   struct Thread final : public cxx::IntrusivePQueueNode<Thread>,
+                         public cxx::IntrusiveListNode<Thread> {
       /// @brief Finite state machine states describing thread lifecycle
       enum class State { INVALID, NEW, RUNNING, WAITING };
 
@@ -75,7 +77,10 @@ namespace core::thread {
        *
        * @param rc The return value
        */
-      void set_retcode(uint64_t rc) { saved_context.x[0] = rc; }
+      void set_retcode(uint64_t rc) {
+         libkernel::log("[%lld] RC = %lld\r\n", user_tid, rc);
+         saved_context.x[0] = rc;
+      }
    };
 
    /**

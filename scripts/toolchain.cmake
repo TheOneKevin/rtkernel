@@ -54,6 +54,8 @@ set(CMAKE_CXX_COMPILER_TARGET "aarch64-none-elf")
 set(STANDARD_CXX_FLAGS
    # Compile with all the warnings
    -Wall -Wextra -Werror
+   # Allow warnings
+   -Wno-vla-extension
    # Enable freestanding environment
    -ffreestanding -nostdinc++ -nostdlib++
    # Disable RTTI and C++ Exceptions

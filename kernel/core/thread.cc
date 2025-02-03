@@ -62,6 +62,7 @@ Thread* core::thread::switch_to(Thread* other) {
       libkernel::log("No more running threads! Halting...\r\n");
       platform::arch::halt();
    }
+   assert(other->state != Thread::State::INVALID);
    auto tmp = current_thread_mut;
    current_thread_mut = other;
    // FIXME(kevin): When MMU, do ASPACE switch here
@@ -71,7 +72,9 @@ Thread* core::thread::switch_to(Thread* other) {
 void core::thread::schedule(bool remove) {
    // When a thread yields, its priority will become the lowest, and
    // push back to the ready queue.
-   current_thread_mut->state = Thread::State::RUNNING;
+   assert(current_thread_mut->state != Thread::State::INVALID);
+   if(current_thread_mut->state == Thread::State::NEW)
+      current_thread_mut->state = Thread::State::RUNNING;
    current_thread_mut->change_priority(INT32_MAX);
    auto thread = switch_to(thread_ready_pqueue.pop());
    if (!remove) thread_ready_pqueue.push(thread);
