@@ -39,16 +39,16 @@ static void dump_frame(Frame* frame) {
                   frame->spsr_elx);
 }
 
-static uint64_t syscall_handler(uint16_t raw_id, Frame* frame) {
+static void syscall_handler(uint16_t raw_id, Frame* frame) {
    using user::SystemCallId;
    using namespace core::syscalls;
    if (raw_id >= static_cast<uint16_t>(SystemCallId::TOTAL_SYSCALL_COUNT)) {
       // FIXME(kevin): Invalid system call
+      return;
    }
-   uint64_t ret_val = 0xDEADBEEF'CAFEBABE;
    switch (static_cast<SystemCallId>(raw_id)) {
       case SystemCallId::THREAD_CREATE:
-         ret_val = Create(frame->x[0], frame->x[1]);
+         Create(frame->x[0], frame->x[1]);
          break;
       case SystemCallId::THREAD_EXIT:
          Exit();
@@ -57,15 +57,27 @@ static uint64_t syscall_handler(uint16_t raw_id, Frame* frame) {
          Yield();
          break;
       case SystemCallId::THREAD_MY_TID:
-         ret_val = MyTid();
+         MyTid();
          break;
       case SystemCallId::THREAD_MY_PARENT_TID:
-         ret_val = MyParentTid();
+         MyParentTid();
+         break;
+      case SystemCallId::THREAD_SEND:
+         Send((int)frame->x[0],
+              (const char*)frame->x[1],
+              (int)frame->x[2],
+              (char*)frame->x[3],
+              (int)frame->x[4]);
+         break;
+      case SystemCallId::THREAD_RECEIVE:
+         Receive((int*)frame->x[0], (char*)frame->x[1], (int)frame->x[2]);
+         break;
+      case SystemCallId::THREAD_REPLY:
+         Reply((int)frame->x[0], (void*)frame->x[1], (int)frame->x[2]);
          break;
       default:
          break;
    }
-   return ret_val;
 }
 
 extern "C" void sync_exception_handler(Frame* frame) {
@@ -81,9 +93,7 @@ extern "C" void sync_exception_handler(Frame* frame) {
    // Decode the exception based off the EC
    switch (ec) {
       case 0b010101: {
-         auto& curr_frame = core::thread::get_context();
-         auto syscall_ret = syscall_handler(iss, frame);
-         curr_frame.x[0] = syscall_ret;
+         syscall_handler(iss, frame);
          break;
       }
       default:

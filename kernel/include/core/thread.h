@@ -9,13 +9,40 @@
 
 namespace core::thread {
 
+   constexpr auto MaxNumThreads = 256;
+   constexpr auto MaxMessageLength = 256;
+   struct Thread;
+
+   struct Ipc final {
+      enum class State { INITIAL, AWAIT_SEND, AWAIT_RECEIVE, AWAIT_REPLY };
+      /// @brief Buffer to hold send/reply
+      uint8_t buf[MaxMessageLength];
+      union {
+         /// @brief Metadata to keep when thread is sending data (`state != AWAIT_SEND`)
+         struct {
+            size_t msg_len;
+            size_t reply_len;
+            size_t expected_reply_len;
+            char* user_reply_buf;
+            Thread* receiver;
+         } send;
+         /// @brief Metadata to keep when thread is expecting to receive (`state == AWAIT_SEND`)
+         struct {
+            int* user_tid_buf;
+            char* user_send_buf;
+            size_t expected_send_len;
+         } receive;
+      };
+      State state = State::INITIAL;
+   };
+
    /**
     * @brief
     * ...
     */
-   struct Thread : public cxx::IntrusivePQueueNode<Thread>, public cxx::IntrusiveListNode<Thread> {
+   struct Thread final : public cxx::IntrusivePQueueNode<Thread>, public cxx::IntrusiveListNode<Thread> {
       /// @brief Finite state machine states describing thread lifecycle
-      enum class State { INVALID, NEW, CONTINUE };
+      enum class State { INVALID, NEW, RUNNING, WAITING };
 
       /// @brief The maximum length of a thread's name
       constexpr static int MAX_NAME_LEN = 32;
@@ -34,23 +61,35 @@ namespace core::thread {
       uint64_t entry_address;
       /// @brief Saved thread state
       platform::exception::Frame saved_context;
+      /// @brief IPC context
+      Ipc ipc;
+      /// @brief Threads waiting to send IPC to this thread
+      cxx::IntrusiveList<Thread> mailbox;
 
-      Thread(int priority) : cxx::IntrusivePQueueNode<Thread>(priority), state{State::INVALID} {}
+      Thread(int priority)
+            : cxx::IntrusivePQueueNode<Thread>(priority), state{State::INVALID}, ipc{} {}
       ~Thread() = default;
+
+      /**
+       * @brief Set the system call return code
+       *
+       * @param rc The return value
+       */
+      void set_retcode(uint64_t rc) { saved_context.x[0] = rc; }
    };
 
    /**
     * @brief
     * A global read-only pointer to the current thread.
     */
-   static inline auto const* current_thread() {
+   static inline auto* current_thread() {
       extern Thread* current_thread_mut;
       return current_thread_mut;
    }
 
    void init();
    Result<Thread*> create(const char* name, uint64_t entry_address, int priority);
-   void schedule();
+   void schedule(bool remove_from_queue = false);
    Thread* switch_to(Thread* other);
    void exit();
 

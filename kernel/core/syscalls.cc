@@ -4,13 +4,119 @@
 #include <cxx/units.h>
 
 #include "core/thread.h"
+#include "cxx/string.h"
 
 using namespace core::thread;
 
-int64_t core::syscalls::Create(int priority, uint64_t entry) {
+void core::syscalls::Create(int priority, uint64_t entry) {
+   auto caller = current_thread();
    auto thread_boxed = core::thread::create("new thread", entry, priority);
-   if (!thread_boxed) return -1;
+   if (!thread_boxed) {
+      caller->set_retcode(-1);
+      return;
+   }
    auto thread = thread_boxed.unwrap();
    add_to_queue(thread);
-   return thread->user_tid;
+   caller->set_retcode(thread->user_tid);
+}
+
+void core::syscalls::Send(int tid, const char *msg, int msglen, char *reply, int replylen) {
+   auto caller = current_thread();
+   // 1. Grab the thread and check if it exists
+   if (tid < 0 || tid >= MaxNumThreads) {
+      caller->set_retcode(-1);
+      return;
+   }
+   auto recv = get_thread_by_id(tid);
+   if (recv->state == Thread::State::INVALID) {
+      caller->set_retcode(-1);
+      return;
+   }
+
+   // 2. Bounds sanity check
+   if (msglen < 0 || msglen > MaxMessageLength || replylen < 0 || replylen > MaxMessageLength) {
+      caller->set_retcode(-2);
+      return;
+   }
+
+   // 3. Copy the message into the current task's IPC mailbox
+   cxx::memcpy(caller->ipc.buf, msg, msglen);
+   caller->ipc.send.msg_len = msglen;
+   caller->ipc.send.expected_reply_len = replylen;
+   caller->ipc.send.user_reply_buf = reply;
+   caller->ipc.send.receiver = recv;
+
+   // 4. Check the receiving thread to see if it's waiting on us
+   // a) If it is, then stuff the return code from the Receive syscall.
+   //    Switch-to the thread and dump the message into the userspace buffer.
+   // b) Otherwise, put the sender in receiver's mailbox and wait.
+   if (recv->state == Thread::State::WAITING) {
+      caller->ipc.state = Ipc::State::AWAIT_REPLY;
+      caller->state = Thread::State::WAITING;
+      switch_to(recv);
+      assert(recv->ipc.state == Ipc::State::AWAIT_SEND);
+      auto actual_size = cxx::min((size_t)msglen, recv->ipc.receive.expected_send_len);
+      cxx::memcpy(recv->ipc.receive.user_send_buf, caller->ipc.buf, actual_size);
+      recv->state = Thread::State::RUNNING;
+      recv->set_retcode(actual_size);
+   } else {
+      caller->ipc.state = Ipc::State::AWAIT_RECEIVE;
+      caller->state = Thread::State::WAITING;
+      recv->mailbox.push_back(caller);
+      switch_to(recv);
+   }
+}
+
+void core::syscalls::Receive(int *tid, char *msg, int msglen) {
+   auto caller = current_thread();
+   // 1. If there's no sender in the mailbox, put this thread into waiting and
+   //    remove it from the scheduling queue.
+   if (caller->mailbox.empty()) {
+      caller->state = Thread::State::WAITING;
+      caller->ipc.state = Ipc::State::AWAIT_SEND;
+      caller->ipc.receive.user_tid_buf = tid;
+      caller->ipc.receive.user_send_buf = msg;
+      caller->ipc.receive.expected_send_len = msglen;
+      schedule(true);
+      return;
+   }
+
+   // 2. Otherwise, pop 1 thread from the mailbox and copy the message
+   auto sender = caller->mailbox.pop_back();
+   assert(sender->state == Thread::State::WAITING);
+   assert(sender->ipc.state == Ipc::State::AWAIT_RECEIVE);
+   auto actual_size = cxx::min((size_t)msglen, sender->ipc.send.msg_len);
+   cxx::memcpy(msg, sender->ipc.buf, actual_size);
+   caller->set_retcode(actual_size);
+   sender->ipc.state = Ipc::State::AWAIT_REPLY;
+
+   // 3. Only reschedule after reply
+}
+
+void core::syscalls::Reply(int tid, void *reply, int replylen) {
+   auto caller = current_thread();
+   // 1. Grab the TID and see if there's a reply at all
+   if (tid < 0 || tid > MaxNumThreads) {
+      caller->set_retcode(-1);
+      return;
+   }
+   auto sender = get_thread_by_id(tid);
+   if (sender->state == Thread::State::INVALID) {
+      caller->set_retcode(-1);
+      return;
+   }
+   if (sender->ipc.state != Ipc::State::AWAIT_REPLY || sender->ipc.send.receiver != caller) {
+      caller->set_retcode(-2);
+      return;
+   }
+   assert(sender->state == Thread::State::WAITING);
+
+   // 2. Stuff the reply into the sender thread
+   auto actual_size = cxx::min((size_t)replylen, sender->ipc.send.expected_reply_len);
+   cxx::memcpy(sender->ipc.buf, reply, actual_size);
+   add_to_queue(switch_to(sender));
+   cxx::memcpy(sender->ipc.send.user_reply_buf, sender->ipc.buf, actual_size);
+   sender->state = Thread::State::RUNNING;
+   sender->ipc.state = Ipc::State::INITIAL;
+   sender->set_retcode(actual_size);
 }

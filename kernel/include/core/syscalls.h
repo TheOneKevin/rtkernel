@@ -12,16 +12,16 @@
 
 namespace core::syscalls {
 
-   int64_t Create(int priority, uint64_t entry_function);
-   int Send(int tid, const char *msg, int msglen, char *reply, int replylen);
-   int Receive(int *tid, char *msg, int msglen);
-   int Reply(int tid, void *reply, int replylen);
+   void Create(int priority, uint64_t entry_function);
+   void Send(int tid, const char *msg, int msglen, char *reply, int replylen);
+   void Receive(int *tid, char *msg, int msglen);
+   void Reply(int tid, void *reply, int replylen);
 
-   [[maybe_unused]] static int64_t MyTid() {
-      return thread::current_thread()->user_tid; //
+   [[maybe_unused]] static void MyTid() {
+      thread::current_thread()->set_retcode(thread::current_thread()->user_tid);
    }
-   [[maybe_unused]] static int64_t MyParentTid() {
-      return thread::current_thread()->user_pid; //
+   [[maybe_unused]] static void MyParentTid() {
+      thread::current_thread()->set_retcode(thread::current_thread()->user_pid);
    }
    [[maybe_unused]] static void Yield() {
       core::thread::schedule(); //

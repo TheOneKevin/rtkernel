@@ -21,7 +21,6 @@ namespace core::thread {
 } // namespace core::thread
 
 static cxx::IntrusiveList<Thread> thread_freelist;
-constexpr auto max_n_threads = 256;
 
 static inline auto get_tid(Thread* thread) { return thread - thread_slab_cache; }
 
@@ -29,10 +28,10 @@ void core::thread::init() {
    current_thread_mut = nullptr;
    thread_ready_pqueue = cxx::IntrusivePQueue<Thread>{};
    thread_freelist = cxx::IntrusiveList<Thread>{};
-   auto thread_arr = slab::alloc<Thread[max_n_threads]>();
+   auto thread_arr = slab::alloc<Thread[MaxNumThreads]>();
    assert(thread_arr);
    thread_slab_cache = reinterpret_cast<Thread*>(thread_arr.unwrap());
-   for (int i = max_n_threads-1; i >= 0; i--) {
+   for (int i = MaxNumThreads - 1; i >= 0; i--) {
       auto thread = new (&thread_slab_cache[i]) Thread(0);
       thread_freelist.push_back(thread);
    }
@@ -69,12 +68,13 @@ Thread* core::thread::switch_to(Thread* other) {
    return tmp;
 }
 
-void core::thread::schedule() {
+void core::thread::schedule(bool remove) {
    // When a thread yields, its priority will become the lowest, and
    // push back to the ready queue.
-   current_thread_mut->state = Thread::State::CONTINUE;
+   current_thread_mut->state = Thread::State::RUNNING;
    current_thread_mut->change_priority(INT32_MAX);
-   thread_ready_pqueue.push(switch_to(thread_ready_pqueue.pop()));
+   auto thread = switch_to(thread_ready_pqueue.pop());
+   if (!remove) thread_ready_pqueue.push(thread);
 }
 
 void core::thread::exit() {
