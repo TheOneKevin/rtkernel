@@ -4,6 +4,7 @@
 #include <cxx/string.h>
 #include <libkernel/status.h>
 
+#include "cxx/linked_list.h"
 #include "platform/exception.h"
 
 namespace core::thread {
@@ -12,9 +13,9 @@ namespace core::thread {
     * @brief
     * ...
     */
-   struct Thread : public cxx::IntrusivePQueueNode<Thread> {
+   struct Thread : public cxx::IntrusivePQueueNode<Thread>, public cxx::IntrusiveListNode<Thread> {
       /// @brief Finite state machine states describing thread lifecycle
-      enum State { NEW, CONTINUE };
+      enum class State { INVALID, NEW, CONTINUE };
 
       /// @brief The maximum length of a thread's name
       constexpr static int MAX_NAME_LEN = 32;
@@ -34,7 +35,7 @@ namespace core::thread {
       /// @brief Saved thread state
       platform::exception::Frame saved_context;
 
-      Thread(int priority) : cxx::IntrusivePQueueNode<Thread>(priority) {}
+      Thread(int priority) : cxx::IntrusivePQueueNode<Thread>(priority), state{State::INVALID} {}
       ~Thread() = default;
    };
 
@@ -42,25 +43,40 @@ namespace core::thread {
     * @brief
     * A global read-only pointer to the current thread.
     */
-   extern Thread const* current_thread;
-   extern Thread* current_thread_mut;
+   static inline auto const* current_thread() {
+      extern Thread* current_thread_mut;
+      return current_thread_mut;
+   }
 
    void init();
    Result<Thread*> create(const char* name, uint64_t entry_address, int priority);
    void schedule();
-   void switch_to(Thread* other);
+   Thread* switch_to(Thread* other);
    void exit();
 
+   static inline void add_to_queue(Thread* other) {
+      extern cxx::IntrusivePQueue<Thread> thread_ready_pqueue;
+      assert(other);
+      thread_ready_pqueue.push(other);
+   }
+
    static inline void save_thread_state(platform::exception::Frame* frame) {
+      extern Thread* current_thread_mut;
       cxx::memcpy(&current_thread_mut->saved_context, frame, sizeof(platform::exception::Frame));
    }
 
    static inline void restore_thread_state(platform::exception::Frame* where) {
-      cxx::memcpy(where, &current_thread->saved_context, sizeof(platform::exception::Frame));
+      cxx::memcpy(where, &current_thread()->saved_context, sizeof(platform::exception::Frame));
    }
 
    static inline auto& get_context() {
-      return current_thread_mut->saved_context; //
+      extern Thread* current_thread_mut;
+      return current_thread_mut->saved_context;
+   }
+
+   static inline Thread* get_thread_by_id(int64_t tid) {
+      extern Thread* thread_slab_cache;
+      return &thread_slab_cache[tid];
    }
 
 } // namespace core::thread

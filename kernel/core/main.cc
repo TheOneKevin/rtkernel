@@ -36,7 +36,7 @@ extern "C" [[noreturn]] void kernel_main() {
          core::thread::create("root thread", reinterpret_cast<uint64_t>(entry_thread), 5);
    assert(thread_boxed, "Failed to create root thread!");
    auto thread = thread_boxed.unwrap();
-   // Jump to the userspace!
+   core::thread::switch_to(thread);
    jump_to_el1(thread->entry_address, thread->saved_context.sp_elx);
    // Ensure we never return
    panic("Failed to jump to usersace! Halting now...\r\n");
