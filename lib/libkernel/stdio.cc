@@ -1,4 +1,6 @@
+#include <cxx/source_location.h>
 #include <cxx/string.h>
+#include <cxx/units.h>
 #include <libkernel/stdio.h>
 #include <stdint.h>
 
@@ -331,12 +333,23 @@ static void stream_err(char c, char** buf) {
 //===----------------------------------------------------------------------===//
 // C++ wrapper functions
 
-int libkernel::out(const char* format, ...) {
+static int out_internal(const char* format, ...) {
    va_list args;
    va_start(args, format);
    int ret = -1;
    ret = ssprintf(stream_out, 0, format, args);
    va_end(args);
+   return ret;
+}
+
+int libkernel::out(const char* format, ...) {
+   out_internal("\x1b[31m");
+   va_list args;
+   va_start(args, format);
+   int ret = -1;
+   ret = ssprintf(stream_out, 0, format, args);
+   va_end(args);
+   out_internal("\e[0m");
    return ret;
 }
 
@@ -349,7 +362,52 @@ int libkernel::err(const char* format, ...) {
    return ret;
 }
 
-int libkernel::log(const char* format, ...) {
+static inline int log_raw(const char* format, ...) {
+   va_list args;
+   va_start(args, format);
+   int ret = -1;
+   ret = ssprintf(stream_log, 0, format, args);
+   va_end(args);
+   return ret;
+}
+
+constexpr size_t cx_strlen(const char* c) {
+   size_t len = 0;
+   while (*(c++) != 0) len++;
+   return len;
+}
+
+constexpr void print_fn_name(std::source_location loc) {
+   enum class State { BEGIN, FOUND_SPACE, END };
+   auto name = loc.function_name();
+   char buf[cx_strlen(name)];
+   State state = State::BEGIN;
+   int j = 0;
+   for (auto i = 0U; i < cx_strlen(name); i++) {
+      auto ch = name[i];
+      if (state == State::BEGIN && ch == ' ')
+         state = State::FOUND_SPACE;
+      else if (state == State::FOUND_SPACE) {
+         if(ch == '&' || ch == '*')
+            continue;
+         else if (ch == '(' || ch == '[')
+            state = State::END;
+         else
+            buf[j++] = name[i];
+      }
+   }
+   buf[j] = 0;
+   log_raw("\e[38;5;39m\e[1m%s\e[0m: ", buf);
+}
+
+int libkernel::log_internal(std::source_location loc, const char* format, ...) {
+   uint64_t time = platform::PeripheralMemoryMap.SysTimer.CHI.val();
+   time <<= 32;
+   time |= platform::PeripheralMemoryMap.SysTimer.CLO.val();
+   uint64_t seconds = time / 1_s;
+   uint64_t ms = time / 100_ms;
+   log_raw("\e[38;5;252m[%08lld.%03lld] ", seconds, ms);
+   print_fn_name(loc);
    va_list args;
    va_start(args, format);
    int ret = -1;

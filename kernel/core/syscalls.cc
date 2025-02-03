@@ -2,6 +2,7 @@
 
 #include <cxx/new.h>
 #include <cxx/units.h>
+#include <libkernel/stdio.h>
 
 #include "core/thread.h"
 #include "cxx/string.h"
@@ -10,9 +11,10 @@ using namespace core::thread;
 
 void core::syscalls::Create(int priority, uint64_t entry) {
    auto caller = current_thread();
+   libkernel::log("[%lld] Priority = %d, Entry = 0x%llX\r\n", caller->user_tid, priority, entry);
    auto thread_boxed = core::thread::create("new thread", entry, priority);
    if (!thread_boxed) {
-      caller->set_retcode(-1);
+      caller->set_retcode(-2);
       return;
    }
    auto thread = thread_boxed.unwrap();
@@ -22,6 +24,11 @@ void core::syscalls::Create(int priority, uint64_t entry) {
 
 void core::syscalls::Send(int tid, const char *msg, int msglen, char *reply, int replylen) {
    auto caller = current_thread();
+   libkernel::log("[%lld] Tid = %lld, Msglen = %d, Replylen = %d\r\n",
+                  caller->user_tid,
+                  tid,
+                  msglen,
+                  replylen);
    // 1. Grab the thread and check if it exists
    if (tid < 0 || tid >= MaxNumThreads) {
       caller->set_retcode(-1);
@@ -69,6 +76,11 @@ void core::syscalls::Send(int tid, const char *msg, int msglen, char *reply, int
 
 void core::syscalls::Receive(int *tid, char *msg, int msglen) {
    auto caller = current_thread();
+   libkernel::log("[%lld] Msglen = %d, IsWaiting = %s\r\n",
+                  caller->user_tid,
+                  msglen,
+                  caller->mailbox.empty() ? "Yes" : "No");
+
    // 1. If there's no sender in the mailbox, put this thread into waiting and
    //    remove it from the scheduling queue.
    if (caller->mailbox.empty()) {
@@ -95,6 +107,8 @@ void core::syscalls::Receive(int *tid, char *msg, int msglen) {
 
 void core::syscalls::Reply(int tid, void *reply, int replylen) {
    auto caller = current_thread();
+   libkernel::log("[%lld] Tid = %lld, Replylen = %d\r\n", caller->user_tid, tid, replylen);
+
    // 1. Grab the TID and see if there's a reply at all
    if (tid < 0 || tid > MaxNumThreads) {
       caller->set_retcode(-1);

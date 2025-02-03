@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <libkernel/stdio.h>
 #include <stdint.h>
 
 #include "core/thread.h"
@@ -18,16 +19,20 @@ namespace core::syscalls {
    void Reply(int tid, void *reply, int replylen);
 
    [[maybe_unused]] static void MyTid() {
+      libkernel::log("[%lld]\r\n", thread::current_thread()->user_tid);
       thread::current_thread()->set_retcode(thread::current_thread()->user_tid);
    }
    [[maybe_unused]] static void MyParentTid() {
+      libkernel::log("[%lld]\r\n", thread::current_thread()->user_tid);
       thread::current_thread()->set_retcode(thread::current_thread()->user_pid);
    }
    [[maybe_unused]] static void Yield() {
-      core::thread::schedule(); //
+      libkernel::log("[%lld]\r\n", thread::current_thread()->user_tid);
+      core::thread::schedule();
    }
    [[maybe_unused]] static void Exit() {
-      core::thread::exit(); //
+      libkernel::log("[%lld]\r\n", thread::current_thread()->user_tid);
+      core::thread::exit();
    }
 
 } // namespace core::syscalls
