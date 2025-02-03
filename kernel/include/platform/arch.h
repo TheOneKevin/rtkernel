@@ -105,6 +105,7 @@ namespace platform::arch {
     * https://f.osdev.org/viewtopic.php?t=36412
     */
    static inline void flush_tlb() {
+      asm volatile("isb" ::: "memory");
       asm volatile("tlbi VMALLE1" ::: "memory");
       asm volatile("dsb ISH" ::: "memory");
       asm volatile("isb" ::: "memory");

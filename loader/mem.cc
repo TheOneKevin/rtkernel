@@ -6,7 +6,7 @@
 #include <libkernel/stdio.h>
 
 #include "core/loader.h"
-#include "core/pmm.h"
+#include "core/vm.h"
 #include "loader.h"
 #include "platform/arch.h"
 #include "platform/mmu.h"
@@ -15,8 +15,8 @@ using namespace loader;
 using platform::mmu::PageDescriptor;
 using platform::mmu::TableDescriptor;
 
-static core::pmm::Page* pfndb_arr;
-static PageList pfndb_free_list;
+static core::mem::Page* pfndb_arr;
+static PageList pfndb_freelist;
 static TableDescriptor* l0table_lo;
 static TableDescriptor* l0table_hi;
 LoaderData loader::gLoaderData{};
@@ -45,13 +45,13 @@ void loader::bootstrap_pmm(uintptr_t initrd_end_addr) {
    // 2. Next, we calculate the number of pages we need to store the pfn_db.
    //    This is roughly going to be ~4 MiB of memory total.
    const auto n_phys_pages = phys_mem_end / 4_KiB;
-   const auto sizeof_pfndb = cxx::align_up(n_phys_pages * sizeof(core::pmm::Page), 4_KiB);
+   const auto sizeof_pfndb = cxx::align_up(n_phys_pages * sizeof(core::mem::Page), 4_KiB);
    const auto pfndb_start_addr = initrd_end_addr;
    const auto pfndb_end_addr = cxx::align_up(pfndb_start_addr + sizeof_pfndb, 4_KiB);
    libkernel::log("PMM reserved range: 0x%08llX - 0x%08llX\r\n", loader_start_addr, pfndb_end_addr);
    // 3. Initialize the linked list for the pfn, making sure the reserved
    //    pages are marked as "allocated".
-   auto pfndb = reinterpret_cast<core::pmm::Page*>(initrd_end_addr);
+   auto pfndb = reinterpret_cast<core::mem::Page*>(initrd_end_addr);
    pfndb_arr = pfndb;
    for (auto i = 0UL; i < n_phys_pages; i++, pfndb++) {
       const auto paddr = i * 4_KiB;
@@ -59,7 +59,7 @@ void loader::bootstrap_pmm(uintptr_t initrd_end_addr) {
          pfndb->flags = 1;
          continue;
       } else {
-         pfndb_free_list.push_back(pfndb);
+         pfndb_freelist.push_back(pfndb);
       }
    }
    libkernel::log("PFN database initialized successfully: 0x%08llX - 0x%08llX\r\n",
@@ -73,7 +73,7 @@ void loader::bootstrap_pmm(uintptr_t initrd_end_addr) {
 
 uint64_t loader::alloc_page_phys(PageList& out) {
    // Calculate i such that pfndb_arr[i] = page, this will give us the paddr
-   auto page = pfndb_free_list.pop_back();
+   auto page = pfndb_freelist.pop_back();
    auto i = page - pfndb_arr;
    auto paddr = i * 4_KiB;
    cxx::memset(reinterpret_cast<void*>(paddr), 0, 4_KiB);
@@ -129,7 +129,7 @@ void loader::map_range(Range pa, uint64_t offset, PageDescriptor pd, PageList& o
    for (uint64_t addr = pa.start; addr < pa.end; addr += 4_KiB) {
       PageDescriptor pd_dup{pd};
       pd_dup.phys_addr = addr / 4_KiB;
-      map(addr + offset, pd_dup, out);
+      loader::map(addr + offset, pd_dup, out);
    }
 }
 

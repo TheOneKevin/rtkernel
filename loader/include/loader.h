@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "core/loader.h"
+#include "core/vm.h"
 #include "platform/mmu.h"
 
 extern "C" uint8_t loader_begin_;
@@ -10,6 +11,7 @@ extern "C" uint8_t loader_end_;
 
 namespace loader {
 
+   using core::mem::PageList;
    using platform::mmu::PageDescriptor;
 
    /// @brief Data passed by the loader to the kernel

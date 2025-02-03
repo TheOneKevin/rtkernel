@@ -2,7 +2,9 @@
 
 #include <cxx/priority_queue.h>
 #include <cxx/string.h>
+#include <elf/elf.h>
 
+#include "core/vm.h"
 #include "platform/exception.h"
 
 namespace core::thread {
@@ -14,42 +16,88 @@ namespace core::thread {
    struct Thread : public cxx::IntrusivePQueueNode<Thread> {
       /// @brief Finite state machine states describing thread lifecycle
       enum State { NEW, CONTINUE };
-
-   public:
       /// @brief The name of the task, to be used for debug only
-      char name[32];
+      char name[64];
       /// @brief The user-facing thread ID
       int64_t user_tid;
       /// @brief The thread's parent's thread ID
       int64_t user_pid;
-      /// @brief The size of the thread's stack, in pages
-      unsigned stack_size;
       /// @brief The state of the thread, see the `Thread::State` enum
       State state;
-      /// @brief The virtual address of the thread's entry point
-      uint64_t entry_address;
       /// @brief Saved thread state
       platform::exception::Frame saved_context;
-
-   public:
-      Thread(const char* name, uint64_t entry_address, int priority);
-      ~Thread() = default;
+      /// @brief The address space of the thread
+      mem::AddressSpace aspace;
+      /// @brief Default constructor for the thread
+      Thread(mem::Page* l0, int priority)
+            : cxx::IntrusivePQueueNode<Thread>{priority}, aspace{l0} {}
    };
 
-   /**
-    * @brief
-    * A global read-only pointer to the current thread.
-    */
+   /// @brief A global read-only pointer to the current thread.
    extern Thread const* current_thread;
 
+   /// @brief Global mutable pointer to the current thread. Proceed with caution!
+   extern Thread* current_thread_mut;
+
+   /**
+    * @brief Initializes all the tasking structures and such.
+    */
    void init();
-   void create(Thread& thread, bool add_to_queue = true);
-   void save_thread_state(platform::exception::Frame*);
-   void restore_thread_state(platform::exception::Frame*);
+
+   /**
+    * @brief Creates a new thread and adds it to the scheduling queue.
+    *
+    * @param name Name of the new thread, for debugging only.
+    * @param image The ELF image for the thread to load.
+    * @param priority The priority of the new thread.
+    * @return Returns `E::OK` if it succeeds
+    */
+   Result<void> create(const char* name, elf::Parser const& image, int priority);
+
+   /**
+    * @brief Invoke the scheduler to decide which task to switch to next.
+    */
    void schedule();
+
+   /**
+    * @brief Switches the current task to the `other` task. The user address
+    * space in `TTBR0` is also switched by this function, and the task address
+    * space is made visible.
+    *
+    * @param other
+    */
    void switch_to(Thread* other);
-   platform::exception::Frame& get_context();
-   void yield();
+
+   /**
+    * @brief Exits the current task.
+    */
    void exit();
+
+   /**
+    * @brief Saves the exception frame context into the per-task structure.
+    *
+    * @param frame The frame to save.
+    */
+   [[maybe_unused]] static inline void save_thread_state(platform::exception::Frame* frame) {
+      cxx::memcpy(&current_thread_mut->saved_context, frame, sizeof(platform::exception::Frame));
+   }
+
+   /**
+    * @brief Restores the per-task frame context into the exception frame.
+    *
+    * @param where The the per-task frame should be restored into.
+    */
+   [[maybe_unused]] static inline void restore_thread_state(platform::exception::Frame* where) {
+      cxx::memcpy(where, &current_thread->saved_context, sizeof(platform::exception::Frame));
+   }
+
+   /**
+    * @brief Get the current thread's mutable context object
+    *
+    * @return platform::exception::Frame&
+    */
+   [[maybe_unused]] static inline platform::exception::Frame& get_context() {
+      return current_thread_mut->saved_context;
+   }
 
 } // namespace core::thread

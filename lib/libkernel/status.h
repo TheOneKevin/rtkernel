@@ -12,15 +12,14 @@
 enum E {
    // No error
    OK = 0,
-
    // Generic error code
    INVALID,
-
    // The requested operation is not implemented.
    NOT_IMPLEMENTED,
-
    // The caller passed an invalid argument to the function.
    INVALID_ARGUMENT,
+   // Kernel ran out of free pages to allocate
+   OUT_OF_MEMORY,
 };
 
 /**

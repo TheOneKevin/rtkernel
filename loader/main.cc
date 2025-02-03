@@ -30,44 +30,48 @@ namespace platform {
    platform::regs::MemoryMap PeripheralMemoryMap;
 }
 
-static uint64_t load_kernel_elf(elf::Parser& krn, PageList& out) {
+[[maybe_unused]] static void dump_elf_sections(elf::Parser const& krn) {
+   for (elf64_half_t i = 0; i < krn.img->e_shnum; i++) {
+      libkernel::out("Section %13s Offset 0x%08llX Address 0x%016llX\r\n",
+                     krn.get_section_name(&krn.shdr[i]),
+                     krn.shdr[i].sh_offset,
+                     krn.shdr[i].sh_addr);
+   }
+}
+
+static uint64_t load_kernel_elf(elf::Parser const& krn, PageList& out) {
+   // 0. Define the interpretation of the ELF flags
+   static char const* elf_ph_flags[] = {"---", "--X", "-W-", "-WX", "R--", "R-X", "RW-", "RWX"};
+
    // 1. Go through each of the program headers and load it
    for (auto& ph : krn.get_pheaders()) {
       if (ph.p_type != PT_LOAD) continue;
       // a. Grab where in the file the section is physically
       auto p_start = reinterpret_cast<uintptr_t>(krn.img) + ph.p_offset;
-      // b. Grab the virtual address the section should live in and create
+      // b. Interpret the permission flags
+      uint8_t ap = 0b00, xn = 0;
+      if (!(ph.p_flags & 1)) xn = 1;
+      if ((ph.p_flags & 0b10) == 0) ap = 0b10;
+      // c. Grab the virtual address the section should live in and create
       //    the mapping descriptor for it
-      // FIXME(kevin): Permissions are in ph.p_flags
       Range v(ph.p_vaddr, cxx::align_up(ph.p_vaddr + ph.p_memsz, 4_KiB));
       Range p(p_start, p_start + ph.p_filesz);
-      PageDescriptor pd{.valid = 1, .attr_index = 1, .ap = 0b00, .phys_addr = 0};
-      libkernel::log("Mapping section 0x%016llX - 0x%016llX to 0x%08llX - 0x%08llX (%d)\r\n",
-                     v.start,
-                     v.end,
+      PageDescriptor pd{.valid = 1, .attr_index = 1, .ap = ap, .phys_addr = 0, .pxn_table = xn};
+      libkernel::log("Mapping %08s from 0x%08llX - 0x%08llX to 0x%016llX - 0x%016llX (%s)\r\n",
+                     krn.get_section_name(krn.find_section_by_va(ph.p_vaddr)),
                      p.start,
                      p.end,
-                     ph.p_flags);
-      // c. Check the section alignment constraints
+                     v.start,
+                     v.end,
+                     elf_ph_flags[ph.p_flags > 8 ? 0 : ph.p_flags]);
+      // d. Check the section alignment constraints
       assert(v.start == cxx::align_down(v.start, 4_KiB),
              "Program section not aligned - all sections must be page-aligned");
-      // d. Actually map the section now
+      // e. Actually map the section now
       loader::map_create_range(v, p, pd, out);
    }
    // 2. Now return the entry virtual address
    return krn.img->e_entry;
-}
-
-[[maybe_unused]] static void dump_elf_sections(elf::Parser& krn) {
-   auto img = krn.img;
-   auto shdr = krn.shdr;
-   auto sh_offset = shdr[img->e_shstrndx].sh_offset;
-   auto sh_str = (char*)((uintptr_t)img + sh_offset);
-   for (elf64_half_t i = 0; i < img->e_shnum; i++) {
-      auto name = sh_str + shdr[i].sh_name;
-      if (name[0] == 0) libkernel::out("> .null\r\n");
-      libkernel::out("> %s\r\n", name);
-   }
 }
 
 extern "C" [[noreturn]] void loader_main() {

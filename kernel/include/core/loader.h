@@ -3,10 +3,7 @@
 #include <cxx/linked_list.h>
 #include <stdint.h>
 
-#include "core/pmm.h"
-
 namespace loader {
-   using core::pmm::PageList;
 
    /// @brief Structure for a range of 64-bit addresses
    using Range = cxx::pair<uint64_t>;
@@ -32,7 +29,8 @@ namespace loader {
    /// @brief Kernel offset, right now just put at the HI memory start
    constexpr auto KernelOffset = 0xffff'0000'00000000ULL;
 
-   /// @brief Kernel image start address, should be kept in sync with the 
+   /// @brief Kernel image start address, should be kept in sync with the
    /// `linker.ld` description as well.
    constexpr auto KernelStart = 0xffff'8000'00000000ULL;
+
 } // namespace loader

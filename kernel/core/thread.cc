@@ -1,33 +1,31 @@
 #include "core/thread.h"
 
+#include <cxx/new.h>
 #include <cxx/string.h>
 #include <cxx/units.h>
+#include <elf/elf.h>
 #include <stdint.h>
 
-#include "core/pmm.h"
-#include "platform/exception.h"
+#include "core/loader.h"
+#include "core/slab.h"
+#include "core/vm.h"
 #include "platform/arch.h"
+#include "platform/exception.h"
 
 using namespace core::thread;
-using platform::exception::Frame;
+using loader::Range;
 
 Thread const* core::thread::current_thread = nullptr;
-static Thread* current_thread_mut = nullptr;
-cxx::IntrusivePQueue<Thread> thread_ready_pqueue;
+Thread* core::thread::current_thread_mut = nullptr;
+static cxx::IntrusivePQueue<Thread> thread_ready_pqueue;
 static int64_t thread_id_counter = 0;
+constexpr Range UserStackRange{0x0000fffe'8000'0000ULL, 0x0000ffff'0000'0000ULL};
+constexpr Range UserHeapRange{0x00000000'1000'0000ULL, 0x00000000'e000'0000ULL};
+constexpr uint64_t UserInitrdAddress = 0x0000fffe'0000'0000ULL;
 
-Thread::Thread(const char* name, uint64_t entry_address, int priority)
-      : cxx::IntrusivePQueueNode<Thread>{priority},
-        state{NEW},
-        entry_address{entry_address},
-        saved_context{} {
-   // Copy over the name, and ensure it is null-terminated
-   cxx::strncpy(this->name, name, 32);
-   this->name[31] = '\0';
-   // Set the ID only when the thread is added to the scheduler
-   user_tid = -1;
-   // Set the parent_id to the current thread's id
-   user_pid = current_thread != nullptr ? current_thread->user_tid : -1;
+static inline Result<void> destroy_and_return(E e, Thread* thread) {
+   (void)thread;
+   return e;
 }
 
 void core::thread::init() {
@@ -37,56 +35,102 @@ void core::thread::init() {
    thread_ready_pqueue = cxx::IntrusivePQueue<Thread>{};
 }
 
-void core::thread::create(Thread& thread, bool add_to_queue) {
-   using platform::exception::Frame;
-
-   // Set the stack size to 1 page for now
-   // FIXME(kevin): Allow stack growth? Guard pages?
-   thread.stack_size = 1;
-   // Allocate the stack and clear it
-   auto stack_page_ptr = pmm::alloc_page();
-   auto stack_limit = reinterpret_cast<uintptr_t>(stack_page_ptr);
-   auto stack_top = stack_limit + 4_KiB - sizeof(Frame);
-   // Now stuff the stack register states
-   thread.saved_context.sp_elx = stack_top;
-   thread.saved_context.elr_elx = thread.entry_address;
-
-   // Allocate a new ID for the thread
-   thread.user_tid = thread_id_counter++;
-
-   // Now we're ready to add the thread to the scheduling queue
-   if (add_to_queue) {
-      thread_ready_pqueue.push(&thread);
-   } else {
-      switch_to(&thread);
+Result<void> core::thread::create(const char* name, elf::Parser const& image, int priority) {
+   // 1a. Allocate the thread struct, and grab the address space struct out of it
+   Thread* thread;
+   {
+      auto buf = slab::alloc(sizeof(Thread));
+      if (!buf) return buf.status();
+      mem::PageList l0list{};
+      auto res = mem::alloc_page(l0list);
+      if (!res) return res.status();
+      thread = new (buf.unwrap()) Thread(l0list.pop_back(), priority);
    }
-}
-
-void core::thread::save_thread_state(Frame* frame) {
-   cxx::memcpy(&current_thread_mut->saved_context, frame, sizeof(Frame));
-}
-
-void core::thread::restore_thread_state(Frame* where) {
-   cxx::memcpy(where, &current_thread->saved_context, sizeof(Frame));
+   auto& aspace = thread->aspace;
+   // 1b. Populate the new thread structure
+   cxx::strncpy(thread->name, name, 64);
+   thread->name[63] = '\0';
+   thread->user_tid = thread_id_counter++;
+   thread->user_pid = current_thread != nullptr ? current_thread->user_tid : -1;
+   // 1c. Populate the new address space regions with the ELF sections
+   uint64_t elf_end_addr = 0;
+   for (auto& ph : image.get_pheaders()) {
+      if (ph.p_type != PT_LOAD) continue;
+      core::mem::Region::Flags flags{};
+      flags.readable = 1;
+      if (ph.p_flags & 1) flags.executable = 1;
+      if (ph.p_flags & 0b10) flags.writable = 1;
+      const Range v(ph.p_vaddr, cxx::align_up(ph.p_vaddr + ph.p_memsz, 4_KiB));
+      assert(v.start == cxx::align_down(v.start, 4_KiB),
+             "Program section not aligned - all sections must be page-aligned");
+      const auto name = image.get_section_name(image.find_section_by_va(v.start));
+      auto result = aspace.add_region(name, v.start, v.end - v.start, flags);
+      if (!result) return destroy_and_return(result.status(), thread);
+      elf_end_addr = cxx::max(elf_end_addr, v.end);
+   }
+   assert(elf_end_addr < UserHeapRange.start);
+   // 1d. Add the stack, heap and initrd to the ASPACE
+   {
+      Result<core::mem::Region*> result{E::INVALID};
+      result = aspace.add_region("stack",
+                                 UserStackRange.start,
+                                 UserStackRange.end - UserStackRange.start,
+                                 core::mem::Region::Flags{.readable = 1,
+                                                          .writable = 1,
+                                                          .executable = 0,
+                                                          .shared = 0,
+                                                          .can_grow = 1,
+                                                          .grows_down = 1});
+      if (!result) return destroy_and_return(result.status(), thread);
+      result = aspace.add_region("heap",
+                                 UserHeapRange.start,
+                                 UserHeapRange.end - UserHeapRange.start,
+                                 core::mem::Region::Flags{.readable = 1,
+                                                          .writable = 1,
+                                                          .executable = 0,
+                                                          .shared = 0,
+                                                          .can_grow = 1,
+                                                          .grows_down = 0});
+      if (!result) return destroy_and_return(result.status(), thread);
+      result = aspace.add_region("initrd",
+                                 UserInitrdAddress,
+                                 core::mem::InitrdVmo,
+                                 core::mem::Region::Flags{.readable = 1,
+                                                          .writable = 0,
+                                                          .executable = 0,
+                                                          .shared = 1,
+                                                          .can_grow = 0,
+                                                          .grows_down = 0});
+      if (!result) return destroy_and_return(result.status(), thread);
+   }
+   // 1e. Stuff the task's register states
+   thread->saved_context.elr_elx = image.img->e_entry;
+   thread->saved_context.sp_elx = UserStackRange.end;
+   // 2. Load the new thread and switch into its address space
+   switch_to(thread);
+   // 3. Activate the address space mappings
+   aspace.activate();
+   // 4. Populate the ELF contents of the address space
+   for (auto& ph : image.get_pheaders()) {
+      if (ph.p_type != PT_LOAD) continue;
+      const auto p_start = reinterpret_cast<uint8_t const*>(image.img) + ph.p_offset;
+      const auto v_start = reinterpret_cast<void*>(ph.p_vaddr);
+      cxx::memset(v_start, 0, ph.p_memsz);
+      cxx::memcpy(v_start, p_start, ph.p_filesz);
+   }
+   return E::OK;
 }
 
 void core::thread::switch_to(Thread* other) {
-   if (!other) { platform::arch::halt(); }
-
+   if (!other) [[unlikely]]
+      panic("Root process exited!");
    current_thread = other;
    current_thread_mut = other;
-   // FIXME(kevin): When MMU, do ASPACE switch here
-}
-
-platform::exception::Frame& core::thread::get_context() {
-   return current_thread_mut->saved_context;
+   platform::arch::write_ttbr0_el1(current_thread->aspace.l0_address());
+   platform::arch::flush_tlb();
 }
 
 void core::thread::schedule() {
-   // FIXME(kevin): Implement when we have preemption in userspace
-}
-
-void core::thread::yield() {
    // When a thread yields, its priority will become the lowest, and
    // push back to the ready queue.
    current_thread_mut->state = Thread::State::CONTINUE;

@@ -4,7 +4,7 @@
 #include <libkernel/stdio.h>
 
 #include "core/loader.h"
-#include "core/pmm.h"
+#include "core/vm.h"
 #include "core/thread.h"
 #include "platform/arch.h"
 
@@ -33,7 +33,7 @@ extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
    // 2. We need to clean up the loader's mess
    libkernel::log("Freeing loader resources and reverting mappings...\r\n");
    // a) Free loader pages + rebuild the PFN DB + init PFN allocator
-   core::pmm::init(gLoaderData);
+   core::mem::init(gLoaderData);
    // b) Unmap all of the loader pages
    platform::arch::write_ttbr0_el1(gLoaderData.zero_page_addr);
    platform::arch::flush_tlb();
@@ -43,8 +43,9 @@ extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
    core::thread::init();
    // 4. Hand-off to the first user thread!
    libkernel::log("Hand-off to user process now...\r\n");
-   auto thread = new (core::pmm::alloc_page()) core::thread::Thread("root thread", 0x80000, 5);
-   core::thread::create(*thread, false);
-   jump_to_el1(thread->entry_address, thread->saved_context.sp_elx);
+   // auto thread = new core::thread::Thread("root thread", 0x80000, 5);
+   // core::thread::create(*thread, false);
+   // jump_to_el1(thread->entry_address, thread->saved_context.sp_elx);
+   (void) jump_to_el1;
    panic("Failed to jump to usersace! Halting now...\r\n");
 }
