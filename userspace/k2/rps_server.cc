@@ -225,35 +225,33 @@ static void exit(int tid) {
 [[noreturn]] void rps_server() {
    SERVERLOG("RPS Server started\r\n");
 
-   int recv_tid = 0;
-   int recv_len = 0;
+   int sender_tid = 0;
+   int recv_ret = 0;
    char message[MAX_MESSAGE_LEN];
 
-   while (!rps_client_queue.empty()) {
+   while (true) {
       // Receive messages from clients
-      recv_len = user::thread::receive(&recv_tid, message, MAX_MESSAGE_LEN);
-      if (recv_len >= MAX_MESSAGE_LEN) {
-         int extra_bytes = recv_len - MAX_MESSAGE_LEN + 1;
-         SERVERLOG(
-               "Received message is %d bytes longer "
-               "than the max length, skipped\r\n",
-               extra_bytes);
+      recv_ret = user::thread::receive(&sender_tid, message, MAX_MESSAGE_LEN);
+      if (recv_ret >= MAX_MESSAGE_LEN) {
+         int extra_bytes = recv_ret - MAX_MESSAGE_LEN + 1;
+         SERVERLOG("Received message is %d bytes longer than the max length, skipped\r\n",
+                   extra_bytes);
          continue;
       }
 
-      SERVERLOG("Received message from thread %d: %s\r\n", recv_tid, message);
+      SERVERLOG("Received message from thread %d: %s\r\n", sender_tid, message);
 
       // Handle the request
       if (cxx::strcmp(message, GAME_SIGNUP) == 0) {
-         signup(recv_tid);
+         signup(sender_tid);
          check_and_start_game();
 
       } else if (cxx::strcmp(message, GAME_EXIT) == 0) {
-         exit(recv_tid);
+         exit(sender_tid);
 
       } else if (is_valid_play(message)) {
          if (game_start)
-            play_game(message, recv_tid);
+            play_game(message, sender_tid);
          else
             SERVERLOG("Game is not started yet, skipped\r\n");
 

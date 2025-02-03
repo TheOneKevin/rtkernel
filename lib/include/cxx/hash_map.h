@@ -169,7 +169,7 @@ namespace cxx {
 
    template <typename K,
              typename V,
-             size_t StrLen,
+             size_t StrLen = 0,
              typename Enable = void,
              typename Hash = cxx::hash<K>,
              typename KeyEqual = cxx::equal_to<K>,
@@ -208,10 +208,10 @@ namespace cxx {
       HashMap(FreeFunc free_func) : HashMapInternal<K, const char *, StrLen>(free_func) {}
    };
 
-   template <typename K, typename V, typename Hash, typename KeyEqual>
+   template <typename K, typename V>
    class HashMap<K, V, 0, typename enable_if<!is_same_v<K, const char *> &&
-                                             !is_same_v<V, const char *>>::type, Hash, KeyEqual>
-         : public HashMapInternal<K, V, 0, Hash, KeyEqual>
+                                             !is_same_v<V, const char *>>::type>
+         : public HashMapInternal<K, V, 0>
    {
       using Node = HashMapNode<K, V, 0>;
       using FreeFunc = void (*)(Node *);

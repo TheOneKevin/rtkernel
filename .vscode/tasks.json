@@ -13,10 +13,10 @@
             "command": [
                "rm -rf build &&",
                "cmake",
-               "-DCMAKE_C_COMPILER=/opt/homebrew/Cellar/llvm@15/15.0.7/bin/clang",
-               "-DCMAKE_CXX_COMPILER=/opt/homebrew/Cellar/llvm@15/15.0.7/bin/clang++",
-               "-DCMAKE_ASM_COMPILER=/opt/homebrew/Cellar/llvm@15/15.0.7/bin/llvm-mc",
-               "-DMY_OBJCOPY_EXEC_PATH=/opt/homebrew/Cellar/llvm@15/15.0.7/bin/llvm-objcopy",
+               "-DCMAKE_C_COMPILER=/opt/homebrew/opt/llvm@17/bin/clang",
+               "-DCMAKE_CXX_COMPILER=/opt/homebrew/opt/llvm@17/bin/clang++",
+               "-DCMAKE_ASM_COMPILER=/opt/homebrew/opt/llvm@17/bin/llvm-mc",
+               "-DMY_OBJCOPY_EXEC_PATH=/opt/homebrew/opt/llvm@17/bin/llvm-objcopy",
                ". -B build"
             ]
          },

@@ -24,11 +24,9 @@ static inline void check_send_ret(int send_ret, int tid) {
 [[noreturn]] void rps_client3() {
    CLIENT3LOG("RPS Client 3 starts\r\n");
 
-   user::NameServer& name_server = user::NameServer::getInstance();
-   int server_tid = name_server.lookup_name("rps_server");
-
    int send_ret = 0;
    char recv_message[MAX_MESSAGE_LEN];
+   int server_tid = user::name_server::who_is("rps_server");
 
    // Sign up to the game
    send_ret = user::thread::send(

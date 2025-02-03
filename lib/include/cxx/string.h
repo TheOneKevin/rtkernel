@@ -22,6 +22,11 @@ namespace cxx {
    void strcat(char *dest, const char *src);
    void strncat(char *dest, const char *src, size_t len);
    char *strtok(char *str, const char *delim);
+   bool str_startswith(const char *str, const char *prefix);
+
+   int atoi(const char *str);
+   void uitoa(unsigned int num, unsigned int base, char *buf);
+   void itoa(int num, char *buf);
 
    static inline void *memset(void *ptr, int ch, size_t len) {
       return internal::memset(ptr, ch, len); // Patch the (private) C versions
@@ -35,4 +40,6 @@ namespace cxx {
       return internal::memmove(dest, src, len); // Patch the (private) C versions
    }
 
+   constexpr int isspace(int ch) { return ch == ' ' || (unsigned)ch - '\t' < 5; }
+   constexpr int isdigit(int ch) { return (unsigned)ch - '0' < 10; }
 } // namespace cxx

@@ -6,20 +6,21 @@ project(cs452-system)
 ################################################################################
 
 # Set the C++ standard
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Export compile_commands.json for language server features
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Set to ON to enable logging
-option(LOG_ENABLE OFF)
+option(LOG_ENABLE ON)
 
 # Set up the compiler toolchain and compilation flags
 include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
 
 # Should we enable logging?
-if(LOG_ENABLE)
-   add_compile_definitions(LOG_ENABLE)
-endif()
+# if(LOG_ENABLE)
+   
+# endif()
+add_compile_definitions(LOG_ENABLE)
 
 # Indicate the library include path
 set(LIBRARY_INCLUDE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/lib/include")

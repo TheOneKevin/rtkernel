@@ -120,6 +120,56 @@ char *cxx::strtok(char *str, const char *delim) {
    return token_start;
 }
 
+bool cxx::str_startswith(const char *str, const char *prefix) {
+   while (*prefix) {
+      if (*str != *prefix) {
+         return false;
+      }
+      str++;
+      prefix++;
+   }
+   return true;
+}
+
+int cxx::atoi(const char *str) {
+   int n = 0, neg = 0;
+   while (isspace(*str)) str++;
+   switch (*str) {
+      case '-':
+         neg = 1;
+      case '+':
+         str++;
+   }
+   /* Compute n as a negative number to avoid overflow on INT_MIN */
+   while (isdigit(*str)) n = 10 * n - (*str++ - '0');
+   return neg ? n : -n;
+}
+
+void cxx::uitoa(unsigned int num, unsigned int base, char *buf) {
+	unsigned int n = 0;
+	unsigned int d = 1;
+
+	while ((num / d) >= base) d *= base;
+	while (d != 0) {
+		unsigned int dgt = num / d;
+		num %= d;
+		d /= base;
+		if (n || dgt > 0 || d == 0) {
+			*buf++ = dgt + (dgt < 10 ? '0' : 'A' - 10);
+			++n;
+		}
+	}
+	*buf = 0;
+}
+
+void cxx::itoa(int num, char *buf) {
+	if (num < 0) {
+		num = -num;
+		*buf++ = '-';
+	}
+	uitoa(num, 10, buf);
+}
+
 // The compiler needs memset and memcpy
 
 extern "C" void *memset(void *ptr, int ch, size_t len) {
