@@ -18,6 +18,10 @@ namespace user {
       THREAD_YIELD,
       THREAD_EXIT,
 
+      THREAD_SEND,
+      THREAD_RECEIVE,
+      THREAD_REPLY,
+
       // Keep this at the very bottom always
       TOTAL_SYSCALL_COUNT
    };

@@ -10,4 +10,8 @@ namespace user::thread {
    [[noreturn]] void yield();
    [[noreturn]] void exit();
 
+   int send(int tid, const char* msg, int msglen, char* reply, int rplen);
+   int receive(int* tid, char* msg, int msglen);
+   int reply(int tid, const char* reply, int rplen);
+
 } // namespace user::thread
