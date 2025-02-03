@@ -85,7 +85,6 @@ extern "C" void sync_exception_handler(Frame* frame) {
    const auto esr = platform::arch::read_esr_el1();
    const auto ec = cxx::bits<31, 26>(esr);
    const auto iss = cxx::bits<24, 0>(esr);
-   libkernel::log("ESR_EL1: 0x%016lx, EC: 0x%02x, ISS: 0x%08x\r\n", esr, ec, iss);
 
    // Before dispatching the system call handlers, save the thread context
    core::thread::save_thread_state(frame);
@@ -94,9 +93,11 @@ extern "C" void sync_exception_handler(Frame* frame) {
    switch (ec) {
       case 0b010101: {
          syscall_handler(iss, frame);
+         libkernel::log("Returning to task %lld\r\n", core::thread::current_thread()->user_tid);
          break;
       }
       default:
+         libkernel::log("ESR_EL1: 0x%016lx, EC: 0x%02x, ISS: 0x%08x\r\n", esr, ec, iss);
          libkernel::err("Unhandled Exception. Dumping the frame:\r\n");
          dump_frame(frame);
          // panic("Unhandled Exception");
