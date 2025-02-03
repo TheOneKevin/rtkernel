@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 project(cs452-system)
 
+################################################################################
+# Define CMake options and set up toolchain
+################################################################################
+
 # Set the C++ standard
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,36 +16,42 @@ option(LOG_ENABLE OFF)
 # Set up the compiler toolchain and compilation flags
 include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
 
+# Should we enable logging?
 if(LOG_ENABLE)
-    add_compile_definitions(LOG_ENABLE)
+   add_compile_definitions(LOG_ENABLE)
 endif()
 
-# Define the bootloader target
-add_executable(rtloader "")
-set_target_properties(rtloader PROPERTIES SUFFIX ".elf")
-include(${CMAKE_CURRENT_SOURCE_DIR}/loader/build.cmake)
+# Indicate the library include path
+set(LIBRARY_INCLUDE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/lib/include")
 
-# Gather the kernel library sources
+# Gather the library sources
 file(GLOB KERNEL_LIB_SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/*.cc"
-    "${CMAKE_CURRENT_SOURCE_DIR}/lib/kernel/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/libkernel/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/user/*.cc"
 )
 
-# Build the user programs
+# Indicate the userspace include path
+# FIXME(any): Change this according to the assignment to be submitted
+set(USERSPACE_INCLUDE_PATH 
+   "${CMAKE_CURRENT_SOURCE_DIR}/userspace/k2"
+)
+
+# Gather the userspace sources
+# FIXME(any): Change this according to the assignment to be submitted
+file(GLOB USERSPACE_SOURCES
+   "${CMAKE_CURRENT_SOURCE_DIR}/userspace/k2/*.cc"
+)
+
+################################################################################
+# Define our targets
+################################################################################
+
+add_executable(rtloader "")
+
+include(${CMAKE_CURRENT_SOURCE_DIR}/loader/build.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/build.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/userspace/build.cmake)
-
-# Define the kernel target
-# add_executable(rtkernel ${KERNEL_LIB_SOURCES})
-# set_target_properties(rtkernel PROPERTIES SUFFIX ".elf")
-
-# FIXME(kevin): Once we have a ramdisk, change rtloader -> rtkernel
-target_include_directories(
-    rtloader PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/lib"
-    "${CMAKE_CURRENT_SOURCE_DIR}/include"
-)
-include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/build.cmake)
-include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/platform/build.cmake)
 
 # Create the image file
 add_custom_target(

@@ -3,6 +3,7 @@
 #include <cxx/linked_list.h>
 #include <cxx/operation.h>
 #include <cxx/string.h>
+#include <libkernel/assert.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -55,11 +56,12 @@ namespace cxx {
 
    template <size_t StrLen>
    struct HashMapNode<const char *, const char *, StrLen, typename enable_if<(StrLen > 0)>::type>
-         : public IntrusiveListNode<HashMapNode<const char *, const char *, StrLen>, 1> {
+         : public IntrusiveListNode<HashMapNode<const char *, const char *, StrLen>>
+   {
       char key[StrLen];
       char value[StrLen];
 
-      HashMapNode(const char *k, const char *v) {
+      HashMapNode(const char *k, const char *v) : IntrusiveListNode<HashMapNode>() {
          cxx::strncpy(key, k, StrLen);
          cxx::strncpy(value, v, StrLen);
       }
@@ -68,31 +70,38 @@ namespace cxx {
    template <typename V, size_t StrLen>
    struct HashMapNode<const char *, V, StrLen,
                       typename enable_if<(StrLen > 0) && !is_same_v<V, const char *>>::type>
-         : public IntrusiveListNode<HashMapNode<const char *, V, StrLen>, 1> {
+         : public IntrusiveListNode<HashMapNode<const char *, V, StrLen>>
+   {
       char key[StrLen];
       V value;
 
-      HashMapNode(const char *k, const V &v) : value(v) { cxx::strncpy(key, k, StrLen); }
+      HashMapNode(const char *k, const V &v) : IntrusiveListNode<HashMapNode>(), value(v) {
+         cxx::strncpy(key, k, StrLen);
+      }
    };
 
    template <typename K, size_t StrLen>
    struct HashMapNode<K, const char *, StrLen,
                       typename enable_if<(StrLen > 0) && !is_same_v<K, const char *>>::type>
-         : public IntrusiveListNode<HashMapNode<K, const char *, StrLen>, 1> {
+         : public IntrusiveListNode<HashMapNode<K, const char *, StrLen>>
+   {
       K key;
       char value[StrLen];
 
-      HashMapNode(const K &k, const char *v) : key(k) { cxx::strncpy(value, v, StrLen); }
+      HashMapNode(const K &k, const char *v) : IntrusiveListNode<HashMapNode>(), key(k) {
+         cxx::strncpy(value, v, StrLen);
+      }
    };
 
    template <typename K, typename V>
    struct HashMapNode<K, V, 0, typename enable_if<!is_same_v<K, const char *> && 
                                                   !is_same_v<V, const char *>>::type>
-         : public IntrusiveListNode<HashMapNode<K, V, 0>, 1> {
+         : public IntrusiveListNode<HashMapNode<K, V, 0>>
+   {
       K key;
       V value;
 
-      HashMapNode(const K &k, const V &v) : key(k), value(v) {}
+      HashMapNode(const K &k, const V &v) : IntrusiveListNode<HashMapNode>(), key(k), value(v) {}
    };
 
    //===-------------------------------------------------------------------===//
@@ -128,7 +137,7 @@ namespace cxx {
       };
 
       void insert(Node *node) {
-         assert(node && "Node is null");
+         assert(node, "Node is null");
          size_t index = hasher(node->key) % NumBuckets;
          table[index].push_back(node);
       }
@@ -169,21 +178,45 @@ namespace cxx {
 
    template <size_t StrLen>
    class HashMap<const char *, const char *, StrLen, typename enable_if<(StrLen > 0)>::type>
-         : public HashMapInternal<const char *, const char *, StrLen> {};
+         : public HashMapInternal<const char *, const char *, StrLen>
+   {
+      using Node = HashMapNode<const char *, const char *, StrLen>;
+      using FreeFunc = void (*)(Node *);
+   public:
+      HashMap(FreeFunc free_func) : HashMapInternal<const char *, const char *, StrLen>(free_func) {}
+   };
 
    template <typename V, size_t StrLen>
    class HashMap<const char *, V, StrLen,
                  typename enable_if<(StrLen > 0) && !is_same_v<V, const char *>>::type>
-         : public HashMapInternal<const char *, V, StrLen> {};
+         : public HashMapInternal<const char *, V, StrLen>
+   {
+      using Node = HashMapNode<const char *, V, StrLen>;
+      using FreeFunc = void (*)(Node *);
+   public:
+      HashMap(FreeFunc free_func) : HashMapInternal<const char *, V, StrLen>(free_func) {}
+   };
 
    template <typename K, size_t StrLen>
    class HashMap<K, const char *, StrLen,
                  typename enable_if<(StrLen > 0) && !is_same_v<K, const char *>>::type>
-         : public HashMapInternal<K, const char *, StrLen> {};
+         : public HashMapInternal<K, const char *, StrLen>
+   {
+      using Node = HashMapNode<K, const char *, StrLen>;
+      using FreeFunc = void (*)(Node *);
+   public:
+      HashMap(FreeFunc free_func) : HashMapInternal<K, const char *, StrLen>(free_func) {}
+   };
 
    template <typename K, typename V, typename Hash, typename KeyEqual>
    class HashMap<K, V, 0, typename enable_if<!is_same_v<K, const char *> &&
                                              !is_same_v<V, const char *>>::type, Hash, KeyEqual>
-         : public HashMapInternal<K, V, 0, Hash, KeyEqual> {};
+         : public HashMapInternal<K, V, 0, Hash, KeyEqual>
+   {
+      using Node = HashMapNode<K, V, 0>;
+      using FreeFunc = void (*)(Node *);
+   public:
+      HashMap(FreeFunc free_func) : HashMapInternal<K, V, 0>(free_func) {}
+   };
 
 } // namespace cxx
