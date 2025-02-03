@@ -5,11 +5,11 @@
 #include <libkernel/assert.h>
 #include <libkernel/stdio.h>
 #include <stdint.h>
+#include <user/syscalls.h>
 
 #include "core/syscalls.h"
 #include "core/thread.h"
 #include "platform/arch.h"
-#include "user/syscalls.h"
 
 using platform::exception::Frame;
 

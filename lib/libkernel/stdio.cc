@@ -1,6 +1,5 @@
-#include "libkernel/stdio.h"
-
 #include <cxx/string.h>
+#include <libkernel/stdio.h>
 #include <stdint.h>
 
 #include "platform/platform.h"

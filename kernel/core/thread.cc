@@ -5,8 +5,8 @@
 #include <stdint.h>
 
 #include "core/pmm.h"
-#include "platform/exception.h"
 #include "platform/arch.h"
+#include "platform/exception.h"
 
 using namespace core::thread;
 using platform::exception::Frame;
@@ -22,8 +22,7 @@ Thread::Thread(const char* name, uint64_t entry_address, int priority)
         entry_address{entry_address},
         saved_context{} {
    // Copy over the name, and ensure it is null-terminated
-   cxx::strncpy(this->name, name, 32);
-   this->name[31] = '\0';
+   cxx::strncpy(this->name, name, Thread::MAX_NAME_LEN);
    // Set the ID only when the thread is added to the scheduler
    user_tid = -1;
    // Set the parent_id to the current thread's id
@@ -71,7 +70,9 @@ void core::thread::restore_thread_state(Frame* where) {
 }
 
 void core::thread::switch_to(Thread* other) {
-   if (!other) { platform::arch::halt(); }
+   if (!other) {
+      platform::arch::halt();
+   }
 
    current_thread = other;
    current_thread_mut = other;

@@ -1,6 +1,5 @@
+#include <libkernel/stdio.h>
 #include <user/thread.h>
-
-#include "libkernel/stdio.h"
 
 [[noreturn]] void print_thread() {
    auto my_tid = user::thread::my_tid();

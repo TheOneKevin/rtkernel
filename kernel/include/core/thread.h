@@ -15,9 +15,11 @@ namespace core::thread {
       /// @brief Finite state machine states describing thread lifecycle
       enum State { NEW, CONTINUE };
 
-   public:
+      /// @brief The maximum length of a thread's name
+      constexpr static int MAX_NAME_LEN = 32;
+
       /// @brief The name of the task, to be used for debug only
-      char name[32];
+      char name[MAX_NAME_LEN];
       /// @brief The user-facing thread ID
       int64_t user_tid;
       /// @brief The thread's parent's thread ID
@@ -31,7 +33,6 @@ namespace core::thread {
       /// @brief Saved thread state
       platform::exception::Frame saved_context;
 
-   public:
       Thread(const char* name, uint64_t entry_address, int priority);
       ~Thread() = default;
    };

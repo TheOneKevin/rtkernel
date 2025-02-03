@@ -1,8 +1,7 @@
 #pragma once
 
+#include <cxx/util.h>
 #include <stdint.h>
-
-#include "cxx/util.h"
 
 namespace platform::exception {
 
