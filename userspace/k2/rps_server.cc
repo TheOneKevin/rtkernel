@@ -5,7 +5,7 @@
 #include <libkernel/stdio.h>
 #include <user/thread.h>
 
-#include "core/pmm.h"
+#include "core/slab.h"
 #include "requests.h"
 
 #define SERVERLOG(fmt, ...) libkernel::out("[RPS_Server] " fmt, ##__VA_ARGS__)
@@ -71,8 +71,9 @@ static inline void check_reply_ret(int reply_ret, int tid) {
 }
 
 static void signup(int tid) {
-   void* buf = core::pmm::alloc_page();
-   RPSClient* client = new (buf) RPSClient(tid);
+   auto buf = core::slab::alloc<RPSClient>();
+   assert(buf, "Failed to allocate buffer for signup()");
+   auto client = new (buf.unwrap()) RPSClient(tid);
    rps_client_queue.push_back(client);
    SERVERLOG("Thread %d sign up and is added to queue\r\n", tid);
 }

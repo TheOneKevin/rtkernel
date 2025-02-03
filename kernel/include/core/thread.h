@@ -2,6 +2,7 @@
 
 #include <cxx/priority_queue.h>
 #include <cxx/string.h>
+#include <libkernel/status.h>
 
 #include "platform/exception.h"
 
@@ -33,7 +34,7 @@ namespace core::thread {
       /// @brief Saved thread state
       platform::exception::Frame saved_context;
 
-      Thread(const char* name, uint64_t entry_address, int priority);
+      Thread(int priority) : cxx::IntrusivePQueueNode<Thread>(priority) {}
       ~Thread() = default;
    };
 
@@ -42,15 +43,24 @@ namespace core::thread {
     * A global read-only pointer to the current thread.
     */
    extern Thread const* current_thread;
+   extern Thread* current_thread_mut;
 
    void init();
-   void create(Thread& thread, bool add_to_queue = true);
-   void save_thread_state(platform::exception::Frame*);
-   void restore_thread_state(platform::exception::Frame*);
+   Result<Thread*> create(const char* name, uint64_t entry_address, int priority);
    void schedule();
    void switch_to(Thread* other);
-   platform::exception::Frame& get_context();
-   void yield();
    void exit();
+
+   static inline void save_thread_state(platform::exception::Frame* frame) {
+      cxx::memcpy(&current_thread_mut->saved_context, frame, sizeof(platform::exception::Frame));
+   }
+
+   static inline void restore_thread_state(platform::exception::Frame* where) {
+      cxx::memcpy(where, &current_thread->saved_context, sizeof(platform::exception::Frame));
+   }
+
+   static inline auto& get_context() {
+      return current_thread_mut->saved_context; //
+   }
 
 } // namespace core::thread

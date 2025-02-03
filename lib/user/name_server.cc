@@ -2,7 +2,7 @@
 #include <cxx/new.h>
 #include <user/name_server.h>
 
-#include "core/pmm.h"
+#include "core/slab.h"
 
 using namespace user;
 using HashNode = cxx::HashMapNode<const char*, int, NameServer::MAX_NAME_LEN>;
@@ -18,8 +18,9 @@ NameServer& NameServer::getInstance() {
 }
 
 void NameServer::register_name(const char* name, int tid) {
-   void* buf = core::pmm::alloc_page();
-   HashNode* node = new (buf) HashNode(name, tid);
+   auto buf = core::slab::alloc<HashNode>();
+   assert(buf, "Failed to allocate buffer for register_name()");
+   HashNode* node = new (buf.unwrap()) HashNode(name, tid);
    name_to_tid.insert(node);
 }
 

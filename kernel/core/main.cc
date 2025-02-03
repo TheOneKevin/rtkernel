@@ -3,7 +3,7 @@
 #include <libkernel/assert.h>
 #include <libkernel/stdio.h>
 
-#include "core/pmm.h"
+#include "core/slab.h"
 #include "core/thread.h"
 #include "platform/arch.h"
 #include "platform/platform.h"
@@ -29,13 +29,13 @@ extern "C" [[noreturn]] void kernel_main() {
    platform::init();
    libkernel::log("Hello from the kernel!\r\n");
    // Do more kernel bootstrapping here
-   core::pmm::init();
+   core::slab::init();
    core::thread::init();
-   // Placement-new the thread structure
-   auto thread = new (core::pmm::alloc_page())
-         core::thread::Thread("root thread", reinterpret_cast<uint64_t>(entry_thread), 5);
    // Create the first thread with priority 5 (smaller number means higher priority)
-   core::thread::create(*thread, false);
+   auto thread_boxed =
+         core::thread::create("root thread", reinterpret_cast<uint64_t>(entry_thread), 5);
+   assert(thread_boxed, "Failed to create root thread!");
+   auto thread = thread_boxed.unwrap();
    // Jump to the userspace!
    jump_to_el1(thread->entry_address, thread->saved_context.sp_elx);
    // Ensure we never return

@@ -56,7 +56,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/userspace/build.cmake)
 # Create the image file
 add_custom_target(
     kernel8.img ALL
-    COMMAND ${MY_OBJCOPY_EXEC_PATH} rtloader.elf -O binary kernel8.img
+    COMMAND ${MY_OBJCOPY_EXEC_PATH} rtloader.elf -O binary --set-section-flags=.bss=alloc,load kernel8.img
     DEPENDS rtloader
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
