@@ -3,6 +3,7 @@
 #include <cxx/string.h>
 #include <libkernel/assert.h>
 #include <libkernel/stdio.h>
+#include <user/name_server.h>
 #include <user/thread.h>
 
 #include "core/slab.h"
@@ -224,6 +225,10 @@ static void exit(int tid) {
 
 [[noreturn]] void rps_server() {
    SERVERLOG("RPS Server started\r\n");
+
+   // Register the server in the name server
+   user::name_server::register_as("rps_server");
+   SERVERLOG("RPS Server registered in the name server\r\n");
 
    int sender_tid = 0;
    int recv_ret = 0;

@@ -63,8 +63,10 @@ int user::name_server::register_as(const char* name) {
    char recv_msg[MAX_CMD_LEN];
    libkernel::sprintf(send_msg, "%s%s", CMD_REGISTER, name);
 
+   libkernel::out("Sending register cmd to name server: %s\r\n", send_msg);
    int send_ret =
          user::thread::send(server_tid, send_msg, cxx::strlen(send_msg) + 1, recv_msg, MAX_CMD_LEN);
+   libkernel::out("Received from name server: %s\r\n", recv_msg);
 
    int check = check_send_ret(send_ret);
    if (check != 0) return check;
@@ -73,7 +75,7 @@ int user::name_server::register_as(const char* name) {
       libkernel::out("Name server failed to process the cmd\r\n", recv_msg);
       return -1;
 
-   } else if (cxx::str_startswith(recv_msg, CMD_REPLY)) {
+   } else if (!cxx::str_startswith(recv_msg, CMD_REPLY)) {
       libkernel::out("Name server's reply is invalid\r\n", recv_msg);
       return -1;
    }
@@ -92,8 +94,10 @@ int user::name_server::who_is(const char* name) {
    char recv_msg[MAX_CMD_LEN];
    libkernel::sprintf(send_msg, "%s%s", CMD_WHOIS, name);
 
+   libkernel::out("Sending whois cmd to name server: %s\r\n", send_msg);
    int send_ret =
          user::thread::send(server_tid, send_msg, cxx::strlen(send_msg) + 1, recv_msg, MAX_CMD_LEN);
+   libkernel::out("Received from name server: %s\r\n", recv_msg);
 
    int check = check_send_ret(send_ret);
    if (check != 0) return check;
@@ -102,7 +106,7 @@ int user::name_server::who_is(const char* name) {
       libkernel::out("Name server failed to process the cmd\r\n", recv_msg);
       return -1;
 
-   } else if (cxx::str_startswith(recv_msg, CMD_REPLY)) {
+   } else if (!cxx::str_startswith(recv_msg, CMD_REPLY)) {
       libkernel::out("Name server's reply is invalid\r\n", recv_msg);
       return -1;
    }
@@ -125,6 +129,8 @@ void name_server_thread() {
                          extra_bytes);
          continue;
       }
+
+      NAME_SERVER_LOG("Received cmd from thread %d: %s\r\n", sender_tid, recv_msg);
 
       if (cxx::str_startswith(recv_msg, CMD_REGISTER)) {
          const char* name = recv_msg + cxx::strlen(CMD_REGISTER);
@@ -154,7 +160,7 @@ void name_server_thread() {
          if (node) {
             cxx::itoa(node->value, reply_ptr);
          } else {
-            cxx::strcpy(reply_ptr, "-1");
+            cxx::strcpy(reply_ptr, "-2");
          }
 
          user::thread::reply(sender_tid, reply_msg, cxx::strlen(reply_msg) + 1);

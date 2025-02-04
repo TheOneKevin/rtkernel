@@ -25,8 +25,14 @@ static inline void check_send_ret(int send_ret, int tid) {
    CLIENT2LOG("RPS Client 2 started\r\n");
 
    int send_ret = 0;
+   int server_tid = -1;
    char recv_message[MAX_MESSAGE_LEN];
-   int server_tid = user::name_server::who_is("rps_server");
+   
+   while (true) {
+      server_tid = user::name_server::who_is("rps_server");
+      if (server_tid >= 0) break;
+      user::thread::yield();
+   }
 
    // Sign up to the game
    send_ret = user::thread::send(
