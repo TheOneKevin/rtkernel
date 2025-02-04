@@ -71,7 +71,7 @@ static inline void check_send_ret(int send_ret, int tid) {
    check_send_ret(send_ret, server_tid);
    CLIENT1LOG("Received from server: %s\r\n", recv_message);
 
-   if (cxx::strcmp(recv_message, GAME_EXIT_ACK) == 0) {
+   if (cxx::strcmp(recv_message, GAME_EXIT_ACK) != 0) {
       CLIENT1LOG("Server didn't ack exit properly\r\n");
    }
 
