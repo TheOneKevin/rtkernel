@@ -5,7 +5,7 @@
 
 void assert(bool condition, std::source_location const& loc) {
    if (!condition) [[unlikely]] {
-      libkernel::err("Assertion failed at %s:%d in \"%s\"\n",
+      libkernel::err("Assertion failed at %s:%d in \"%s\"\r\n",
                      loc.file_name(),
                      loc.line(),
                      loc.function_name());
@@ -15,7 +15,7 @@ void assert(bool condition, std::source_location const& loc) {
 
 void assert(bool condition, const char* message, std::source_location const& loc) {
    if (!condition) [[unlikely]] {
-      libkernel::err("Assertion failed at %s:%d in \"%s\"\nReason: %s\n",
+      libkernel::err("Assertion failed at %s:%d in \"%s\"\nReason: %s\r\n",
                      loc.file_name(),
                      loc.line(),
                      loc.function_name(),
@@ -25,7 +25,7 @@ void assert(bool condition, const char* message, std::source_location const& loc
 }
 
 void NORETURN panic(const char* message, std::source_location const& loc) {
-   libkernel::err("Kernel panicked at %s:%d in \"%s\"\nReason: %s\n",
+   libkernel::err("Kernel panicked at %s:%d in \"%s\"\nReason: %s\r\n",
                   loc.file_name(),
                   loc.line(),
                   loc.function_name(),

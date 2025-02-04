@@ -12,6 +12,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(LOG_ENABLE "Enable logging in the kernel" OFF)
 option(VARIANT "Choose between k2-rpc and k2-perf")
+option(CACHEMODE "Choose between nocache, icache, dcache, bcache" "bcache")
+option(ENABLE_OPT "Enable -O3 optimzation" OFF)
 
 # Set up the compiler toolchain and compilation flags
 include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
@@ -22,6 +24,21 @@ if(LOG_ENABLE)
    add_compile_definitions(LOG_ENABLE)
 else()
    message(STATUS "Building with logging disabled")
+endif()
+
+# Check the caching mode
+if(CACHEMODE STREQUAL "nocache")
+   message(STATUS "Building with no cache enabled")
+   add_compile_definitions(DISABLE_I_CACHE)
+   add_compile_definitions(DISABLE_D_CACHE)
+elseif(CACHEMODE STREQUAL "icache")
+   message(STATUS "Building with only I cache enabled")
+   add_compile_definitions(DISABLE_D_CACHE)
+elseif(CACHEMODE STREQUAL "dcache")
+   message(STATUS "Building with only D cache enabled")
+   add_compile_definitions(DISABLE_I_CACHE)
+else()
+   message(STATUS "Building with both I&D cache enabled")
 endif()
 
 # Indicate the library include path

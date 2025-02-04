@@ -72,6 +72,11 @@ namespace platform::arch {
       asm volatile("MSR VBAR_EL1, %0" ::"r"(value));
    }
 
+   static inline void write_sctlr_el1(uint64_t value) {
+      asm volatile("MSR SCTLR_EL1, %0" ::"r"(value));
+   }
+
+
    /**
     * @brief Disable interrupts by setting DAIFSet bits
     */

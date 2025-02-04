@@ -50,6 +50,14 @@ set(CONFIG_USE_PRIVATE_LIBGCC TRUE)
 # "-arch arm64" for macOS
 set(CMAKE_CXX_COMPILER_TARGET "aarch64-none-elf")
 
+if(ENABLE_OPT)
+   message(STATUS "Building with optimzations enabled")
+   set(OPT "-O3")
+else()
+   message(STATUS "Building with optimzations disabled")
+   set(OPT "-Og")
+endif()
+
 # Construct compiler flags
 set(STANDARD_CXX_FLAGS
    # Compile with all the warnings
@@ -65,7 +73,7 @@ set(STANDARD_CXX_FLAGS
    # Extra linking options
    -fno-pie -static
    # Emit and keep debug symbols
-   -g -gdwarf-4 -Og
+   -g -gdwarf-4 ${OPT}
 )
 
 # Configure assembler command to use llvm-mc-*

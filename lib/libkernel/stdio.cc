@@ -54,13 +54,8 @@ static inline int f(void (*g)(char, char**), char c, char** buf) {
 }
 
 // Prints a number to the buffer using the given function
-static int num(void (*g)(char, char**),
-               char** _buf,
-               long long num,
-               char base,
-               uint8_t flags,
-               int width,
-               int percision) {
+static int num(void (*g)(char, char**), char** _buf, long long num, char base, uint8_t flags,
+               int width, int percision) {
    char str[23];
    memset(str, 0, 23); // 22 digits of uint64_t in oct + 1 EOL
    const char* base_str = flags & SMALL ? "0123456789abcdef" : "0123456789ABCDEF";
@@ -227,8 +222,8 @@ static int ssprintf(void (*g)(char, char**), char* buf, const char* fmt, va_list
                   width = 8;
                   flags |= ZEROPAD;
                }
-               written += num(
-                     g, &buf, (unsigned long long)va_arg(args, void*), 16, flags, width, percision);
+               written += num(g, &buf, (unsigned long long)va_arg(args, void*), 16, flags, width,
+                              percision);
                break;
             case 'i':
             case 'd':
@@ -278,7 +273,7 @@ int libkernel::sprintf(char* buf, const char* fmt, ...) {
 int libkernel::vsprintf(char* buf, const char* fmt, va_list args) {
    char* modbuf = buf;
    int ret = ssprintf(swrite_sbuf__, modbuf, fmt, args);
-   *(modbuf+ret) = 0;
+   *(modbuf + ret) = 0;
    return ret;
 }
 
@@ -334,7 +329,7 @@ static void stream_err(char c, char** buf) {
 //===----------------------------------------------------------------------===//
 // C++ wrapper functions
 
-static int out_internal(const char* format, ...) {
+[[maybe_unused]] static int out_internal(const char* format, ...) {
    va_list args;
    va_start(args, format);
    int ret = -1;
@@ -344,13 +339,17 @@ static int out_internal(const char* format, ...) {
 }
 
 int libkernel::out(const char* format, ...) {
+#ifdef LOG_ENABLE
    out_internal("\x1b[31m");
+#endif
    va_list args;
    va_start(args, format);
    int ret = -1;
    ret = ssprintf(stream_out, 0, format, args);
    va_end(args);
+#ifdef LOG_ENABLE
    out_internal("\e[0m");
+#endif
    return ret;
 }
 
@@ -389,7 +388,7 @@ constexpr void print_fn_name(std::source_location loc) {
       if (state == State::BEGIN && ch == ' ')
          state = State::FOUND_SPACE;
       else if (state == State::FOUND_SPACE) {
-         if(ch == '&' || ch == '*')
+         if (ch == '&' || ch == '*')
             continue;
          else if (ch == '(' || ch == '[')
             state = State::END;
