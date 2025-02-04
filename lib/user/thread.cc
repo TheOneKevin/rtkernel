@@ -32,7 +32,6 @@ int user::thread::my_parent_tid() {
 
 void user::thread::yield() {
    asm volatile("svc %0" : : "i"(user::SystemCallId::THREAD_YIELD) : "memory");
-   __builtin_unreachable();
 }
 
 void user::thread::exit() {
