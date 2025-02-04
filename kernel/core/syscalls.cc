@@ -65,6 +65,7 @@ void core::syscalls::Send(int tid, const char *msg, int msglen, char *reply, int
       auto actual_size = cxx::min((size_t)msglen, recv->ipc.receive.expected_send_len);
       cxx::memcpy(recv->ipc.receive.user_send_buf, caller->ipc.buf, actual_size);
       recv->state = Thread::State::RUNNING;
+      *recv->ipc.receive.user_tid_buf = caller->user_tid;
       recv->set_retcode(actual_size);
    } else {
       caller->ipc.state = Ipc::State::AWAIT_RECEIVE;
@@ -99,6 +100,7 @@ void core::syscalls::Receive(int *tid, char *msg, int msglen) {
    assert(sender->ipc.state == Ipc::State::AWAIT_RECEIVE);
    auto actual_size = cxx::min((size_t)msglen, sender->ipc.send.msg_len);
    cxx::memcpy(msg, sender->ipc.buf, actual_size);
+   *tid = sender->user_tid;
    caller->set_retcode(actual_size);
    sender->ipc.state = Ipc::State::AWAIT_REPLY;
 

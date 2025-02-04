@@ -278,6 +278,7 @@ int libkernel::sprintf(char* buf, const char* fmt, ...) {
 int libkernel::vsprintf(char* buf, const char* fmt, va_list args) {
    char* modbuf = buf;
    int ret = ssprintf(swrite_sbuf__, modbuf, fmt, args);
+   *(modbuf+ret) = 0;
    return ret;
 }
 

@@ -100,7 +100,7 @@ extern "C" void sync_exception_handler(Frame* frame) {
          libkernel::log("ESR_EL1: 0x%016lx, EC: 0x%02x, ISS: 0x%08x\r\n", esr, ec, iss);
          libkernel::err("Unhandled Exception. Dumping the frame:\r\n");
          dump_frame(frame);
-         // panic("Unhandled Exception");
+         panic("Unhandled Exception");
          break;
    }
 
