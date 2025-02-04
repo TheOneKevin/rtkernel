@@ -9,7 +9,10 @@
 #include "core/slab.h"
 #include "requests.h"
 
-#define SERVERLOG(fmt, ...) libkernel::out("[RPS_Server] " fmt, ##__VA_ARGS__)
+static int my_thread_id = -1;
+
+#define SERVERLOG(fmt, ...) \
+   libkernel::out("[RPS_Server (thread %d)] " fmt, my_thread_id, ##__VA_ARGS__)
 
 enum PlayState {
    WAITING,
@@ -175,7 +178,8 @@ static void exit(int tid) {
 
       // Check if player 2 is still in the game
       if (player2 && player2->state != WAITING) {
-         reply_ret = user::thread::reply(player2->tid, GAME_EXIT_ACK, cxx::strlen(GAME_EXIT_ACK) + 1);
+         reply_ret =
+               user::thread::reply(player2->tid, GAME_EXIT_ACK, cxx::strlen(GAME_EXIT_ACK) + 1);
          check_reply_ret(reply_ret, player2->tid);
 
          core::slab::free(player2);
@@ -193,7 +197,8 @@ static void exit(int tid) {
 
       // Check if player 1 is still in the game
       if (player1 && player1->state != WAITING) {
-         reply_ret = user::thread::reply(player1->tid, GAME_EXIT_ACK, cxx::strlen(GAME_EXIT_ACK) + 1);
+         reply_ret =
+               user::thread::reply(player1->tid, GAME_EXIT_ACK, cxx::strlen(GAME_EXIT_ACK) + 1);
          check_reply_ret(reply_ret, player1->tid);
 
          core::slab::free(player1);
@@ -204,6 +209,7 @@ static void exit(int tid) {
 }
 
 [[noreturn]] void rps_server() {
+   my_thread_id = user::thread::my_tid();
    SERVERLOG("RPS Server started\r\n");
 
    // Register the server in the name server

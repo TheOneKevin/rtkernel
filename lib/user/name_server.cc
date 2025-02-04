@@ -50,7 +50,7 @@ void user::name_server::start() {
    }
 
    server_tid = user::thread::create(0, name_server_thread);
-   NAME_SERVER_LOG("Name server (Thread %d) created with priority 0\r\n", server_tid);
+   libkernel::out("Name server (Thread %d) created with priority 0\r\n", server_tid);
 }
 
 int user::name_server::register_as(const char* name) {
@@ -63,10 +63,8 @@ int user::name_server::register_as(const char* name) {
    char recv_msg[MAX_CMD_LEN];
    libkernel::sprintf(send_msg, "%s%s", CMD_REGISTER, name);
 
-   libkernel::out("Sending register cmd to name server: %s\r\n", send_msg);
    int send_ret =
          user::thread::send(server_tid, send_msg, cxx::strlen(send_msg) + 1, recv_msg, MAX_CMD_LEN);
-   libkernel::out("Received from name server: %s\r\n", recv_msg);
 
    int check = check_send_ret(send_ret);
    if (check != 0) return check;
@@ -94,10 +92,8 @@ int user::name_server::who_is(const char* name) {
    char recv_msg[MAX_CMD_LEN];
    libkernel::sprintf(send_msg, "%s%s", CMD_WHOIS, name);
 
-   libkernel::out("Sending whois cmd to name server: %s\r\n", send_msg);
    int send_ret =
          user::thread::send(server_tid, send_msg, cxx::strlen(send_msg) + 1, recv_msg, MAX_CMD_LEN);
-   libkernel::out("Received from name server: %s\r\n", recv_msg);
 
    int check = check_send_ret(send_ret);
    if (check != 0) return check;

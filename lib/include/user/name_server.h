@@ -6,4 +6,4 @@ namespace user::name_server {
    int register_as(const char* name);
    int who_is(const char* name);
 
-} // namespace user
+} // namespace user::name_server
