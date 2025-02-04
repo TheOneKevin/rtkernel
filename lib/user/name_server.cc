@@ -126,7 +126,7 @@ void name_server_thread() {
          continue;
       }
 
-      if (cxx::strcmp(recv_msg, CMD_REGISTER) == 0) {
+      if (cxx::str_startswith(recv_msg, CMD_REGISTER)) {
          const char* name = recv_msg + cxx::strlen(CMD_REGISTER);
          HashNode* node = name_to_tid.find(name);
 
@@ -142,7 +142,7 @@ void name_server_thread() {
 
          user::thread::reply(sender_tid, CMD_REPLY, cxx::strlen(CMD_REPLY) + 1);
 
-      } else if (cxx::strcmp(recv_msg, CMD_WHOIS) == 0) {
+      } else if (cxx::str_startswith(recv_msg, CMD_WHOIS)) {
          const char* name = recv_msg + cxx::strlen(CMD_WHOIS);
          HashNode* node = name_to_tid.find(name);
          char reply_msg[MAX_CMD_LEN];
