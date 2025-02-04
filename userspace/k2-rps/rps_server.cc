@@ -49,13 +49,13 @@ static inline bool is_valid_play(const char* message) {
 static inline const char* play_state_to_string(PlayState state) {
    switch (state) {
       case ROCK:
-         return "ROCK";
+         return "rock";
       case PAPER:
-         return "PAPER";
+         return "paper";
       case SCISSORS:
-         return "SCISSORS";
+         return "scissors";
       default:
-         return "UNKNOWN";
+         return "<unknown>";
    }
 }
 

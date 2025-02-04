@@ -6,7 +6,7 @@
 
 #include "requests.h"
 
-#define CLIENT3LOG(fmt, ...) libkernel::out("[RPS_Client1] " fmt, ##__VA_ARGS__)
+#define CLIENT3LOG(fmt, ...) libkernel::out("[RPS_Client3] " fmt, ##__VA_ARGS__)
 
 static inline void check_send_ret(int send_ret, int tid) {
    if (send_ret == -1) {

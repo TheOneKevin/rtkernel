@@ -75,7 +75,7 @@ void core::thread::schedule(bool remove) {
    assert(current_thread_mut->state != Thread::State::INVALID);
    if(current_thread_mut->state == Thread::State::NEW)
       current_thread_mut->state = Thread::State::RUNNING;
-   auto thread = switch_to(thread_ready_queue.pop_back());
+   auto thread = switch_to(thread_ready_queue.pop_front());
    if (!remove) thread_ready_queue.push_back(thread);
 }
 

@@ -144,6 +144,7 @@ void name_server_thread() {
             auto buf = core::slab::alloc<HashNode>();
             assert(buf, "Failed to allocate buffer for NameServer entry");
             node = new (buf.unwrap()) HashNode(name, sender_tid);
+            name_to_tid.insert(node);
          }
 
          user::thread::reply(sender_tid, CMD_REPLY, cxx::strlen(CMD_REPLY) + 1);

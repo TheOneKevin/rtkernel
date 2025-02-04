@@ -46,7 +46,7 @@ static inline void check_send_ret(int send_ret, int tid) {
    }
 
    // Play the game for four rounds
-   CLIENT2LOG("Play rock\r\n");
+   CLIENT2LOG("Play scissors\r\n");
    send_ret = user::thread::send(
          server_tid, PLAY_ROCK, cxx::strlen(PLAY_ROCK) + 1, recv_message, MAX_MESSAGE_LEN);
    check_send_ret(send_ret, server_tid);
@@ -58,7 +58,7 @@ static inline void check_send_ret(int send_ret, int tid) {
    check_send_ret(send_ret, server_tid);
    CLIENT2LOG("Received from server: %s\r\n", recv_message);
 
-   CLIENT2LOG("Play scissors\r\n");
+   CLIENT2LOG("Play rock\r\n");
    send_ret = user::thread::send(
          server_tid, PLAY_SCISSORS, cxx::strlen(PLAY_SCISSORS) + 1, recv_message, MAX_MESSAGE_LEN);
    check_send_ret(send_ret, server_tid);
@@ -66,7 +66,7 @@ static inline void check_send_ret(int send_ret, int tid) {
 
    // At this point, client 1 should already exit, client 2's next play should
    // receive a message indicating that the opponent has exited
-   CLIENT2LOG("Play scissors\r\n");
+   CLIENT2LOG("Play rock\r\n");
    send_ret = user::thread::send(
          server_tid, PLAY_SCISSORS, cxx::strlen(PLAY_SCISSORS) + 1, recv_message, MAX_MESSAGE_LEN);
    check_send_ret(send_ret, server_tid);
@@ -77,9 +77,6 @@ static inline void check_send_ret(int send_ret, int tid) {
    } else {
       CLIENT2LOG("Received from server: The opponent has existed\r\n");
    }
-
-   // Yield to let client 3 signup first
-   user::thread::yield();
 
    // Signup for a new game
    send_ret = send_ret = user::thread::send(
