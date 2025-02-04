@@ -42,7 +42,7 @@
       {
          "label": "Make",
          "type": "shell",
-         "command": "make -C build",
+         "command": "make -C build -j8",
          "options": {
             "cwd": "${workspaceFolder}"
          },
