@@ -6,8 +6,27 @@
 
 #include "core/thread.h"
 #include "cxx/string.h"
+#include "cxx/util.h"
 
 using namespace core::thread;
+
+static void hexdump(uint8_t *buf, int rows) {
+   for (int row = 0; row < rows; row++) {
+      libkernel::log(
+            "%02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X | "
+            "%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c\r\n",
+            (int)buf[0], (int)buf[1], (int)buf[2], (int)buf[3], (int)buf[4], (int)buf[5],
+            (int)buf[6], (int)buf[7], (int)buf[8], (int)buf[9], (int)buf[10], (int)buf[11],
+            (int)buf[12], (int)buf[13], (int)buf[14], (int)buf[15], buf[0] == 0 ? '.' : buf[0],
+            buf[1] == 0 ? '.' : buf[1], buf[2] == 0 ? '.' : buf[2], buf[3] == 0 ? '.' : buf[3],
+            buf[4] == 0 ? '.' : buf[4], buf[5] == 0 ? '.' : buf[5], buf[6] == 0 ? '.' : buf[6],
+            buf[7] == 0 ? '.' : buf[7], buf[8] == 0 ? '.' : buf[8], buf[9] == 0 ? '.' : buf[9],
+            buf[10] == 0 ? '.' : buf[10], buf[11] == 0 ? '.' : buf[11],
+            buf[12] == 0 ? '.' : buf[12], buf[13] == 0 ? '.' : buf[13],
+            buf[14] == 0 ? '.' : buf[14], buf[15] == 0 ? '.' : buf[15]);
+      buf += 16;
+   }
+}
 
 void core::syscalls::Create(int priority, uint64_t entry) {
    auto caller = current_thread();
@@ -24,11 +43,8 @@ void core::syscalls::Create(int priority, uint64_t entry) {
 
 void core::syscalls::Send(int tid, const char *msg, int msglen, char *reply, int replylen) {
    auto caller = current_thread();
-   libkernel::log("[%lld] Tid = %lld, Msglen = %d, Replylen = %d\r\n",
-                  caller->user_tid,
-                  tid,
-                  msglen,
-                  replylen);
+   libkernel::log("[%lld] Tid = %lld, Msglen = %d, Replylen = %d\r\n", caller->user_tid, tid,
+                  msglen, replylen);
    // 1. Grab the thread and check if it exists
    if (tid < 0 || tid >= MaxNumThreads) {
       caller->set_retcode(-1);
@@ -52,6 +68,7 @@ void core::syscalls::Send(int tid, const char *msg, int msglen, char *reply, int
    caller->ipc.send.expected_reply_len = replylen;
    caller->ipc.send.user_reply_buf = reply;
    caller->ipc.send.receiver = recv;
+   hexdump(caller->ipc.buf, cxx::align_up(msglen, 16) / 16);
 
    // 4. Check the receiving thread to see if it's waiting on us
    // a) If it is, then stuff the return code from the Receive syscall.
@@ -77,9 +94,7 @@ void core::syscalls::Send(int tid, const char *msg, int msglen, char *reply, int
 
 void core::syscalls::Receive(int *tid, char *msg, int msglen) {
    auto caller = current_thread();
-   libkernel::log("[%lld] Msglen = %d, IsWaiting = %s\r\n",
-                  caller->user_tid,
-                  msglen,
+   libkernel::log("[%lld] Msglen = %d, IsWaiting = %s\r\n", caller->user_tid, msglen,
                   caller->mailbox.empty() ? "Yes" : "No");
 
    // 1. If there's no sender in the mailbox, put this thread into waiting and
@@ -128,6 +143,7 @@ void core::syscalls::Reply(int tid, void *reply, int replylen) {
    assert(sender->state == Thread::State::WAITING);
 
    // 2. Stuff the reply into the sender thread
+   hexdump((uint8_t *)reply, cxx::align_up(replylen, 16) / 16);
    auto actual_size = cxx::min((size_t)replylen, sender->ipc.send.expected_reply_len);
    cxx::memcpy(sender->ipc.buf, reply, actual_size);
    add_to_queue(switch_to(sender));

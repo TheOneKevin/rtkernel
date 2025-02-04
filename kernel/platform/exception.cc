@@ -22,7 +22,7 @@ void platform::exception::init() {
 
 static void dump_frame(Frame* frame) {
    for (int i = 0; i < 30; i += 4) {
-      libkernel::log("x%d: 0x%016lx  x%d: 0x%016lx  x%d: 0x%016lx  x%d: 0x%016lx\n",
+      libkernel::log("x%02d: 0x%016lx x%02d: 0x%016lx x%02d: 0x%016lx x%02d: 0x%016lx\n",
                      i,
                      frame->x[i],
                      i + 1,
