@@ -31,7 +31,7 @@ void core::thread::init() {
    auto thread_arr = slab::alloc<Thread[MaxNumThreads]>();
    assert(thread_arr);
    thread_slab_cache = reinterpret_cast<Thread*>(thread_arr.unwrap());
-   for (int i = MaxNumThreads - 1; i >= 0; i--) {
+   for (int i = 0; i < MaxNumThreads; ++i) {
       auto thread = new (&thread_slab_cache[i]) Thread(0);
       thread_freelist.push_back(thread);
    }
@@ -44,7 +44,7 @@ Result<Thread*> core::thread::create(const char* name, uint64_t entry_address, i
    if (!stack_page_ptr) return E::INVALID;
    auto stack_limit = reinterpret_cast<uint64_t>(stack_page_ptr.unwrap());
    auto stack_top = stack_limit + 4_KiB - sizeof(Frame);
-   auto thread = thread_freelist.pop_back();
+   auto thread = thread_freelist.pop_front();
    thread->user_tid = get_tid(thread);
    cxx::strncpy(thread->name, name, Thread::MAX_NAME_LEN);
    thread->user_pid = current_thread() != nullptr ? current_thread()->user_tid : -1;
@@ -81,7 +81,7 @@ void core::thread::schedule(bool remove) {
 
 void core::thread::exit() {
    // FIXME(frank): Destroy the current_thread
-   auto thread = switch_to(thread_ready_queue.pop_back());
+   auto thread = switch_to(thread_ready_queue.pop_front());
    thread->state = Thread::State::INVALID;
    thread_freelist.push_back(thread);
 }

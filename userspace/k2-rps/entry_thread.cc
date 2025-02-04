@@ -26,5 +26,6 @@ extern "C" [[noreturn]] void entry_thread() {
    libkernel::out("RPS Client 3 (Thread %d) created with priority 4\r\n", client3_tid);
 
    // 4. Exit the current thread
+   libkernel::out("Entry thread exits\r\n");
    user::thread::exit();
 }

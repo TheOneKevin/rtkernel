@@ -340,7 +340,6 @@ static void stream_err(char c, char** buf) {
 
 int libkernel::out(const char* format, ...) {
    // FIXME(frank): When this is disabled, K2 breaks
-#define LOG_ENABLE
 #ifdef LOG_ENABLE
    out_internal("\x1b[31m");
 #endif
