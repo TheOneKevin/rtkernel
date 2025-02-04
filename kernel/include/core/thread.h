@@ -41,8 +41,7 @@ namespace core::thread {
     * @brief
     * ...
     */
-   struct Thread final : public cxx::IntrusivePQueueNode<Thread>,
-                         public cxx::IntrusiveListNode<Thread> {
+   struct Thread final : public cxx::IntrusiveListNode<Thread> {
       /// @brief Finite state machine states describing thread lifecycle
       enum class State { INVALID, NEW, RUNNING, WAITING };
 
@@ -68,8 +67,7 @@ namespace core::thread {
       /// @brief Threads waiting to send IPC to this thread
       cxx::IntrusiveList<Thread> mailbox;
 
-      Thread(int priority)
-            : cxx::IntrusivePQueueNode<Thread>(priority), state{State::INVALID}, ipc{} {}
+      Thread(int priority) : state{State::INVALID}, ipc{} { (void)priority; }
       ~Thread() = default;
 
       /**
@@ -99,9 +97,9 @@ namespace core::thread {
    void exit();
 
    static inline void add_to_queue(Thread* other) {
-      extern cxx::IntrusivePQueue<Thread> thread_ready_pqueue;
+      extern cxx::IntrusiveList<Thread> thread_ready_queue;
       assert(other);
-      thread_ready_pqueue.push(other);
+      thread_ready_queue.push_back(other);
    }
 
    static inline void save_thread_state(platform::exception::Frame* frame) {

@@ -156,8 +156,8 @@ namespace cxx {
          check_validity();
          if(node == nullptr) return;
          if(node == root) root = root->next[i];
-         node->prev[i]->next[i] = node->next[i];
-         node->next[i]->prev[i] = node->prev[i];
+         if(node->prev[i] != nullptr) node->prev[i]->next[i] = node->next[i];
+         if(node->next[i] != nullptr) node->next[i]->prev[i] = node->prev[i];
          node->prev[i] = nullptr;
          node->next[i] = nullptr;
       }

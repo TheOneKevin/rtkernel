@@ -16,7 +16,7 @@ using platform::exception::Frame;
 
 namespace core::thread {
    Thread* current_thread_mut = nullptr;
-   cxx::IntrusivePQueue<Thread> thread_ready_pqueue;
+   cxx::IntrusiveList<Thread> thread_ready_queue;
    Thread* thread_slab_cache;
 } // namespace core::thread
 
@@ -26,7 +26,7 @@ static inline auto get_tid(Thread* thread) { return thread - thread_slab_cache; 
 
 void core::thread::init() {
    current_thread_mut = nullptr;
-   thread_ready_pqueue = cxx::IntrusivePQueue<Thread>{};
+   thread_ready_queue = cxx::IntrusiveList<Thread>{};
    thread_freelist = cxx::IntrusiveList<Thread>{};
    auto thread_arr = slab::alloc<Thread[MaxNumThreads]>();
    assert(thread_arr);
@@ -37,7 +37,7 @@ void core::thread::init() {
    }
 }
 
-Result<Thread*> core::thread::create(const char* name, uint64_t entry_address, int priority) {
+Result<Thread*> core::thread::create(const char* name, uint64_t entry_address, int) {
    if (thread_freelist.empty()) return E::INVALID;
    // Allocate the stack and clear it
    auto stack_page_ptr = core::slab::alloc(4_KiB, 8);
@@ -45,7 +45,6 @@ Result<Thread*> core::thread::create(const char* name, uint64_t entry_address, i
    auto stack_limit = reinterpret_cast<uint64_t>(stack_page_ptr.unwrap());
    auto stack_top = stack_limit + 4_KiB - sizeof(Frame);
    auto thread = thread_freelist.pop_back();
-   thread->change_priority(priority);
    thread->user_tid = get_tid(thread);
    cxx::strncpy(thread->name, name, Thread::MAX_NAME_LEN);
    thread->user_pid = current_thread() != nullptr ? current_thread()->user_tid : -1;
@@ -65,6 +64,7 @@ Thread* core::thread::switch_to(Thread* other) {
    assert(other->state != Thread::State::INVALID);
    auto tmp = current_thread_mut;
    current_thread_mut = other;
+   thread_ready_queue.remove(other);
    // FIXME(kevin): When MMU, do ASPACE switch here
    return tmp;
 }
@@ -75,14 +75,13 @@ void core::thread::schedule(bool remove) {
    assert(current_thread_mut->state != Thread::State::INVALID);
    if(current_thread_mut->state == Thread::State::NEW)
       current_thread_mut->state = Thread::State::RUNNING;
-   current_thread_mut->change_priority(INT32_MAX);
-   auto thread = switch_to(thread_ready_pqueue.pop());
-   if (!remove) thread_ready_pqueue.push(thread);
+   auto thread = switch_to(thread_ready_queue.pop_back());
+   if (!remove) thread_ready_queue.push_back(thread);
 }
 
 void core::thread::exit() {
    // FIXME(frank): Destroy the current_thread
-   auto thread = switch_to(thread_ready_pqueue.pop());
+   auto thread = switch_to(thread_ready_queue.pop_back());
    thread->state = Thread::State::INVALID;
    thread_freelist.push_back(thread);
 }
