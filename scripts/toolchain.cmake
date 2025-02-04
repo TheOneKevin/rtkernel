@@ -50,7 +50,7 @@ set(CONFIG_USE_PRIVATE_LIBGCC TRUE)
 # "-arch arm64" for macOS
 set(CMAKE_CXX_COMPILER_TARGET "aarch64-none-elf")
 
-if(ENABLE_OPT)
+if(OPT_ENABLE)
    message(STATUS "Building with optimzations enabled")
    set(OPT "-O3")
 else()

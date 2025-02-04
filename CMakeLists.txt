@@ -13,7 +13,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(LOG_ENABLE "Enable logging in the kernel" OFF)
 option(VARIANT "Choose between k2-rpc and k2-perf")
 option(CACHEMODE "Choose between nocache, icache, dcache, bcache" "bcache")
-option(ENABLE_OPT "Enable -O3 optimzation" OFF)
+option(OPT_ENABLE "Enable -O3 optimzation" OFF)
 
 # Set up the compiler toolchain and compilation flags
 include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
