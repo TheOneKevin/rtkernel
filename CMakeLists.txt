@@ -10,17 +10,19 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Export compile_commands.json for language server features
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-# Set to ON to enable logging
-option(LOG_ENABLE ON)
+option(LOG_ENABLE "Enable logging in the kernel" OFF)
+option(VARIANT "Choose between k2-rpc and k2-perf")
 
 # Set up the compiler toolchain and compilation flags
 include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
 
 # Should we enable logging?
-# if(LOG_ENABLE)
-   
-# endif()
-add_compile_definitions(LOG_ENABLE)
+if(LOG_ENABLE)
+   message(STATUS "Building with logging enabled")
+   add_compile_definitions(LOG_ENABLE)
+else()
+   message(STATUS "Building with logging disabled")
+endif()
 
 # Indicate the library include path
 set(LIBRARY_INCLUDE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/lib/include")
@@ -33,15 +35,13 @@ file(GLOB KERNEL_LIB_SOURCES
 )
 
 # Indicate the userspace include path
-# FIXME(any): Change this according to the assignment to be submitted
+message(STATUS "The variant being built is ${VARIANT}")
 set(USERSPACE_INCLUDE_PATH 
-   "${CMAKE_CURRENT_SOURCE_DIR}/userspace/k2"
+   "${CMAKE_CURRENT_SOURCE_DIR}/userspace/${VARIANT}"
 )
-
 # Gather the userspace sources
-# FIXME(any): Change this according to the assignment to be submitted
 file(GLOB USERSPACE_SOURCES
-   "${CMAKE_CURRENT_SOURCE_DIR}/userspace/k2/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/userspace/${VARIANT}/*.cc"
 )
 
 ################################################################################

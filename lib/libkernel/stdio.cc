@@ -407,7 +407,7 @@ int libkernel::log_internal(std::source_location loc, const char* format, ...) {
    time |= platform::PeripheralMemoryMap.SysTimer.CLO.val();
    uint64_t seconds = time / 1_s;
    uint64_t ms = time / 100_ms;
-   log_raw("\e[38;5;252m[%08lld.%03lld] ", seconds, ms);
+   log_raw("\e[38;5;235m[%08lld.%03lld] ", seconds, ms);
    print_fn_name(loc);
    va_list args;
    va_start(args, format);
