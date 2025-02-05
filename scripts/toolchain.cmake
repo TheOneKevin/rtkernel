@@ -36,7 +36,7 @@ set(STANDARD_LINKER_FLAGS
    # Force static linkage
    -fno-pie -static -Xlinker --apply-dynamic-relocs
    # Force clang to use ld.lld-*
-   -fuse-ld=lld
+   -fuse-ld=lld ${FLTO} ${OPTLEVEL}
 )
 
 # Force the linker to use Clang frontend, because flags are easier to set
@@ -63,7 +63,7 @@ set(STANDARD_CXX_FLAGS
    # Extra linking options
    -fno-pie -static
    # Emit and keep debug symbols
-   -g -gdwarf-4 ${OPTLEVEL}
+   -g -gdwarf-4 ${OPTLEVEL} ${FLTO}
 )
 
 # Configure assembler command to use llvm-mc-*

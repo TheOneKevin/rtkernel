@@ -5,39 +5,20 @@ project(cs452-system)
 # Define CMake options and set up toolchain
 ################################################################################
 
-# Set the C++ standard
+# Set the C++ standard and export compile_commands.json
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Custom compilation options
-option(ENABLE_LOGS "Enable logging messages in the kernel" OFF)
-option(ENABLE_ASSERTS "Enable kernel asserts" OFF)
-option(ENABLE_O3 "Enable -O3 optimization. Overrides OPTLEVEL" OFF)
-if(NOT DEFINED OPTLEVEL)
-   set(OPTLEVEL "-O0")
-endif()
-
-# Parse the compiler options
-if(ENABLE_O3)
-   set(OPTLEVEL "-O3")
-endif()
-message(STATUS "Optimization level: ${OPTLEVEL}")
-if(ENABLE_LOGS)
-   message(STATUS "Compiling with kernel logging ENABLED")
-   add_compile_definitions(ENABLE_LOGS)
-else()
-   message(STATUS "Compiling with kernel logging DISABLED")
-endif()
-if(ENABLE_ASSERTS)
-   message(STATUS "Compiling with kernel assertions ENABLED")
-   add_compile_definitions(ENABLE_ASSERTS)
-else()
-   message(STATUS "Compiling with kernel assertions ENABLED")
-endif()
+# Grab any compilation option variables
+include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/options.cmake)
 
 # Set up the compiler toolchain and compilation flags
 include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
+
+################################################################################
+# Define our targets
+################################################################################
 
 # Gather the kernel library sources
 file(GLOB KERNEL_LIB_SOURCES
@@ -46,10 +27,6 @@ file(GLOB KERNEL_LIB_SOURCES
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/elf/*.cc"
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/tar/*.cc"
 )
-
-################################################################################
-# Define our targets
-################################################################################
 
 add_executable(rtloader "")
 add_executable(rtkernel "")
