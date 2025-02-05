@@ -38,6 +38,6 @@ target_link_options(
 )
 target_compile_options(
    rtloader PRIVATE
-   $<$<COMPILE_LANGUAGE:CXX>:${STANDARD_CXX_FLAGS}>
+   $<$<COMPILE_LANGUAGE:CXX>:${STANDARD_CXX_FLAGS}> -munaligned-access -mstrict-align
 )
 target_compile_definitions(rtloader PRIVATE LOADER)

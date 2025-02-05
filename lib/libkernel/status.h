@@ -72,8 +72,8 @@ public:
    }
 
    T unwrap() {
-      if (armed_ == true) panic("Attempted to unwrap an armed Result");
-      if (error_ != E::OK) panic("Attempted to unwrap an error Result");
+      if (armed_ == true) [[unlikely]] panic("Attempted to unwrap an armed Result");
+      if (error_ != E::OK) [[unlikely]] panic("Attempted to unwrap an error Result");
       // Set these to avoid double unwrapping Result
       error_ = E::INVALID;
       armed_ = true;
@@ -102,7 +102,9 @@ public:
       return error_;
    }
    ~Result() {
-      if (armed_ == true) panic("Attempted to destroy an armed Result");
+      if (armed_ == true) [[unlikely]] {
+         panic("Attempted to destroy an armed Result");
+      }
    }
 
 private:

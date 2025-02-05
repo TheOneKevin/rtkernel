@@ -1,31 +1,27 @@
 #pragma once
-#include <stdarg.h>
+
+#include <cxx/source_location.h>
+#include <cxx/util.h>
 
 namespace libkernel {
-   constexpr int COUT = 0;
-   constexpr int CERR = 1;
-   constexpr int CLOG = 2;
-   
+
    int out(const char* format, ...);
    int err(const char* format, ...);
-   int log(const char* format, ...);
+   int log_internal(std::source_location const&, const char*, ...);
 
-   /**
-    * Formats a string
-    * @param  buf     The buffer to contain the formatted string
-    * @param  fmt     The string containing the formats
-    * @param  args    The arguments for the formats
-    * @return         The number of characters written
-    */
-   int vsprintf(char* buf, const char* fmt, va_list args);
-
-   /**
-    * Formats a string
-    * @param  buf     The buffer to contain the formatted string
-    * @param  fmt     The string containing the formats
-    * @param  ...     The arguments for the formats
-    * @return         The number of characters written
-    */
-   int sprintf(char* buf, const char* fmt, ...);
+#ifdef ENABLE_LOGS
+   template <typename... Ts>
+   struct log {
+      log(const char* format,
+          Ts&&... ts,
+          const std::source_location& loc = std::source_location::current()) {
+         log_internal(loc, format, cxx::forward<Ts>(ts)...);
+      }
+   };
+   template <typename... Ts>
+   log(const char*, Ts&&... args) -> log<Ts...>;
+#else
+   [[maybe_unused]] static void log(const char* format, ...) { (void)format; }
+#endif
 
 }; // namespace libkernel

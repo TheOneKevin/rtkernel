@@ -53,7 +53,7 @@ set(CMAKE_CXX_COMPILER_TARGET "aarch64-none-elf")
 # Construct compiler flags
 set(STANDARD_CXX_FLAGS
    # Compile with all the warnings
-   -Wall -Wextra -Werror
+   -Wall -Wextra -Werror -Wno-vla-extension
    # Enable freestanding environment
    -ffreestanding -nostdinc++ -nostdlib++
    # Disable RTTI and C++ Exceptions
@@ -63,7 +63,7 @@ set(STANDARD_CXX_FLAGS
    # Extra linking options
    -fno-pie -static
    # Emit and keep debug symbols
-   -g -gdwarf-4 -Og
+   -g -gdwarf-4 ${OPTLEVEL}
 )
 
 # Configure assembler command to use llvm-mc-*

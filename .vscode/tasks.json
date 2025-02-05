@@ -25,11 +25,13 @@
             "command": [
                "rm -rf build &&",
                "cmake",
-               "-DCMAKE_C_COMPILER=/usr/bin/clang-15",
-               "-DCMAKE_CXX_COMPILER=/usr/bin/clang++-15",
-               "-DCMAKE_ASM_COMPILER=/usr/bin/llvm-mc-15",
-               "-DMY_OBJCOPY_EXEC_PATH=/usr/bin/llvm-objcopy-15",
-               "-DLOG_ENABLE=ON",
+               "-DCMAKE_C_COMPILER=/usr/bin/clang-17",
+               "-DCMAKE_CXX_COMPILER=/usr/bin/clang++-17",
+               "-DCMAKE_ASM_COMPILER=/usr/bin/llvm-mc-17",
+               "-DMY_OBJCOPY_EXEC_PATH=/usr/bin/llvm-objcopy-17",
+               "-DENABLE_ASSERTS=ON",
+               "-DENABLE_LOGS=ON",
+               "-DOPTLEVEL='-Og'",
                " . -B build"
             ]
          },
@@ -44,7 +46,7 @@
       {
          "label": "Make",
          "type": "shell",
-         "command": "make -C build -j4 --no-print-directory",
+         "command": "make -C build -j8 --no-print-directory",
          "options": {
             "cwd": "${workspaceFolder}"
          },

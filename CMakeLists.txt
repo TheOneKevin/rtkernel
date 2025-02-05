@@ -6,20 +6,38 @@ project(cs452-system)
 ################################################################################
 
 # Set the C++ standard
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# Export compile_commands.json for language server features
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-# Set to ON to enable logging
-option(LOG_ENABLE OFF)
+
+# Custom compilation options
+option(ENABLE_LOGS "Enable logging messages in the kernel" OFF)
+option(ENABLE_ASSERTS "Enable kernel asserts" OFF)
+option(ENABLE_O3 "Enable -O3 optimization. Overrides OPTLEVEL" OFF)
+if(NOT DEFINED OPTLEVEL)
+   set(OPTLEVEL "-O0")
+endif()
+
+# Parse the compiler options
+if(ENABLE_O3)
+   set(OPTLEVEL "-O3")
+endif()
+message(STATUS "Optimization level: ${OPTLEVEL}")
+if(ENABLE_LOGS)
+   message(STATUS "Compiling with kernel logging ENABLED")
+   add_compile_definitions(ENABLE_LOGS)
+else()
+   message(STATUS "Compiling with kernel logging DISABLED")
+endif()
+if(ENABLE_ASSERTS)
+   message(STATUS "Compiling with kernel assertions ENABLED")
+   add_compile_definitions(ENABLE_ASSERTS)
+else()
+   message(STATUS "Compiling with kernel assertions ENABLED")
+endif()
 
 # Set up the compiler toolchain and compilation flags
 include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
-
-# Should we enable logging?
-if(LOG_ENABLE)
-   add_compile_definitions(LOG_ENABLE)
-endif()
 
 # Gather the kernel library sources
 file(GLOB KERNEL_LIB_SOURCES

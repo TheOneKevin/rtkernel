@@ -2,10 +2,44 @@
 
 #include <cxx/source_location.h>
 #include <cxx/util.h>
+#include <libkernel/stdio.h>
+#include <platform/arch.h>
 
-void assert(bool condition, std::source_location const& l = std::source_location::current());
-void assert(bool condition,
-            const char* message,
-            std::source_location const& l = std::source_location::current());
-void NORETURN panic(const char* message,
-                    std::source_location const& l = std::source_location::current());
+[[noreturn]] [[maybe_unused]] static void panic(
+      const char* message, std::source_location const& loc = std::source_location::current()) {
+   libkernel::err("Kernel panicked at %s:%d in \"%s\"\r\nReason: %s\r\n",
+                  loc.file_name(),
+                  loc.line(),
+                  loc.function_name(),
+                  message);
+   platform::arch::halt();
+}
+
+#ifdef ENABLE_ASSERTS
+[[maybe_unused]] static void assert(
+      bool condition, std::source_location const& loc = std::source_location::current()) {
+   if (!condition) [[unlikely]] {
+      libkernel::err("Assertion failed at %s:%d in \"%s\"\r\n",
+                     loc.file_name(),
+                     loc.line(),
+                     loc.function_name());
+      platform::arch::halt();
+   }
+}
+
+[[maybe_unused]] static void assert(
+      bool condition,
+      const char* message,
+      std::source_location const& loc = std::source_location::current()) {
+   if (!condition) [[unlikely]] {
+      libkernel::err("Assertion failed at %s:%d in \"%s\"\r\nReason: %s\r\n",
+                     loc.file_name(),
+                     loc.line(),
+                     loc.function_name(),
+                     message);
+      platform::arch::halt();
+   }
+}
+#else
+#define assert(...) ;
+#endif
