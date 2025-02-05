@@ -47,7 +47,7 @@ constexpr size_t cx_strlen(const char* c) {
 constexpr void print_fn_name(std::source_location const& loc) {
    enum class State { BEGIN, FOUND_SPACE, END };
    auto name = loc.function_name();
-   char buf[cx_strlen(name)];
+   char buf[cx_strlen(name)+1];
    State state = State::BEGIN;
    int j = 0;
    for (auto i = 0U; i < cx_strlen(name); i++) {

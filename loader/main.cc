@@ -57,7 +57,7 @@ static uint64_t load_kernel_elf(elf::Parser const& krn, PageList& out) {
       Range v(ph.p_vaddr, cxx::align_up(ph.p_vaddr + ph.p_memsz, 4_KiB));
       Range p(p_start, p_start + ph.p_filesz);
       PageDescriptor pd{.valid = 1, .attr_index = 1, .ap = ap, .phys_addr = 0, .pxn_table = xn};
-      libkernel::log("Mapping %08s from 0x%08llX - 0x%08llX to 0x%016llX - 0x%016llX (%s)\r\n",
+      libkernel::log("Mapping %08s at 0x%06llX-0x%06llX to 0x%016llX-0x%016llX (%s)\r\n",
                      krn.get_section_name(krn.find_section_by_va(ph.p_vaddr)),
                      p.start,
                      p.end,
@@ -80,17 +80,17 @@ extern "C" [[noreturn]] void loader_main() {
    platform::legacy::uart_config_and_enable(1);
    libkernel::log("Hello from the loader!\r\n");
    libkernel::log("Loader ranges from 0x%08llX to 0x%08llX.\r\n", &loader_begin_, &loader_end_);
-   libkernel::log("Now dumping INITRD contents...\r\n---\r\n");
+   libkernel::log("Now dumping INITRD contents...\r\n");
    // 2. Go through the initrd and find the kernel, as well as the end of the image
    uint8_t const* initrd_end = &loader_end_;
    void const* kernel_image = nullptr;
    for (auto& file : tar::Parser{&loader_end_}) {
       libkernel::log(
+            "\r\n"
             "     NAME = %s\r\n"
             "     SIZE = %lld bytes\r\n"
             " OCT_SIZE = %s\r\n"
-            "    MAGIC = %s\r\n"
-            "---\r\n",
+            "    MAGIC = %s\r\n",
             file.header->name,
             file.size,
             file.header->size,

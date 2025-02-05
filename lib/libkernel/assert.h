@@ -7,11 +7,14 @@
 
 [[noreturn]] [[maybe_unused]] static void panic(
       const char* message, std::source_location const& loc = std::source_location::current()) {
-   libkernel::err("Kernel panicked at %s:%d in \"%s\"\r\nReason: %s\r\n",
-                  loc.file_name(),
-                  loc.line(),
-                  loc.function_name(),
-                  message);
+   libkernel::err(
+         "Kernel panicked at %s:%d\r\n"
+         "                in \"%s\"\r\n"
+         "Reason: %s\r\n",
+         loc.file_name(),
+         loc.line(),
+         loc.function_name(),
+         message);
    platform::arch::halt();
 }
 
@@ -19,10 +22,12 @@
 [[maybe_unused]] static void assert(
       bool condition, std::source_location const& loc = std::source_location::current()) {
    if (!condition) [[unlikely]] {
-      libkernel::err("Assertion failed at %s:%d in \"%s\"\r\n",
-                     loc.file_name(),
-                     loc.line(),
-                     loc.function_name());
+      libkernel::err(
+            "Assert failed at %s:%d\r\n"
+            "              in \"%s\"\r\n",
+            loc.file_name(),
+            loc.line(),
+            loc.function_name());
       platform::arch::halt();
    }
 }
@@ -32,11 +37,14 @@
       const char* message,
       std::source_location const& loc = std::source_location::current()) {
    if (!condition) [[unlikely]] {
-      libkernel::err("Assertion failed at %s:%d in \"%s\"\r\nReason: %s\r\n",
-                     loc.file_name(),
-                     loc.line(),
-                     loc.function_name(),
-                     message);
+      libkernel::err(
+            "Assert failed at %s:%d\r\n"
+            "              in \"%s\"\r\n"
+            "Reason: %s\r\n",
+            loc.file_name(),
+            loc.line(),
+            loc.function_name(),
+            message);
       platform::arch::halt();
    }
 }
