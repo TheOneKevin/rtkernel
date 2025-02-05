@@ -22,9 +22,9 @@ static uint64_t n_freePages;
 static uint64_t n_totalPages;
 namespace core::mem {
    PageList pfndb_freelist{};
-}
-PageList core::mem::InitrdVmo;
-PageList core::mem::DeviceVmo;
+   PageList InitrdVmo{};
+   PageList DeviceVmo{};
+} // namespace core::mem
 
 static inline uint64_t page_to_paddr(Page* p) {
    // Calculate i such that pfndb_arr[i] = page, this will give us the paddr
@@ -127,33 +127,84 @@ AddressSpace::AddressSpace(Page* l0table)
 void AddressSpace::activate() {
    assert(&thread::current_thread->aspace == this);
    for (auto region : regions_) {
-      (void)region->base_;
-      (void)region->size_;
-      (void)region->flags_;
+      auto addr = region->base_;
+      for (auto page : *region->pages_) {
+         const uint8_t attr_idx = region->flags_.is_device ? 0 : 1;
+         const uint8_t uxn_table = region->flags_.executable ? 0 : 1;
+         uint8_t ap = 0;
+         if (region->flags_.readable && region->flags_.writable) ap = 0b01;
+         if (region->flags_.readable && !region->flags_.writable) ap = 0b11;
+         map(addr,
+             PageDescriptor{.valid = 1,
+                            .attr_index = attr_idx,
+                            .ap = ap,
+                            .phys_addr = page_to_paddr(page) / 4_KiB,
+                            .uxn_table = uxn_table},
+             mmu_pages_);
+         addr += 4_KiB;
+      }
    }
+   platform::arch::flush_tlb();
 }
 
 Result<Region*> AddressSpace::add_region(char const* name,
                                          uint64_t base,
                                          uint64_t size,
                                          Region::Flags flags) {
-   auto buf = core::slab::alloc(sizeof(Region));
-   if (!buf) return buf.status();
-   auto region = new (buf.unwrap()) Region(base, size, flags);
-   cxx::strncpy(region->name, name, 64);
-   region->name[63] = 0;
-   region->parent_ = this;
+   // 1. Adjust the flags for the region
+   flags.shared = 0;
+   if (flags.writable) flags.readable = 1;
+   if (!flags.can_grow) flags.grows_down = 0;
+   // 2a. Allocate the region object
+   Region* region;
+   {
+      auto buf = core::slab::alloc(sizeof(Region));
+      if (!buf) return buf.status();
+      region = new (buf.unwrap()) Region(base, size, flags, this, name);
+   }
+   // 2b. Allocate the page object for the region
+   PageList* pages;
+   {
+      auto buf = core::slab::alloc(sizeof(Page));
+      if (!buf) return slab::free(region), buf.status();
+      pages = new (buf.unwrap()) PageList();
+   }
+   // 2c. Calculate + allocate the pages needed for the region
+   const auto n_pages = flags.can_grow ? 1 : size / 4_KiB;
+   for (auto i = 0UL; i < n_pages; i++) {
+      auto res = alloc_page(*pages);
+      if (!res) {
+         free_pages(cxx::move(*pages));
+         slab::free(pages);
+         slab::free(region);
+         return res.status();
+      }
+   }
+   // 3. Populate the region object and register it
+   region->pages_ = pages;
    regions_.push_back(region);
    return region;
 }
 
 Result<Region*> AddressSpace::add_region(char const* name,
                                          uint64_t base,
-                                         PageList& vmo,
+                                         PageList const* vmo,
                                          Region::Flags flags) {
-   (void)name;
-   (void)base;
-   (void)vmo;
-   (void)flags;
-   return E::INVALID;
+   // 1. Adjust the flags for the region
+   flags.shared = 1;
+   flags.can_grow = 0;
+   flags.grows_down = 0;
+   if (flags.writable) flags.readable = 1;
+   // 2. Allocate the region object
+   Region* region;
+   {
+      auto buf = core::slab::alloc(sizeof(Region));
+      auto size = vmo->size() * 4_KiB;
+      if (!buf) return buf.status();
+      region = new (buf.unwrap()) Region(base, size, flags, this, name);
+   }
+   // 3. Populate the region object and register it
+   region->pages_ = vmo;
+   regions_.push_back(region);
+   return region;
 }

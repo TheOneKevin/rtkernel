@@ -65,6 +65,7 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
       assert(v.start == cxx::align_down(v.start, 4_KiB),
              "Program section not aligned - all sections must be page-aligned");
       const auto name = image.get_section_name(image.find_section_by_va(v.start));
+      // FIXME(kevin): Allow for cached ELF regions
       auto result = aspace.add_region(name, v.start, v.end - v.start, flags);
       if (!result) return destroy_and_return(result.status(), thread);
       elf_end_addr = cxx::max(elf_end_addr, v.end);
@@ -99,7 +100,7 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
       if (!result) return destroy_and_return(result.status(), thread);
       result = aspace.add_region("initrd",
                                  UserInitrdAddress,
-                                 core::mem::InitrdVmo,
+                                 core::mem::get_initrd_vmo(),
                                  core::mem::Region::Flags{.readable = 1,
                                                           .writable = 0,
                                                           .executable = 0,
@@ -110,7 +111,7 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
       result = aspace.add_region(
             "device",
             loader::DeviceRange.start,
-            core::mem::DeviceVmo,
+            core::mem::get_device_vmo(),
             core::mem::Region::Flags{.readable = 1, .writable = 1, .shared = 1, .is_device = 1});
       if (!result) return destroy_and_return(result.status(), thread);
    }

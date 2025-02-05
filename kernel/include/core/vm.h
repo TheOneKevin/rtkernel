@@ -3,6 +3,7 @@
 #include <cxx/linked_list.h>
 #include <libkernel/status.h>
 
+#include "cxx/string.h"
 #include "platform/mmu.h"
 
 // Forward declarations
@@ -27,10 +28,16 @@ namespace core::mem {
    using PageList = cxx::IntrusiveList<core::mem::Page>;
 
    /// @brief The VMO for the initrd
-   extern PageList InitrdVmo;
+   [[maybe_unused]] static const PageList* get_initrd_vmo() {
+      extern PageList InitrdVmo;
+      return &InitrdVmo;
+   }
 
    /// @brief The VMO for device memory
-   extern PageList DeviceVmo;
+   [[maybe_unused]] static const PageList* get_device_vmo() {
+      extern PageList DeviceVmo;
+      return &DeviceVmo;
+   }
 
    /**
     * @brief
@@ -49,16 +56,20 @@ namespace core::mem {
          uint8_t grows_down : 1 = 0;
          uint8_t is_device : 1 = 0;
       };
-      char name[64];
+      char const* name() const { return name_; }
 
    private:
-      Region(uint64_t base, uint64_t size, Flags flags)
-            : pages_{}, parent_{nullptr}, base_{base}, size_{size}, flags_{flags} {}
-      cxx::IntrusiveList<Page> pages_;
+      Region(uint64_t base, uint64_t size, Flags flags, AddressSpace* parent, char const* name)
+            : pages_{}, parent_{parent}, base_{base}, size_{size}, flags_{flags} {
+         cxx::strncpy(this->name_, name, 64);
+         this->name_[63] = 0;
+      }
+      cxx::IntrusiveList<Page> const* pages_;
       AddressSpace* parent_;
       uint64_t base_;
       uint64_t size_;
       Flags flags_;
+      char name_[64];
    };
 
    /**
@@ -96,7 +107,7 @@ namespace core::mem {
        */
       Result<Region*> add_region(char const* name,
                                  uint64_t base,
-                                 PageList& vmo,
+                                 PageList const* vmo,
                                  Region::Flags flags);
 
       /**
