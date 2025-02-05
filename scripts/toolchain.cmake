@@ -36,7 +36,9 @@ set(STANDARD_LINKER_FLAGS
    # Force static linkage
    -fno-pie -static -Xlinker --apply-dynamic-relocs
    # Force clang to use ld.lld-*
-   -fuse-ld=lld ${FLTO} ${OPTLEVEL}
+   -fuse-ld=lld
+   # Optimization options
+   ${FLTO} ${OPTLEVEL} -Wl,--gc-sections -Wl,--as-needed
 )
 
 # Force the linker to use Clang frontend, because flags are easier to set
