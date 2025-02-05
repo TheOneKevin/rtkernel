@@ -15,12 +15,6 @@ namespace core::mem {
    struct AddressSpace;
    struct Page;
 
-   /// @brief Alias data structure for a list of mem::Pages
-   using PageList = cxx::IntrusiveList<core::mem::Page>;
-
-   /// @brief The VMO for the initrd
-   extern PageList InitrdVmo;
-
    /**
     * @brief
     * Per-page structure, entry in PFN DB. Keeps track of allocated pages.
@@ -28,6 +22,15 @@ namespace core::mem {
    struct Page final : cxx::IntrusiveListNode<Page> {
       uint64_t flags;
    };
+
+   /// @brief Alias data structure for a list of mem::Pages
+   using PageList = cxx::IntrusiveList<core::mem::Page>;
+
+   /// @brief The VMO for the initrd
+   extern PageList InitrdVmo;
+
+   /// @brief The VMO for device memory
+   extern PageList DeviceVmo;
 
    /**
     * @brief
@@ -38,12 +41,13 @@ namespace core::mem {
 
    public:
       struct Flags {
-         uint8_t readable : 1;
-         uint8_t writable : 1;
-         uint8_t executable : 1;
-         uint8_t shared : 1;
-         uint8_t can_grow : 1;
-         uint8_t grows_down : 1;
+         uint8_t readable : 1 = 0;
+         uint8_t writable : 1 = 0;
+         uint8_t executable : 1 = 0;
+         uint8_t shared : 1 = 0;
+         uint8_t can_grow : 1 = 0;
+         uint8_t grows_down : 1 = 0;
+         uint8_t is_device : 1 = 0;
       };
       char name[64];
 
@@ -113,6 +117,16 @@ namespace core::mem {
 
    void init(loader::LoaderData& args);
    Result<uint64_t> alloc_page(PageList& out);
-   void map(uint64_t va, platform::mmu::PageDescriptor pa, PageList& out);
+   Result<void> map(uint64_t va, platform::mmu::PageDescriptor pa, PageList& out);
+
+   [[maybe_unused]] static void free_page(Page* page) {
+      extern PageList pfndb_freelist;
+      pfndb_freelist.push_back(page);
+   }
+
+   [[maybe_unused]] static void free_pages(PageList pages) {
+      extern PageList pfndb_freelist;
+      pfndb_freelist.append(cxx::move(pages));
+   }
 
 } // namespace core::mem

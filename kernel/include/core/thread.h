@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cxx/priority_queue.h>
+#include <cxx/linked_list.h>
 #include <cxx/string.h>
 #include <elf/elf.h>
 
@@ -13,7 +13,7 @@ namespace core::thread {
     * @brief
     * ...
     */
-   struct Thread : public cxx::IntrusivePQueueNode<Thread> {
+   struct Thread : public cxx::IntrusiveListNode<Thread> {
       /// @brief Finite state machine states describing thread lifecycle
       enum State { NEW, CONTINUE };
       /// @brief The name of the task, to be used for debug only
@@ -29,8 +29,9 @@ namespace core::thread {
       /// @brief The address space of the thread
       mem::AddressSpace aspace;
       /// @brief Default constructor for the thread
-      Thread(mem::Page* l0, int priority)
-            : cxx::IntrusivePQueueNode<Thread>{priority}, aspace{l0} {}
+      Thread(mem::Page* l0, int priority) : cxx::IntrusiveListNode<Thread>{}, aspace{l0} {
+         (void)priority;
+      }
    };
 
    /// @brief A global read-only pointer to the current thread.

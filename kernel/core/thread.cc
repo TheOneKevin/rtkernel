@@ -5,6 +5,7 @@
 #include <cxx/units.h>
 #include <elf/elf.h>
 #include <stdint.h>
+#include <cxx/linked_list.h>
 
 #include "core/loader.h"
 #include "core/slab.h"
@@ -17,7 +18,7 @@ using loader::Range;
 
 Thread const* core::thread::current_thread = nullptr;
 Thread* core::thread::current_thread_mut = nullptr;
-static cxx::IntrusivePQueue<Thread> thread_ready_pqueue;
+static cxx::IntrusiveList<Thread> thread_ready_pqueue;
 static int64_t thread_id_counter = 0;
 constexpr Range UserStackRange{0x0000fffe'8000'0000ULL, 0x0000ffff'0000'0000ULL};
 constexpr Range UserHeapRange{0x00000000'1000'0000ULL, 0x00000000'e000'0000ULL};
@@ -32,7 +33,7 @@ void core::thread::init() {
    current_thread = nullptr;
    current_thread_mut = nullptr;
    thread_id_counter = 0;
-   thread_ready_pqueue = cxx::IntrusivePQueue<Thread>{};
+   thread_ready_pqueue = cxx::IntrusiveList<Thread>{};
 }
 
 Result<void> core::thread::create(const char* name, elf::Parser const& image, int priority) {
@@ -69,7 +70,11 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
       elf_end_addr = cxx::max(elf_end_addr, v.end);
    }
    assert(elf_end_addr < UserHeapRange.start);
-   // 1d. Add the stack, heap and initrd to the ASPACE
+   // 1d. Add the following sections to the task address space, allocating as needed
+   //   - Stack, grows down, r/w
+   //   - Heap, grows up, r/w
+   //   - Device, shared memory, r/w
+   //   - Initrd, shared memory, r
    {
       Result<core::mem::Region*> result{E::INVALID};
       result = aspace.add_region("stack",
@@ -101,6 +106,12 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
                                                           .shared = 1,
                                                           .can_grow = 0,
                                                           .grows_down = 0});
+      if (!result) return destroy_and_return(result.status(), thread);
+      result = aspace.add_region(
+            "device",
+            loader::DeviceRange.start,
+            core::mem::DeviceVmo,
+            core::mem::Region::Flags{.readable = 1, .writable = 1, .shared = 1, .is_device = 1});
       if (!result) return destroy_and_return(result.status(), thread);
    }
    // 1e. Stuff the task's register states
@@ -134,12 +145,11 @@ void core::thread::schedule() {
    // When a thread yields, its priority will become the lowest, and
    // push back to the ready queue.
    current_thread_mut->state = Thread::State::CONTINUE;
-   current_thread_mut->change_priority(INT32_MAX);
-   thread_ready_pqueue.push(current_thread_mut);
-   switch_to(thread_ready_pqueue.pop());
+   thread_ready_pqueue.push_back(current_thread_mut);
+   switch_to(thread_ready_pqueue.pop_back());
 }
 
 void core::thread::exit() {
    // FIXME(frank): Destroy the current_thread
-   switch_to(thread_ready_pqueue.pop());
+   switch_to(thread_ready_pqueue.pop_back());
 }

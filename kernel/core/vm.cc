@@ -9,15 +9,22 @@
 #include "core/slab.h"
 #include "core/thread.h"
 #include "cxx/string.h"
+#include "platform/arch.h"
+#include "platform/mmu.h"
 
 using namespace core::mem;
+using platform::mmu::PageDescriptor;
+using platform::mmu::TableDescriptor;
 
 static Page* pfndb_arr_start;
 static Page* pfndb_arr_end;
-static PageList pfndb_freelist{};
 static uint64_t n_freePages;
 static uint64_t n_totalPages;
+namespace core::mem {
+   PageList pfndb_freelist{};
+}
 PageList core::mem::InitrdVmo;
+PageList core::mem::DeviceVmo;
 
 static inline uint64_t page_to_paddr(Page* p) {
    // Calculate i such that pfndb_arr[i] = page, this will give us the paddr
@@ -32,15 +39,22 @@ void core::mem::init(loader::LoaderData& args) {
    pfndb_arr_end = reinterpret_cast<Page*>(args.pfndb_range.end + loader::KernelOffset);
    n_freePages = 0;
    n_totalPages = 0;
+   InitrdVmo = PageList{};
+   DeviceVmo = PageList{};
    for (auto* page = pfndb_arr_start; page != pfndb_arr_end; page++) {
-      if (cxx::bits<0, 0>(page->flags) == 0) {
+      const auto paddr = page_to_paddr(page);
+      if (paddr >= loader::DeviceRange.start && paddr < loader::DeviceRange.end) {
+         DeviceVmo.push_back(page);
+         page->flags = 1;
+      } else if (paddr >= args.initrd_range.start && paddr < args.initrd_range.end) {
+         InitrdVmo.push_back(page);
+         page->flags = 1;
+      } else if (cxx::bits<0, 0>(page->flags) == 0) {
          n_freePages++;
          pfndb_freelist.push_back(page);
       }
       n_totalPages++;
    }
-   // Construct the initrd VMO
-   InitrdVmo = PageList{};
    // Print some early statistics about the allocator
    libkernel::log("PMM initialized with %lld/%lld free pages (%lld allocated)\r\n",
                   n_freePages,
@@ -56,10 +70,53 @@ Result<uint64_t> core::mem::alloc_page(PageList& out) {
    return page_to_paddr(page);
 }
 
-void core::mem::map(uint64_t va, platform::mmu::PageDescriptor pa, PageList& out) {
-   (void)va;
-   (void)pa;
-   (void)out;
+constexpr auto idx_to_va(uint64_t prefix, uint64_t l0, uint64_t l1, uint64_t l2, uint64_t l3) {
+   return (prefix << 48) | (l0 << 39) | (l1 << 30) | (l2 << 21) | (l3 << 12);
+}
+
+static Result<void> make_next_level_table(TableDescriptor* table,
+                                          void* next,
+                                          uint64_t idx,
+                                          PageList& out) {
+   if (table[idx].valid) return E::OK;
+   auto pa_wrapped = alloc_page(out);
+   if (!pa_wrapped) return pa_wrapped.status();
+   table[idx] = TableDescriptor{
+         .valid = 1,
+         .table_phys_addr = pa_wrapped.unwrap() >> 12,
+   };
+   platform::arch::flush_tlb_at(reinterpret_cast<uint64_t>(next));
+   return E::OK;
+}
+
+Result<void> core::mem::map(uint64_t va, PageDescriptor pa, PageList& out) {
+   // 1. Calculate all the table indices from the input address
+   // See Figure D8-3 Arm Architecture Reference Manual (DDI 0487)
+   auto l3idx = cxx::bits<20, 12>(va);
+   auto l2idx = cxx::bits<29, 21>(va);
+   auto l1idx = cxx::bits<38, 30>(va);
+   auto l0idx = cxx::bits<47, 39>(va);
+   auto prefix = cxx::bits<63, 48>(va);
+   // 2. Check VA and grab all the table addresses via recursive mappings.
+   // Note: Some of these tables (excep L0) may not even exist yet, so be careful.
+   assert(prefix == 0 || prefix == 0xFFFF, "The given virtual address is non-canonical!");
+   auto l0table = reinterpret_cast<TableDescriptor*>(idx_to_va(prefix, 511, 511, 511, 511));
+   auto l1table = reinterpret_cast<TableDescriptor*>(idx_to_va(prefix, 511, 511, 511, l0idx));
+   auto l2table = reinterpret_cast<TableDescriptor*>(idx_to_va(prefix, 511, 511, l0idx, l1idx));
+   auto l3table = reinterpret_cast<PageDescriptor*>(idx_to_va(prefix, 511, l0idx, l1idx, l2idx));
+   // 3. Now go through each level, allocating a table if needed
+   Result<void> result;
+   PageList allocated;
+   result = make_next_level_table(l0table, l1table, l0idx, allocated);
+   if (!result) return free_pages(cxx::move(allocated)), result.status();
+   result = make_next_level_table(l1table, l2table, l1idx, allocated);
+   if (!result) return free_pages(cxx::move(allocated)), result.status();
+   result = make_next_level_table(l2table, l3table, l2idx, allocated);
+   if (!result) return free_pages(cxx::move(allocated)), result.status();
+   // 4. Now we have the L3 table, populate it with the final translation
+   l3table[l3idx] = pa;
+   out.append(cxx::move(allocated));
+   return E::OK;
 }
 
 AddressSpace::AddressSpace(Page* l0table)
