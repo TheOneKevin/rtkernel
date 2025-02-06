@@ -1,6 +1,7 @@
 #pragma once
 
 #include <libkernel/status.h>
+#include <stddef.h>
 
 namespace core::slab {
 
@@ -16,7 +17,18 @@ namespace core::slab {
     * @param size The size of the object
     * @return Result<void*> Non-null pointer to the allocated object
     */
-   Result<void*> alloc(unsigned int size);
+   Result<void*> alloc(size_t size, size_t alignment);
+
+   /**
+    * @brief Allocate a buffer for type T
+    *
+    * @tparam T Type to allocate buffer for
+    * @return Result<void*> Wrapper pointer to allocated buffer
+    */
+   template <typename T>
+   Result<void*> alloc() {
+      return alloc(sizeof(T), alignof(T));
+   }
 
    /**
     * @brief Free an object. The pointer must be exactly that returned by

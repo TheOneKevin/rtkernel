@@ -40,28 +40,31 @@ static void dump_frame(Frame* frame) {
 }
 
 static uint64_t syscall_handler(uint16_t raw_id, Frame* frame) {
-   using user::SystemCallId;
    using namespace core::syscalls;
-   if (raw_id >= static_cast<uint16_t>(SystemCallId::TOTAL_SYSCALL_COUNT)) {
+   using ID = user::syscalls::ID;
+
+   if (raw_id >= static_cast<uint16_t>(ID::TOTAL_SYSCALL_COUNT)) {
       // FIXME(kevin): Invalid system call
    }
+
    uint64_t ret_val = 0xDEADBEEF'CAFEBABE;
-   switch (static_cast<SystemCallId>(raw_id)) {
-      case SystemCallId::THREAD_CREATE:
+   switch (static_cast<ID>(raw_id)) {
+      case ID::THREAD_CREATE:
          ret_val = Create(frame->x[0], frame->x[1]);
          break;
-      case SystemCallId::THREAD_EXIT:
+      case ID::THREAD_EXIT:
          Exit();
          break;
-      case SystemCallId::THREAD_YIELD:
+      case ID::THREAD_YIELD:
          Yield();
          break;
-      case SystemCallId::THREAD_MY_TID:
+      case ID::THREAD_MY_TID:
          ret_val = MyTid();
          break;
-      case SystemCallId::THREAD_MY_PARENT_TID:
+      case ID::THREAD_MY_PARENT_TID:
          ret_val = MyParentTid();
          break;
+      // FIXME(frank): Add Send, Receive, and Reply
       default:
          break;
    }

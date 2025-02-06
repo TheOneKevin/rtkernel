@@ -1,6 +1,7 @@
 #include "core/vm.h"
 
 #include <cxx/new.h>
+#include <cxx/string.h>
 #include <cxx/units.h>
 #include <libkernel/assert.h>
 #include <libkernel/stdio.h>
@@ -8,7 +9,6 @@
 #include "core/loader.h"
 #include "core/slab.h"
 #include "core/thread.h"
-#include "cxx/string.h"
 #include "platform/arch.h"
 #include "platform/mmu.h"
 
@@ -158,14 +158,14 @@ Result<Region*> AddressSpace::add_region(char const* name,
    // 2a. Allocate the region object
    Region* region;
    {
-      auto buf = core::slab::alloc(sizeof(Region));
+      auto buf = core::slab::alloc<Region>();
       if (!buf) return buf.status();
       region = new (buf.unwrap()) Region(base, size, flags, this, name);
    }
    // 2b. Allocate the page object for the region
    PageList* pages;
    {
-      auto buf = core::slab::alloc(sizeof(Page));
+      auto buf = core::slab::alloc<Page>();
       if (!buf) return slab::free(region), buf.status();
       pages = new (buf.unwrap()) PageList();
    }
@@ -198,7 +198,7 @@ Result<Region*> AddressSpace::add_region(char const* name,
    // 2. Allocate the region object
    Region* region;
    {
-      auto buf = core::slab::alloc(sizeof(Region));
+      auto buf = core::slab::alloc<Region>();
       auto size = vmo->size() * 4_KiB;
       if (!buf) return buf.status();
       region = new (buf.unwrap()) Region(base, size, flags, this, name);

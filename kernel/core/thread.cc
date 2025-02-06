@@ -40,7 +40,7 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
    // 1a. Allocate the thread struct, and grab the address space struct out of it
    Thread* thread;
    {
-      auto buf = slab::alloc(sizeof(Thread));
+      auto buf = slab::alloc<Thread>();
       if (!buf) return buf.status();
       mem::PageList l0list{};
       auto res = mem::alloc_page(l0list);
