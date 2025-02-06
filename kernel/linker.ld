@@ -2,7 +2,7 @@ ENTRY(kernel_main)
 SECTIONS
 {
    . = 0xffff800000000000;
-   _kernel_start = .;
+   kernel_start_ = .;
 
    .text ALIGN (4K) :
    {
@@ -38,5 +38,5 @@ SECTIONS
       *(.gnu.linkonce.b.*)
    }
 
-   _kernel_end = .;
+   kernel_end_ = .;
 }
