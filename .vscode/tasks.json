@@ -48,7 +48,15 @@
       {
          "label": "Make",
          "type": "shell",
-         "command": "make -C build -j8 --no-print-directory",
+         "osx": {
+            "command": [
+               "PATH=/opt/homebrew/opt/gnu-tar/libexec/gnubin:$PATH &&",
+               "make -C build -j8 --no-print-directory"
+            ]
+         },
+         "linux": {
+            "command": "make -C build -j8 --no-print-directory"
+         },
          "options": {
             "cwd": "${workspaceFolder}"
          },
