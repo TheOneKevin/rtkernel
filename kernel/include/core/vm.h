@@ -39,6 +39,17 @@ namespace core::mem {
       return &DeviceVmo;
    }
 
+   /// @brief Converts a list of table indices to their virtual address
+   /// @param prefix 0 or 0xFFFF
+   /// @param l0 L0 table index
+   /// @param l1 L1 table index
+   /// @param l2 L2 table index
+   /// @param l3 L3 table index
+   /// @return The virtual address pointed to by the L3 table slot
+   constexpr auto idx_to_va(uint64_t prefix, uint64_t l0, uint64_t l1, uint64_t l2, uint64_t l3) {
+      return (prefix << 48) | (l0 << 39) | (l1 << 30) | (l2 << 21) | (l3 << 12);
+   }
+
    /**
     * @brief
     * Represents an allocated virtual memory region
@@ -59,13 +70,12 @@ namespace core::mem {
       char const* name() const { return name_; }
 
    private:
-      Region(uint64_t base, uint64_t size, Flags flags, AddressSpace* parent, char const* name)
-            : pages_{}, parent_{parent}, base_{base}, size_{size}, flags_{flags} {
+      Region(uint64_t base, uint64_t size, Flags flags, char const* name)
+            : pages_{}, base_{base}, size_{size}, flags_{flags} {
          cxx::strncpy(this->name_, name, 64);
          this->name_[63] = 0;
       }
       cxx::IntrusiveList<Page> const* pages_;
-      AddressSpace* parent_;
       uint64_t base_;
       uint64_t size_;
       Flags flags_;

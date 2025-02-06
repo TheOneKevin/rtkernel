@@ -2,7 +2,7 @@
 
 #include <cxx/source_location.h>
 #include <cxx/util.h>
-#include <libkernel/stdio.h>
+#include <libkernel/print.h>
 #include <platform/arch.h>
 
 [[noreturn]] [[maybe_unused]] static void panic(

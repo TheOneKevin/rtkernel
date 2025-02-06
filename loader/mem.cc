@@ -3,7 +3,7 @@
 #include <cxx/units.h>
 #include <cxx/util.h>
 #include <libkernel/assert.h>
-#include <libkernel/stdio.h>
+#include <libkernel/print.h>
 
 #include "core/loader.h"
 #include "core/vm.h"
@@ -55,6 +55,7 @@ void loader::bootstrap_pmm(uintptr_t initrd_end_addr) {
    pfndb_arr = pfndb;
    for (auto i = 0UL; i < n_phys_pages; i++, pfndb++) {
       const auto paddr = i * 4_KiB;
+      *pfndb = core::mem::Page{};
       if (paddr >= loader_start_addr && paddr < pfndb_end_addr) {
          pfndb->flags = 1;
          continue;

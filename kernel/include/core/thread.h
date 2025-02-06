@@ -24,6 +24,8 @@ namespace core::thread {
       int64_t user_pid;
       /// @brief The state of the thread, see the `Thread::State` enum
       State state;
+      /// @brief Thread's entry address, here for ease of access
+      uint64_t entry_address;
       /// @brief Saved thread state
       platform::exception::Frame saved_context;
       /// @brief The address space of the thread

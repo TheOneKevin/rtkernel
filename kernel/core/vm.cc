@@ -4,7 +4,7 @@
 #include <cxx/string.h>
 #include <cxx/units.h>
 #include <libkernel/assert.h>
-#include <libkernel/stdio.h>
+#include <libkernel/print.h>
 
 #include "core/loader.h"
 #include "core/slab.h"
@@ -70,10 +70,6 @@ Result<uint64_t> core::mem::alloc_page(PageList& out) {
    return page_to_paddr(page);
 }
 
-constexpr auto idx_to_va(uint64_t prefix, uint64_t l0, uint64_t l1, uint64_t l2, uint64_t l3) {
-   return (prefix << 48) | (l0 << 39) | (l1 << 30) | (l2 << 21) | (l3 << 12);
-}
-
 static Result<void> make_next_level_table(TableDescriptor* table,
                                           void* next,
                                           uint64_t idx,
@@ -132,6 +128,8 @@ void AddressSpace::activate() {
          const uint8_t attr_idx = region->flags_.is_device ? 0 : 1;
          const uint8_t uxn_table = region->flags_.executable ? 0 : 1;
          uint8_t ap = 0;
+         // FIXME(kevin): Remove this line when we have a dumping function
+         (void)region->size_;
          if (region->flags_.readable && region->flags_.writable) ap = 0b01;
          if (region->flags_.readable && !region->flags_.writable) ap = 0b11;
          map(addr,
@@ -160,7 +158,7 @@ Result<Region*> AddressSpace::add_region(char const* name,
    {
       auto buf = core::slab::alloc<Region>();
       if (!buf) return buf.status();
-      region = new (buf.unwrap()) Region(base, size, flags, this, name);
+      region = new (buf.unwrap()) Region(base, size, flags, name);
    }
    // 2b. Allocate the page object for the region
    PageList* pages;
@@ -201,7 +199,7 @@ Result<Region*> AddressSpace::add_region(char const* name,
       auto buf = core::slab::alloc<Region>();
       auto size = vmo->size() * 4_KiB;
       if (!buf) return buf.status();
-      region = new (buf.unwrap()) Region(base, size, flags, this, name);
+      region = new (buf.unwrap()) Region(base, size, flags, name);
    }
    // 3. Populate the region object and register it
    region->pages_ = vmo;

@@ -3,7 +3,7 @@
 #include <cxx/string.h>
 #include <cxx/util.h>
 #include <libkernel/assert.h>
-#include <libkernel/stdio.h>
+#include <libkernel/print.h>
 #include <stdint.h>
 
 #include "core/syscalls.h"

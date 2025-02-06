@@ -116,6 +116,7 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
       if (!result) return destroy_and_return(result.status(), thread);
    }
    // 1e. Stuff the task's register states
+   thread->entry_address = image.img->e_entry;
    thread->saved_context.elr_elx = image.img->e_entry;
    thread->saved_context.sp_elx = UserStackRange.end;
    // 2. Load the new thread and switch into its address space

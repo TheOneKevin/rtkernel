@@ -25,7 +25,6 @@ target_include_directories(
    rtkernel PRIVATE
    "${CMAKE_CURRENT_SOURCE_DIR}/lib"
    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/include"
-   "${CMAKE_CURRENT_SOURCE_DIR}/user/include"
 )
 
 # Set compile and linker flags

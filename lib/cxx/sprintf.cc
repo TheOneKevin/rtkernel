@@ -1,4 +1,4 @@
-#include <cxx/printf_impl.h>
+#include <cxx/format.h>
 #include <cxx/sprintf.h>
 
 static void swrite_sbuf__(char c, char** buf) {
@@ -16,6 +16,6 @@ int cxx::sprintf(char* buf, const char* fmt, ...) {
 
 int cxx::vsprintf(char* buf, const char* fmt, va_list args) {
    char* modbuf = buf;
-   int ret = cxx::vssprintf<swrite_sbuf__>(modbuf, fmt, args);
+   int ret = vformat<swrite_sbuf__>(modbuf, fmt, args);
    return ret;
 }

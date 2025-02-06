@@ -1,6 +1,6 @@
-#include "libkernel/stdio.h"
+#include "libkernel/print.h"
 
-#include <cxx/printf_impl.h>
+#include <cxx/format.h>
 #include <cxx/source_location.h>
 #include <cxx/string.h>
 #include <cxx/units.h>
@@ -64,7 +64,7 @@ constexpr void print_fn_name(std::source_location const& loc) {
       }
    }
    buf[j] = 0;
-   cxx::ssprintf<stream<1>>(nullptr, "\e[38;5;39m\e[1m%s\e[0m: ", buf);
+   cxx::format<stream<1>>(nullptr, "\e[38;5;39m\e[1m%s\e[0m: ", buf);
 }
 
 //===----------------------------------------------------------------------===//
@@ -74,7 +74,7 @@ int libkernel::out(const char* format, ...) {
    va_list args;
    va_start(args, format);
    int ret = -1;
-   ret = cxx::vssprintf<stream<0>>(nullptr, format, args);
+   ret = cxx::vformat<stream<0>>(nullptr, format, args);
    va_end(args);
    return ret;
 }
@@ -83,7 +83,7 @@ int libkernel::err(const char* format, ...) {
    va_list args;
    va_start(args, format);
    int ret = -1;
-   ret = cxx::vssprintf<stream_err>(nullptr, format, args);
+   ret = cxx::vformat<stream_err>(nullptr, format, args);
    va_end(args);
    return ret;
 }
@@ -94,12 +94,12 @@ int libkernel::log_internal(std::source_location const& loc, const char* format,
    time |= platform::PeripheralMemoryMap.SysTimer.CLO.val();
    uint64_t seconds = time / 1_s;
    uint64_t ms = time / 100_ms;
-   cxx::ssprintf<stream<1>>(nullptr, "\e[38;5;235m[%08lld.%03lld] ", seconds, ms);
+   cxx::format<stream<1>>(nullptr, "\e[38;5;247m[%08lld.%03lld] ", seconds, ms);
    print_fn_name(loc);
    va_list args;
    va_start(args, format);
    int ret = -1;
-   ret = cxx::vssprintf<stream<1>>(nullptr, format, args);
+   ret = cxx::vformat<stream<1>>(nullptr, format, args);
    va_end(args);
    return ret;
 }

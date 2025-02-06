@@ -1,6 +1,6 @@
 #include <user/thread.h>
 
-#include "libkernel/stdio.h"
+#include "libkernel/print.h"
 
 void print_thread();
 

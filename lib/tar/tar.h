@@ -37,6 +37,8 @@ namespace tar {
       uint64_t size;
       /// @brief The pointer to the file's contents
       void* file;
+      /// @brief Pointer to the end of this tar block
+      uint8_t* end;
       // Validate the current file
       bool is_valid() const;
    };

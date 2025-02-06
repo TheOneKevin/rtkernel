@@ -183,7 +183,7 @@ namespace cxx {
    } // namespace internal
 
    template <void (*g)(char, char**)>
-   static constexpr int vssprintf(char* buf, const char* fmt, va_list args) {
+   static constexpr int vformat(char* buf, const char* fmt, va_list args) {
       using namespace cxx::internal;
       int written = 0;
       internal::FormatParserHelper parser{fmt};
@@ -248,11 +248,11 @@ namespace cxx {
    }
 
    template <void (*g)(char, char**)>
-   static constexpr int ssprintf(char* buf, const char* fmt, ...) {
+   static constexpr int format(char* buf, const char* fmt, ...) {
       va_list args;
       va_start(args, fmt);
       int ret = -1;
-      ret = cxx::vssprintf<g>(buf, fmt, args);
+      ret = cxx::vformat<g>(buf, fmt, args);
       va_end(args);
       return ret;
    }

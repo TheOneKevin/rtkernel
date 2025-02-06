@@ -2,7 +2,7 @@
 #include <cxx/units.h>
 #include <cxx/util.h>
 #include <elf/elf.h>
-#include <libkernel/stdio.h>
+#include <libkernel/print.h>
 #include <tar/tar.h>
 
 #include "core/loader.h"
@@ -57,7 +57,7 @@ static uint64_t load_kernel_elf(elf::Parser const& krn, PageList& out) {
       Range v(ph.p_vaddr, cxx::align_up(ph.p_vaddr + ph.p_memsz, 4_KiB));
       Range p(p_start, p_start + ph.p_filesz);
       PageDescriptor pd{.valid = 1, .attr_index = 1, .ap = ap, .phys_addr = 0, .pxn_table = xn};
-      libkernel::log("Mapping %08s at 0x%06llX-0x%06llX to 0x%016llX-0x%016llX (%s)\r\n",
+      libkernel::log("Mapping %012s at 0x%06llX-0x%06llX to 0x%016llX-0x%016llX (%s)\r\n",
                      krn.get_section_name(krn.find_section_by_va(ph.p_vaddr)),
                      p.start,
                      p.end,
@@ -85,6 +85,7 @@ extern "C" [[noreturn]] void loader_main() {
    uint8_t const* initrd_end = &loader_end_;
    void const* kernel_image = nullptr;
    for (auto& file : tar::Parser{&loader_end_}) {
+      if(file.size == 0) continue;
       libkernel::log(
             "\r\n"
             "     NAME = %s\r\n"
@@ -96,12 +97,12 @@ extern "C" [[noreturn]] void loader_main() {
             file.header->size,
             file.header->magic);
       if (!cxx::strcmp("rtkernel.elf", file.header->name)) kernel_image = file.file;
-      initrd_end = static_cast<uint8_t const*>(file.file) + file.size;
+      initrd_end = file.end;
       // FIXME(kevin): Check integrity of the file, then find the kernel ELF
       // image and then load it.
    }
    initrd_end += 512 * 2;
-   libkernel::log("End of INITRD dump\r\n");
+   libkernel::log("End of INITRD is 0x%08llX\r\n", initrd_end);
    // 3. Now bootstrap the physical memory allocator & set up initial mappings
    libkernel::log("Bootstrapping PM allocator\r\n");
    loader::bootstrap_pmm(cxx::align_up(reinterpret_cast<uintptr_t>(initrd_end), 4_KiB));
