@@ -9,13 +9,13 @@ file(GLOB SOURCES
    # Add the kernel code
    "${CMAKE_CURRENT_LIST_DIR}/platform/*.cc"
    "${CMAKE_CURRENT_LIST_DIR}/core/*.cc"
-   "${CMAKE_CURRENT_LIST_DIR}/platform/exception_asm.S"
+   "${CMAKE_CURRENT_LIST_DIR}/platform/vectors.S"
 )
 target_sources(rtkernel PRIVATE ${SOURCES})
 
 # Manually set the language + flags for the assembly file
 set_source_files_properties(
-   "${CMAKE_CURRENT_LIST_DIR}/platform/exception_asm.S"
+   "${CMAKE_CURRENT_LIST_DIR}/platform/vectors.S"
    PROPERTIES
    LANGUAGE ASM
 )
