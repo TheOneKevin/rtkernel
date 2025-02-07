@@ -1,14 +1,15 @@
 #include <cxx/new.h>
+#include <cxx/string.h>
 #include <cxx/units.h>
 #include <libkernel/assert.h>
 #include <libkernel/print.h>
+#include <tar/tar.h>
 
 #include "core/loader.h"
-#include "core/vm.h"
+#include "core/slab.h"
 #include "core/thread.h"
-#include "cxx/string.h"
+#include "core/vm.h"
 #include "platform/arch.h"
-#include "tar/tar.h"
 
 static loader::LoaderData gLoaderData;
 
@@ -43,14 +44,15 @@ extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
    libkernel::log("Starting kernel initialization...\r\n");
    platform::exception::init();
    core::thread::init();
+   core::slab::init();
    libkernel::log("Done!\r\n");
    // 4. Go through the INITRD and parse the TAR & ELF files
    auto rd = reinterpret_cast<void*>(gLoaderData.initrd_range.start + loader::KernelOffset);
    const char* init_file_name = nullptr;
    void* init_file_ptr = nullptr;
-   for(auto& file : tar::Parser{rd}) {
+   for (auto& file : tar::Parser{rd}) {
       // FIXME(kevin): Do we hard code this?
-      if(!cxx::strcmp(file.header->name, "bin/init.elf")) {
+      if (!cxx::strcmp(file.header->name, "bin/init.elf")) {
          init_file_ptr = file.file;
          init_file_name = file.header->name;
          break;
@@ -61,11 +63,7 @@ extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
    auto init_parser = elf::Parser::parse(init_file_ptr);
    assert(init_parser, "Cannot parse the init ELF file, is it corrupted?");
    libkernel::log("Hand-off to user process now...\r\n");
-   auto thread_result = core::thread::create(
-      init_file_name,
-      init_parser.unwrap(),
-      5
-   );
+   auto thread_result = core::thread::create(init_file_name, init_parser.unwrap(), 5);
    assert(thread_result, "Cannot create init thread");
    auto entry = core::thread::current_thread->entry_address;
    auto sp = core::thread::current_thread->saved_context.sp_elx;

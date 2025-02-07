@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cxx/linked_list.h>
+#include <cxx/units.h>
 #include <libkernel/status.h>
 
 #include "cxx/string.h"
@@ -101,9 +102,7 @@ namespace core::mem {
        * @param flags
        * @return Result<Region*>
        */
-      Result<Region*> add_region(char const* name,
-                                 uint64_t base,
-                                 uint64_t size,
+      Result<Region*> add_region(char const* name, uint64_t base, uint64_t size,
                                  Region::Flags flags);
 
       /**
@@ -115,9 +114,7 @@ namespace core::mem {
        * @param flags
        * @return Result<Region*>
        */
-      Result<Region*> add_region(char const* name,
-                                 uint64_t base,
-                                 PageList const* vmo,
+      Result<Region*> add_region(char const* name, uint64_t base, PageList const* vmo,
                                  Region::Flags flags);
 
       /**
@@ -139,6 +136,12 @@ namespace core::mem {
    void init(loader::LoaderData& args);
    Result<uint64_t> alloc_page(PageList& out);
    Result<void> map(uint64_t va, platform::mmu::PageDescriptor pa, PageList& out);
+   platform::mmu::PageDescriptor traverse(uint64_t va);
+
+   [[maybe_unused]] static Page* phys_to_pfn(uint64_t phys) {
+      extern Page* pfndb_arr_start;
+      return &pfndb_arr_start[phys / 4_KiB];
+   }
 
    [[maybe_unused]] static void free_page(Page* page) {
       extern PageList pfndb_freelist;

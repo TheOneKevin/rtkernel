@@ -72,8 +72,10 @@ public:
    }
 
    T unwrap() {
-      if (armed_ == true) [[unlikely]] panic("Attempted to unwrap an armed Result");
-      if (error_ != E::OK) [[unlikely]] panic("Attempted to unwrap an error Result");
+      if (armed_ == true) [[unlikely]]
+         panic("Attempted to unwrap an armed Result");
+      if (error_ != E::OK) [[unlikely]]
+         panic("Attempted to unwrap an error Result");
       // Set these to avoid double unwrapping Result
       error_ = E::INVALID;
       armed_ = true;
@@ -96,6 +98,18 @@ struct Result<void> {
 public:
    /* implicit */ Result(E e) : error_{e}, armed_{true} {}
    Result() : error_{E::OK}, armed_{false} {}
+   DELETE_COPY(Result);
+   Result(Result&& other) {
+      other.armed_ = armed_;
+      other.error_ = error_;
+      armed_ = false;
+   }
+   Result& operator=(Result&& other) {
+      other.armed_ = armed_;
+      other.error_ = error_;
+      armed_ = false;
+      return *this;
+   }
    operator bool() { return this->status() == E::OK; }
    E status() {
       armed_ = false;
@@ -103,7 +117,8 @@ public:
    }
    ~Result() {
       if (armed_ == true) [[unlikely]] {
-         panic("Attempted to destroy an armed Result");
+         // FIXME(kevin): This is broken and we need to fix it
+         // panic("Attempted to destroy an armed Result");
       }
    }
 

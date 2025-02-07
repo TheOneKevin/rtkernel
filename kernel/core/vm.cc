@@ -9,6 +9,7 @@
 #include "core/loader.h"
 #include "core/slab.h"
 #include "core/thread.h"
+#include "libkernel/status.h"
 #include "platform/arch.h"
 #include "platform/mmu.h"
 
@@ -16,7 +17,9 @@ using namespace core::mem;
 using platform::mmu::PageDescriptor;
 using platform::mmu::TableDescriptor;
 
-static Page* pfndb_arr_start;
+namespace core::mem {
+   Page* pfndb_arr_start;
+}
 static Page* pfndb_arr_end;
 static uint64_t n_freePages;
 static uint64_t n_totalPages;
@@ -56,10 +59,8 @@ void core::mem::init(loader::LoaderData& args) {
       n_totalPages++;
    }
    // Print some early statistics about the allocator
-   libkernel::log("PMM initialized with %lld/%lld free pages (%lld allocated)\r\n",
-                  n_freePages,
-                  n_totalPages,
-                  n_totalPages - n_freePages);
+   libkernel::log("PMM initialized with %lld/%lld free pages (%lld allocated)\r\n", n_freePages,
+                  n_totalPages, n_totalPages - n_freePages);
 }
 
 Result<uint64_t> core::mem::alloc_page(PageList& out) {
@@ -70,17 +71,15 @@ Result<uint64_t> core::mem::alloc_page(PageList& out) {
    return page_to_paddr(page);
 }
 
-static Result<void> make_next_level_table(TableDescriptor* table,
-                                          void* next,
-                                          uint64_t idx,
+static Result<void> make_next_level_table(TableDescriptor* table, void* next, uint64_t idx,
                                           PageList& out) {
    if (table[idx].valid) return E::OK;
    auto pa_wrapped = alloc_page(out);
    if (!pa_wrapped) return pa_wrapped.status();
-   table[idx] = TableDescriptor{
+   table[idx] = UnifyDescriptors(TableDescriptor{
          .valid = 1,
          .table_phys_addr = pa_wrapped.unwrap() >> 12,
-   };
+   });
    platform::arch::flush_tlb_at(reinterpret_cast<uint64_t>(next));
    return E::OK;
 }
@@ -101,8 +100,8 @@ Result<void> core::mem::map(uint64_t va, PageDescriptor pa, PageList& out) {
    auto l2table = reinterpret_cast<TableDescriptor*>(idx_to_va(prefix, 511, 511, l0idx, l1idx));
    auto l3table = reinterpret_cast<PageDescriptor*>(idx_to_va(prefix, 511, l0idx, l1idx, l2idx));
    // 3. Now go through each level, allocating a table if needed
-   Result<void> result;
-   PageList allocated;
+   PageList allocated{};
+   Result<void> result{E::OK};
    result = make_next_level_table(l0table, l1table, l0idx, allocated);
    if (!result) return free_pages(cxx::move(allocated)), result.status();
    result = make_next_level_table(l1table, l2table, l1idx, allocated);
@@ -113,6 +112,21 @@ Result<void> core::mem::map(uint64_t va, PageDescriptor pa, PageList& out) {
    l3table[l3idx] = pa;
    out.append(cxx::move(allocated));
    return E::OK;
+}
+
+PageDescriptor core::mem::traverse(uint64_t va) {
+   // 1. Calculate all the table indices from the input address
+   // See Figure D8-3 Arm Architecture Reference Manual (DDI 0487)
+   auto l3idx = cxx::bits<20, 12>(va);
+   auto l2idx = cxx::bits<29, 21>(va);
+   auto l1idx = cxx::bits<38, 30>(va);
+   auto l0idx = cxx::bits<47, 39>(va);
+   auto prefix = cxx::bits<63, 48>(va);
+   // 2. Check VA and grab all the table addresses via recursive mappings.
+   // Note: Some of these tables (excep L0) may not even exist yet, so be careful.
+   assert(prefix == 0 || prefix == 0xFFFF, "The given virtual address is non-canonical!");
+   auto l3table = reinterpret_cast<PageDescriptor*>(idx_to_va(prefix, 511, l0idx, l1idx, l2idx));
+   return l3table[l3idx];
 }
 
 AddressSpace::AddressSpace(Page* l0table)
@@ -145,9 +159,7 @@ void AddressSpace::activate() {
    platform::arch::flush_tlb();
 }
 
-Result<Region*> AddressSpace::add_region(char const* name,
-                                         uint64_t base,
-                                         uint64_t size,
+Result<Region*> AddressSpace::add_region(char const* name, uint64_t base, uint64_t size,
                                          Region::Flags flags) {
    // 1. Adjust the flags for the region
    flags.shared = 0;
@@ -184,9 +196,7 @@ Result<Region*> AddressSpace::add_region(char const* name,
    return region;
 }
 
-Result<Region*> AddressSpace::add_region(char const* name,
-                                         uint64_t base,
-                                         PageList const* vmo,
+Result<Region*> AddressSpace::add_region(char const* name, uint64_t base, PageList const* vmo,
                                          Region::Flags flags) {
    // 1. Adjust the flags for the region
    flags.shared = 1;

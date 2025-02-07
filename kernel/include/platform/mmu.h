@@ -63,4 +63,22 @@ namespace platform::mmu {
    };
    static_assert(sizeof(PageDescriptor) == 8, "TableDescriptor must be 64-bits!");
 
+   constexpr TableDescriptor UnifyDescriptors(
+         TableDescriptor td,
+         PageDescriptor pd = PageDescriptor{
+               .valid = 1, .attr_index = 1, .ap = 00, .phys_addr = 0, .pxn_table = 1}) {
+      union U1 {
+         TableDescriptor td;
+         uint64_t value;
+      };
+      union U2 {
+         PageDescriptor pd;
+         uint64_t value;
+      };
+      U1 u1{.td{td}};
+      U2 u2{.pd{pd}};
+      U1 r{.value = u1.value | u2.value};
+      return r.td;
+   }
+
 } // namespace platform::mmu

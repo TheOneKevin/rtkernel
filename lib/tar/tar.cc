@@ -1,4 +1,5 @@
 #include "tar/tar.h"
+
 #include <cxx/util.h>
 
 static unsigned parse_octal(char const* octal_size) {
@@ -8,12 +9,12 @@ static unsigned parse_octal(char const* octal_size) {
 }
 
 void tar::Parser::iterator::populate_cur_file() {
-   if(ptr_ == nullptr) return;
+   if (ptr_ == nullptr) return;
    auto header = reinterpret_cast<PosixHeader const*>(ptr_);
    cur_file_.header = header;
    cur_file_.size = parse_octal(header->size);
    cur_file_.file = ptr_ + sizeof(PosixHeader);
-   cur_file_.end = ptr_;
+   cur_file_.end = ptr_ + cxx::align_up(cur_file_.size + sizeof(PosixHeader), 512UL);
 }
 
 tar::Parser::iterator& tar::Parser::iterator::operator++() {

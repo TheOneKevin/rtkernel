@@ -1,17 +1,18 @@
 #include "core/thread.h"
 
+#include <cxx/linked_list.h>
 #include <cxx/new.h>
 #include <cxx/string.h>
 #include <cxx/units.h>
 #include <elf/elf.h>
 #include <stdint.h>
-#include <cxx/linked_list.h>
 
 #include "core/loader.h"
 #include "core/slab.h"
 #include "core/vm.h"
 #include "platform/arch.h"
 #include "platform/exception.h"
+#include "platform/mmu.h"
 
 using namespace core::thread;
 using loader::Range;
@@ -43,9 +44,15 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
       auto buf = slab::alloc<Thread>();
       if (!buf) return buf.status();
       mem::PageList l0list{};
-      auto res = mem::alloc_page(l0list);
+      auto res = slab::alloc(4_KiB, 4_KiB);
       if (!res) return res.status();
-      thread = new (buf.unwrap()) Thread(l0list.pop_back(), priority);
+      auto l0 = reinterpret_cast<platform::mmu::PageDescriptor*>(res.unwrap());
+      auto pa = core::mem::traverse(reinterpret_cast<uint64_t>(l0)).phys_addr * 4_KiB;
+      auto l0table_page = core::mem::phys_to_pfn(pa);
+      cxx::memset(l0, 0, 4_KiB);
+      l0[511] = platform::mmu::PageDescriptor{
+            .valid = 1, .attr_index = 1, .ap = 0b00, .phys_addr = pa / 4_KiB, .pxn_table = 1};
+      thread = new (buf.unwrap()) Thread(l0table_page, priority);
    }
    auto& aspace = thread->aspace;
    // 1b. Populate the new thread structure
@@ -78,8 +85,7 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
    //   - Initrd, shared memory, r
    {
       Result<core::mem::Region*> result{E::INVALID};
-      result = aspace.add_region("stack",
-                                 UserStackRange.start,
+      result = aspace.add_region("stack", UserStackRange.start,
                                  UserStackRange.end - UserStackRange.start,
                                  core::mem::Region::Flags{.readable = 1,
                                                           .writable = 1,
@@ -88,19 +94,16 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
                                                           .can_grow = 1,
                                                           .grows_down = 1});
       if (!result) return destroy_and_return(result.status(), thread);
-      result = aspace.add_region("heap",
-                                 UserHeapRange.start,
-                                 UserHeapRange.end - UserHeapRange.start,
-                                 core::mem::Region::Flags{.readable = 1,
-                                                          .writable = 1,
-                                                          .executable = 0,
-                                                          .shared = 0,
-                                                          .can_grow = 1,
-                                                          .grows_down = 0});
+      result =
+            aspace.add_region("heap", UserHeapRange.start, UserHeapRange.end - UserHeapRange.start,
+                              core::mem::Region::Flags{.readable = 1,
+                                                       .writable = 1,
+                                                       .executable = 0,
+                                                       .shared = 0,
+                                                       .can_grow = 1,
+                                                       .grows_down = 0});
       if (!result) return destroy_and_return(result.status(), thread);
-      result = aspace.add_region("initrd",
-                                 UserInitrdAddress,
-                                 core::mem::get_initrd_vmo(),
+      result = aspace.add_region("initrd", UserInitrdAddress, core::mem::get_initrd_vmo(),
                                  core::mem::Region::Flags{.readable = 1,
                                                           .writable = 0,
                                                           .executable = 0,
@@ -109,9 +112,7 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
                                                           .grows_down = 0});
       if (!result) return destroy_and_return(result.status(), thread);
       result = aspace.add_region(
-            "device",
-            loader::DeviceRange.start,
-            core::mem::get_device_vmo(),
+            "device", loader::DeviceRange.start, core::mem::get_device_vmo(),
             core::mem::Region::Flags{.readable = 1, .writable = 1, .shared = 1, .is_device = 1});
       if (!result) return destroy_and_return(result.status(), thread);
    }

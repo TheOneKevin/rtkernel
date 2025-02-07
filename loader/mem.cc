@@ -64,8 +64,7 @@ void loader::bootstrap_pmm(uintptr_t initrd_end_addr) {
       }
    }
    libkernel::log("PFN database initialized successfully: 0x%08llX - 0x%08llX\r\n",
-                  pfndb_start_addr,
-                  pfndb_end_addr);
+                  pfndb_start_addr, pfndb_end_addr);
    // 4. Fill in the static variables to reserve this chunk of memory
    gLoaderData.loader_range = Range(loader_start_addr, loader_end_addr);
    gLoaderData.initrd_range = Range(loader_end_addr, initrd_end_addr);
@@ -102,24 +101,24 @@ void loader::map(uint64_t va, PageDescriptor pd, PageList& out) {
    }
    // 3. Now go through each level, allocating a table if needed
    if (!l0table[l0idx].valid) {
-      l0table[l0idx] = TableDescriptor{
+      l0table[l0idx] = UnifyDescriptors(TableDescriptor{
             .valid = 1,
             .table_phys_addr = alloc_page_phys(out) / 4_KiB,
-      };
+      });
    }
    auto l1table = (TableDescriptor*)(l0table[l0idx].table_phys_addr * 4_KiB);
    if (!l1table[l1idx].valid) {
-      l1table[l1idx] = TableDescriptor{
+      l1table[l1idx] = UnifyDescriptors(TableDescriptor{
             .valid = 1,
             .table_phys_addr = alloc_page_phys(out) / 4_KiB,
-      };
+      });
    }
    auto l2table = (TableDescriptor*)(l1table[l1idx].table_phys_addr * 4_KiB);
    if (!l2table[l2idx].valid) {
-      l2table[l2idx] = TableDescriptor{
+      l2table[l2idx] = UnifyDescriptors(TableDescriptor{
             .valid = 1,
             .table_phys_addr = alloc_page_phys(out) / 4_KiB,
-      };
+      });
    }
    auto l3table = (PageDescriptor*)(l2table[l2idx].table_phys_addr * 4_KiB);
    // 4. Now we have the L3 table, populate it with the final translation
@@ -176,16 +175,16 @@ void loader::bootstrap_paging() {
    // 3. Allocate space for the L0 table, and set up recursive mapping.
    const auto l0table_lo_phys = alloc_page_phys(LoaderPages);
    l0table_lo = reinterpret_cast<TableDescriptor*>(l0table_lo_phys);
-   l0table_lo[511] = TableDescriptor{
+   l0table_lo[511] = UnifyDescriptors(TableDescriptor{
          .valid = 1,
          .table_phys_addr = l0table_lo_phys / 4_KiB,
-   };
+   });
    const auto l0table_hi_phys = alloc_page_phys(KernelPages);
    l0table_hi = reinterpret_cast<TableDescriptor*>(l0table_hi_phys);
-   l0table_hi[511] = TableDescriptor{
+   l0table_hi[511] = UnifyDescriptors(TableDescriptor{
          .valid = 1,
          .table_phys_addr = l0table_hi_phys / 4_KiB,
-   };
+   });
    // 4. Create the mappings
    //    Loader -> Loader (Identity Mapping)
    //    Loader -> Loader + Kernel Offset
@@ -193,11 +192,12 @@ void loader::bootstrap_paging() {
    //    Initrd -> Initrd + Kernel Offset
    //    Device -> Device + Kernel Offset
    const PageDescriptor normal_desc{.valid = 1, .attr_index = 1, .ap = 0b00, .phys_addr = 0};
+   const PageDescriptor ro_desc{.valid = 1, .attr_index = 1, .ap = 0b10, .phys_addr = 0};
    const PageDescriptor device_desc{.valid = 1, .attr_index = 0, .ap = 0b00, .phys_addr = 0};
    map_range(gLoaderData.loader_range, 0, normal_desc, LoaderPages);
    map_range(DeviceRange, 0, device_desc, LoaderPages);
    map_range(gLoaderData.loader_range, KernelOffset, normal_desc, KernelPages);
-   map_range(gLoaderData.initrd_range, KernelOffset, normal_desc, KernelPages);
+   map_range(gLoaderData.initrd_range, KernelOffset, ro_desc, KernelPages);
    map_range(gLoaderData.pfndb_range, KernelOffset, normal_desc, KernelPages);
    map_range(DeviceRange, KernelOffset, device_desc, KernelPages);
    // 5. Write to TTBR0 and TTBR1

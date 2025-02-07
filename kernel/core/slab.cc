@@ -38,7 +38,7 @@ Result<void*> core::slab::alloc(size_t size, size_t alignment) {
          .valid = 1,
          .attr_index = 1,
          .ap = 0,
-         .phys_addr = res1.unwrap(),
+         .phys_addr = res1.unwrap() / 4_KiB,
          .pxn_table = 1
       }, out);
       if(!res2) {
