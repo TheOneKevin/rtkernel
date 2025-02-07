@@ -1,4 +1,9 @@
 #include <user/thread.h>
+#include <platform/platform.h>
+
+namespace platform {
+   platform::regs::MemoryMap PeripheralMemoryMap;
+}
 
 extern void main();
 extern "C" void (*__init_array_start)();

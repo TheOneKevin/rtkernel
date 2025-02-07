@@ -44,6 +44,12 @@ namespace platform::arch {
       asm volatile("MSR MAIR_EL1, %0" ::"r"(value)); //
    }
 
+   static inline uint64_t read_current_el() {
+      uint64_t value;
+      asm volatile("MRS %0, CurrentEL" : "=r"(value));
+      return (value >> 2);
+   }
+
    static inline uint64_t read_spsr_el1() {
       uint64_t value;
       asm volatile("MRS %0, SPSR_EL1" : "=r"(value));
@@ -65,6 +71,12 @@ namespace platform::arch {
    static inline uint64_t read_esr_el1() {
       uint64_t value;
       asm volatile("MRS %0, ESR_EL1" : "=r"(value));
+      return value;
+   }
+
+   static inline uint64_t read_far_el1() {
+      uint64_t value;
+      asm volatile("MRS %0, FAR_EL1" : "=r"(value));
       return value;
    }
 
