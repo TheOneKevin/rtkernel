@@ -19,7 +19,10 @@
         "**/build/**": true
     },
     "C_Cpp.autoAddFileAssociations": false,
-    "C_Cpp.intelliSenseEngine": "Tag Parser",
+    "C_Cpp.default.compileCommands": [
+      "${workspaceFolder}/build/compile_commands.json"
+    ],
+    "C_Cpp.intelliSenseEngine": "default",
     "C_Cpp.errorSquiggles": "disabled",
     "C_Cpp.autocomplete": "disabled",
     // LSP clangd configuration. Disable hover provider as MS C++
