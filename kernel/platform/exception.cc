@@ -169,7 +169,9 @@ static void parse_data_abort_iss(uint64_t iss) {
          libkernel::log(" - Table value: 0x%016lx\r\n", dump_table_value(far, level));
       }
       if (dfsc == 0b010000) {
-         libkernel::log(" - Phys Addr: 0x%016lx\r\n", core::mem::traverse(far));
+         const auto pd = core::mem::traverse(far);
+         const auto pa = pd.phys_addr * 4_KiB;
+         libkernel::log(" - Phys Addr: 0x%lx\r\n", pa);
       }
    }
 }

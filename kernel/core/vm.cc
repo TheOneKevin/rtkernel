@@ -81,6 +81,7 @@ static Result<void> make_next_level_table(TableDescriptor* table, void* next, ui
          .table_phys_addr = pa_wrapped.unwrap() >> 12,
    });
    platform::arch::flush_tlb_at(reinterpret_cast<uint64_t>(next));
+   cxx::memset(next, 0, 4_KiB);
    return E::OK;
 }
 
@@ -129,6 +130,19 @@ PageDescriptor core::mem::traverse(uint64_t va) {
    return l3table[l3idx];
 }
 
+void Region::dump() const {
+   char flags[4]{0};
+   flags[0] = flags_.readable ? 'R' : '-';
+   flags[1] = flags_.writable ? 'W' : '-';
+   flags[2] = flags_.executable ? 'X' : '-';
+   char const* type = flags_.shared ? "Shared" : flags_.is_device ? "Device" : "Normal";
+   char const* grows =
+         flags_.can_grow ? (flags_.grows_down ? "Can grow down" : "Can grows") : "Fixed";
+   libkernel::log("Region [%s]\r\n", name_);
+   libkernel::log(" -> Range 0x%lX-0x%lX (0x%lX bytes)\r\n", base_, base_ + size_, size_);
+   libkernel::log(" -> Flags (RWX): %s, Type: %s, %s\r\n", flags, type, grows);
+}
+
 AddressSpace::AddressSpace(Page* l0table)
       : regions_{}, mmu_pages_{}, l0table_{page_to_paddr(l0table)} {
    mmu_pages_.push_back(l0table);
@@ -138,14 +152,15 @@ void AddressSpace::activate() {
    assert(&thread::current_thread->aspace == this);
    for (auto region : regions_) {
       auto addr = region->base_;
+      region->dump();
       for (auto page : *region->pages_) {
          const uint8_t attr_idx = region->flags_.is_device ? 0 : 1;
          const uint8_t uxn_table = region->flags_.executable ? 0 : 1;
+         // FIXME(kevin): Add back permissions, the thing is we can only do
+         // kernel R/O + user R/O and not kernel R/W + user R/O
          uint8_t ap = 0;
-         // FIXME(kevin): Remove this line when we have a dumping function
-         (void)region->size_;
-         if (region->flags_.readable && region->flags_.writable) ap = 0b01;
-         if (region->flags_.readable && !region->flags_.writable) ap = 0b11;
+         // if (region->flags_.readable && region->flags_.writable) ap = 0b01;
+         // if (region->flags_.readable && !region->flags_.writable) ap = 0b11;
          map(addr,
              PageDescriptor{.valid = 1,
                             .attr_index = attr_idx,

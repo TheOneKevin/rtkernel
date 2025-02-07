@@ -69,6 +69,7 @@ namespace core::mem {
          uint8_t is_device : 1 = 0;
       };
       char const* name() const { return name_; }
+      void dump() const;
 
    private:
       Region(uint64_t base, uint64_t size, Flags flags, char const* name)
