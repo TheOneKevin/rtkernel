@@ -93,6 +93,7 @@ static uint64_t syscall_handler(uint16_t raw_id, Frame* frame) {
 
 static uint64_t dump_table_value(uint64_t va, int level) {
    using core::mem::idx_to_va;
+
    // 1. Calculate all the table indices from the input address
    // See Figure D8-3 Arm Architecture Reference Manual (DDI 0487)
    auto l3idx = cxx::bits<20, 12>(va);
@@ -100,6 +101,7 @@ static uint64_t dump_table_value(uint64_t va, int level) {
    auto l1idx = cxx::bits<38, 30>(va);
    auto l0idx = cxx::bits<47, 39>(va);
    auto prefix = cxx::bits<63, 48>(va);
+
    // 2. Check VA and grab all the table addresses via recursive mappings.
    // Note: Some of these tables (except L0) may not even exist yet, so be careful.
    if (!(prefix == 0 || prefix == 0xFFFF))
@@ -108,6 +110,7 @@ static uint64_t dump_table_value(uint64_t va, int level) {
    auto l1 = reinterpret_cast<uint64_t*>(idx_to_va(prefix, 511, 511, 511, l0idx));
    auto l2 = reinterpret_cast<uint64_t*>(idx_to_va(prefix, 511, 511, l0idx, l1idx));
    auto l3 = reinterpret_cast<uint64_t*>(idx_to_va(prefix, 511, l0idx, l1idx, l2idx));
+
    // 3. Now return the value depending on the level
    switch (level) {
       case 0:
@@ -123,25 +126,26 @@ static uint64_t dump_table_value(uint64_t va, int level) {
    }
 }
 
-static void parse_data_abort_iss(uint64_t iss, bool lower_el) {
+static void parse_mmu_abort_iss(uint64_t iss, bool is_data_abort, bool lower_el) {
    const auto is_far_valid = (cxx::bits<10, 10>(iss) == 0);
    const auto read_or_write = cxx::bits<6, 6>(iss) == 0b0 ? "read" : "write";
    const auto dfsc = cxx::bits<5, 0>(iss);
    const auto far = platform::arch::read_far_el1();
-   if (lower_el) {
-      libkernel::log("!! Data Abort Exception (from Lower EL) !!\r\n");
-   } else {
-      libkernel::log("!! Data Abort Exception !!\r\n");
-   }
+
+   const char* lower_el_msg = lower_el ? " (from Lower EL)" : "";
+   const char* abort_type_msg = is_data_abort ? "Data Abort" : "Instruction Abort";
+   libkernel::log("!! %s Exception%s !!\r\n", abort_type_msg, lower_el_msg);
    if (is_far_valid) libkernel::log("FAR_ELx: 0x%016lx\r\n", far);
    libkernel::log("Failed on memory %s\r\n", read_or_write);
+
    // Parse the DFSC field of the ISS and dump the reason
    const auto dfsc_hi = cxx::bits<5, 2>(dfsc);
    const auto dfsc_lo = cxx::bits<1, 0>(dfsc);
    const char* msg = "Unhandled";
    bool level = true;
-   // 1. Parse the HI bits, the LO bits will have the fault level
+
    // clang-format off
+   // 1. Parse the HI bits, the LO bits will have the fault level
    switch (dfsc_hi) {
       case 0b0000: msg = "Address size fault"; break;
       case 0b0001: msg = "Translation fault"; break;
@@ -150,12 +154,10 @@ static void parse_data_abort_iss(uint64_t iss, bool lower_el) {
       case 0b0101: msg = "Synchronous External abort"; break;
       case 0b0111: msg = "Synchronous parity or ECC error"; break;
       case 0b1001: msg = "Granule Protection Fault"; break;
-      default: level=false; break;
+      default: level = false; break;
    }
-   // clang-format on
-   // clang-format off
    // 2. For reasons with NO level, parse the whole DFSC field
-   switch(dfsc) {
+   switch (dfsc) {
       case 0b010000: msg = "Synchronous External abort, no level"; break;
       case 0b010001: msg = "Synchronous Tag Check Fault"; break;
       case 0b100001: msg = "Alignment fault"; break;
@@ -164,9 +166,11 @@ static void parse_data_abort_iss(uint64_t iss, bool lower_el) {
       case 0b110000: msg = "TLB conflict abort"; break;
    }
    // clang-format on
+
    // Now we may print out the reason
    const char* fmt = level ? "Reason: %s (level %d)\r\n" : "Reason: %s\r\n";
    libkernel::log(fmt, msg, dfsc_lo);
+
    // Special cases to dump more data
    if (is_far_valid) {
       if (dfsc_hi == 0 || dfsc_hi == 0b0001) {
@@ -188,17 +192,25 @@ static void parse_data_abort_iss(uint64_t iss, bool lower_el) {
    const auto il = cxx::bits<25, 25>(esr_el1);
    libkernel::log("ESR_EL1: 0x%016lx\r\n", esr_el1);
    libkernel::log("EC: 0x%x, ISS: 0x%x, ISS2: 0x%x, IL: %d\r\n", ec, iss, iss2, il);
+
    switch (ec) {
+      case 0b100000:
+         parse_mmu_abort_iss(iss, false, true);
+         break;
+      case 0b100001:
+         parse_mmu_abort_iss(iss, false, false);
+         break;
       case 0b100100:
-         parse_data_abort_iss(iss, true);
+         parse_mmu_abort_iss(iss, true, true);
          break;
       case 0b100101:
-         parse_data_abort_iss(iss, false);
+         parse_mmu_abort_iss(iss, true, false);
          break;
       default:
          libkernel::log("Unhandled error code.\r\n");
          break;
    }
+
    // Dump the exception register frame now
    dump_frame(frame);
    platform::arch::halt();
@@ -209,10 +221,14 @@ static void parse_data_abort_iss(uint64_t iss, bool lower_el) {
 //===----------------------------------------------------------------------===//
 
 extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
+   const char* kind_name = exception_kind_names[8];
+   libkernel::log("Exception captured: %s\r\n", kind_name);
+
    // Grab the exception state from the ESR_EL1 register
    const auto esr = platform::arch::read_esr_el1();
    const auto ec = cxx::bits<31, 26>(esr);
    const auto iss = cxx::bits<24, 0>(esr);
+
    if (ec == 0b010101) [[likely]] {
       // Before dispatching the system call handlers, save the thread context
       core::thread::save_thread_state(frame);
@@ -223,12 +239,13 @@ extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
       core::thread::restore_thread_state(frame);
       return;
    }
+
    // Decode the exception based off the EC
    handle_error(frame);
 }
 
-extern "C" [[noreturn]] void cpp_gen_exc_handler(Frame* frame, uint64_t kind_code) {
-   const char* kind_name = exception_kind_names[cxx::min(kind_code, 17UL)];
-   libkernel::log("%s\r\n", kind_name);
+extern "C" [[noreturn]] void cpp_illegal_exc_handler(Frame* frame, uint64_t kind_code) {
+   const char* kind_name = exception_kind_names[cxx::min(kind_code, 16UL)];
+   libkernel::log("Illegal exception captured: %s\r\n", kind_name);
    handle_error(frame);
 }

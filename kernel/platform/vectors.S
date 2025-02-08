@@ -39,6 +39,8 @@ registers_size_offset = 0xf0
 handle_lower_el_sync_exception:
    save_registers
    bl cpp_lower_sync_exc_handler
+   // implicitly branch to restore_registers_and_eret since it is just below
+   // this function
 
 restore_registers_and_eret:
    // 6. Do the opposite of steps 1, 2, 3. First, revert step 3.
@@ -71,7 +73,7 @@ restore_registers_and_eret:
 .macro handle_illegal_exception, kind
    save_registers
    mov x1, #\kind
-   bl cpp_gen_exc_handler
+   bl cpp_illegal_exc_handler
    b .
 .endm
 
