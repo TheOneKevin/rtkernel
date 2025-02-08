@@ -1,3 +1,5 @@
+#pragma once
+
 #include <cxx/format.h>
 
 #include "platform/platform.h"

@@ -1,3 +1,5 @@
+#pragma once
+
 /**
  * @brief
  * This file defines the system call numbers that the kernel consumes.

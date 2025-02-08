@@ -120,6 +120,10 @@ namespace cxx {
          if (node == nullptr) return node;
          if (node->prev[i]) node->prev[i]->next[i] = node->next[i];
          if (node->next[i]) node->next[i]->prev[i] = node->prev[i];
+         if (node == root) {
+            root = node->next[i];
+            if (root == node) root = nullptr;
+         }
          node->prev[i] = nullptr;
          node->next[i] = nullptr;
          return node;

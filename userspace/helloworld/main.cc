@@ -1,5 +1,6 @@
 #include <user/print.h>
+#include <user/thread.h>
 
 void main() {
-   user::print("Hello, World!\r\n"); //
+   user::print("Hello, World!\r\n");
 }

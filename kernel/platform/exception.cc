@@ -14,6 +14,10 @@
 
 using platform::exception::Frame;
 
+static const char* const syscalls_names[] = {
+    "THREAD_CREATE", "THREAD_MY_TID", "THREAD_MY_PARENT_TID", "THREAD_YIELD", "THREAD_EXIT",
+    "THREAD_SEND", "THREAD_RECEIVE", "THREAD_REPLY", "UNKNOWN"};
+
 static const char* const exception_kind_names[] = {
       "Synchronous exception (current EL, SP0)", "IRQ exception (current EL, SP0)",
       "FIQ exception (current EL, SP0)", "SError exception (current EL, SP0)",
@@ -35,6 +39,7 @@ extern "C" void* vector_table;
 void platform::exception::init() {
    platform::arch::write_vbar_el1(reinterpret_cast<uintptr_t>(&vector_table));
    asm volatile("isb" ::: "memory");
+   libkernel::log("Exception vector table set to 0x%016lx\r\n", &vector_table);
 }
 
 //===----------------------------------------------------------------------===//
@@ -57,38 +62,6 @@ static void dump_frame(Frame* frame) {
       frame->lr, frame->elr_elx, frame->sp_elx, frame->spsr_elx
    );
    // clang-format on
-}
-
-static uint64_t syscall_handler(uint16_t raw_id, Frame* frame) {
-   using namespace core::syscalls;
-   using ID = user::syscalls::ID;
-
-   if (raw_id >= static_cast<uint16_t>(ID::TOTAL_SYSCALL_COUNT)) {
-      // FIXME(kevin): Invalid system call
-   }
-
-   uint64_t ret_val = 0xDEADBEEF'CAFEBABE;
-   switch (static_cast<ID>(raw_id)) {
-      case ID::THREAD_CREATE:
-         ret_val = Create(frame->x[0], frame->x[1]);
-         break;
-      case ID::THREAD_EXIT:
-         Exit();
-         break;
-      case ID::THREAD_YIELD:
-         Yield();
-         break;
-      case ID::THREAD_MY_TID:
-         ret_val = MyTid();
-         break;
-      case ID::THREAD_MY_PARENT_TID:
-         ret_val = MyParentTid();
-         break;
-      // FIXME(frank): Add Send, Receive, and Reply
-      default:
-         break;
-   }
-   return ret_val;
 }
 
 static uint64_t dump_table_value(uint64_t va, int level) {
@@ -216,6 +189,43 @@ static void parse_mmu_abort_iss(uint64_t iss, bool is_data_abort, bool lower_el)
    platform::arch::halt();
 }
 
+static void syscall_handler(uint16_t raw_id, Frame* frame) {
+   using namespace core::syscalls;
+   using ID = user::syscalls::ID;
+
+   uint16_t max_syscall_idx = 8;
+   libkernel::log("System call: %s\r\n", syscalls_names[cxx::min(raw_id, max_syscall_idx)]);
+
+   if (raw_id >= static_cast<uint16_t>(ID::TOTAL_SYSCALL_COUNT)) {
+      // FIXME(kevin): Invalid system call
+      return;
+   }
+
+   switch (static_cast<ID>(raw_id)) {
+      case ID::THREAD_CREATE:
+         create(frame->x[0], frame->x[1]);
+         break;
+      case ID::THREAD_MY_TID:
+         my_tid();
+         break;
+      case ID::THREAD_MY_PARENT_TID:
+         my_parent_id();
+         break;
+      case ID::THREAD_YIELD:
+         yield();
+         break;
+      case ID::THREAD_EXIT:
+         exit();
+         break;
+      // FIXME(frank): Add Send, Receive, and Reply
+      default:
+         break;
+   }
+
+   // preemptive scheduling
+   core::thread::schedule();
+}
+
 //===----------------------------------------------------------------------===//
 // Extern "C" exception handlers (referenced in assembly)
 //===----------------------------------------------------------------------===//
@@ -232,9 +242,7 @@ extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
    if (ec == 0b010101) [[likely]] {
       // Before dispatching the system call handlers, save the thread context
       core::thread::save_thread_state(frame);
-      auto& curr_frame = core::thread::get_context();
-      auto syscall_ret = syscall_handler(iss, frame);
-      curr_frame.x[0] = syscall_ret;
+      syscall_handler(iss, frame);
       // After dispatching the system call handlers, restore the thread context
       core::thread::restore_thread_state(frame);
       return;
