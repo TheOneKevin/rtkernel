@@ -64,6 +64,7 @@ function(add_user_program target_name)
       PROPERTIES
       RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
    )
+   target_compile_definitions(${target_name} PRIVATE USERSPACE)
    # Set compile and linker flags
    target_link_options(
       ${target_name} PRIVATE

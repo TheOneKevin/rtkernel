@@ -7,6 +7,8 @@
 namespace platform::regs {
 #ifdef LOADER
    constexpr uint64_t MmioBaseAddress = 0xfe000000;
+#elifdef USERSPACE
+   constexpr uint64_t MmioBaseAddress = 0xfe000000;
 #else
    constexpr uint64_t MmioBaseAddress = 0xfe000000 + loader::KernelOffset;
 #endif

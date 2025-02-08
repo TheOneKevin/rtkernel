@@ -5,20 +5,18 @@
 namespace user {
    namespace internal {
       constexpr int PrintBufferSize = 512;
-
       static void stdout_(char c, char**) {
          using namespace platform;
          extern char stream_buffer[PrintBufferSize];
          extern char* out_buf_ptr;
          *out_buf_ptr++ = c;
-         if (c == '\n' || (out_buf_ptr - stream_buffer) > PrintBufferSize) {
+         if (c == '\n' || (out_buf_ptr - stream_buffer) >= PrintBufferSize) {
             *out_buf_ptr = 0;
             out_buf_ptr = stream_buffer;
-            while ((*out_buf_ptr) && ((out_buf_ptr - stream_buffer) < PrintBufferSize)) {
+            for(unsigned i = 0; i < PrintBufferSize && stream_buffer[i]; i++) {
                while (PeripheralMemoryMap.UART0.FR->tx_fifo_full);
-               PeripheralMemoryMap.UART0.DR->data = static_cast<uint8_t>(c);
+               PeripheralMemoryMap.UART0.DR->data = static_cast<uint8_t>(stream_buffer[i]);
             }
-            out_buf_ptr = stream_buffer;
          }
       }
    } // namespace internal

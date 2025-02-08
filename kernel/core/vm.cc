@@ -78,7 +78,7 @@ static Result<void> make_next_level_table(TableDescriptor* table, void* next, ui
    if (!pa_wrapped) return pa_wrapped.status();
    table[idx] = UnifyDescriptors(TableDescriptor{
          .valid = 1,
-         .table_phys_addr = pa_wrapped.unwrap() >> 12,
+         .table_phys_addr = pa_wrapped.unwrap() / 4_KiB,
    });
    platform::arch::flush_tlb_at(reinterpret_cast<uint64_t>(next));
    cxx::memset(next, 0, 4_KiB);
@@ -137,7 +137,7 @@ void Region::dump() const {
    flags[2] = flags_.executable ? 'X' : '-';
    char const* type = flags_.shared ? "Shared" : flags_.is_device ? "Device" : "Normal";
    char const* grows =
-         flags_.can_grow ? (flags_.grows_down ? "Can grow down" : "Can grows") : "Fixed";
+         flags_.can_grow ? (flags_.grows_down ? "Can grow down" : "Can grow") : "Fixed";
    libkernel::log("Region [%s]\r\n", name_);
    libkernel::log(" -> Range 0x%lX-0x%lX (0x%lX bytes)\r\n", base_, base_ + size_, size_);
    libkernel::log(" -> Flags (RWX): %s, Type: %s, %s\r\n", flags, type, grows);
@@ -151,16 +151,22 @@ AddressSpace::AddressSpace(Page* l0table)
 void AddressSpace::activate() {
    assert(&thread::current_thread->aspace == this);
    for (auto region : regions_) {
-      auto addr = region->base_;
+      // 1. If the region grows down, allocate the last page first
+      const auto grows_down = region->flags_.can_grow && region->flags_.grows_down;
+      auto addr = !grows_down ? region->base_ : region->base_ + region->size_ - 4_KiB;
+      // 2. Dump the region
       region->dump();
+      // 3. For each page in the region, allocate it to the `addr` pointer
       for (auto page : *region->pages_) {
+         // 3a. Work out the permissions first
          const uint8_t attr_idx = region->flags_.is_device ? 0 : 1;
          const uint8_t uxn_table = region->flags_.executable ? 0 : 1;
          // FIXME(kevin): Add back permissions, the thing is we can only do
          // kernel R/O + user R/O and not kernel R/W + user R/O
-         uint8_t ap = 0;
+         uint8_t ap = 0b01;
          // if (region->flags_.readable && region->flags_.writable) ap = 0b01;
          // if (region->flags_.readable && !region->flags_.writable) ap = 0b11;
+         // 3b. Map the page
          map(addr,
              PageDescriptor{.valid = 1,
                             .attr_index = attr_idx,
@@ -168,7 +174,8 @@ void AddressSpace::activate() {
                             .phys_addr = page_to_paddr(page) / 4_KiB,
                             .uxn_table = uxn_table},
              mmu_pages_);
-         addr += 4_KiB;
+         // 3c. Move to the next page, if it grows down, reverse direction
+         addr = grows_down ? addr - 4_KiB : addr + 4_KiB;
       }
    }
    platform::arch::flush_tlb();

@@ -123,14 +123,18 @@ static uint64_t dump_table_value(uint64_t va, int level) {
    }
 }
 
-static void parse_data_abort_iss(uint64_t iss) {
+static void parse_data_abort_iss(uint64_t iss, bool lower_el) {
    const auto is_far_valid = (cxx::bits<10, 10>(iss) == 0);
    const auto read_or_write = cxx::bits<6, 6>(iss) == 0b0 ? "read" : "write";
    const auto dfsc = cxx::bits<5, 0>(iss);
    const auto far = platform::arch::read_far_el1();
-   libkernel::log("Exception type: Data Abort. Details:\r\n");
-   if (is_far_valid) libkernel::log(" - FAR_ELx: 0x%016lx\r\n", far);
-   libkernel::log(" - Failed on memory %s\r\n", read_or_write);
+   if (lower_el) {
+      libkernel::log("!! Data Abort Exception (from Lower EL) !!\r\n");
+   } else {
+      libkernel::log("!! Data Abort Exception !!\r\n");
+   }
+   if (is_far_valid) libkernel::log("FAR_ELx: 0x%016lx\r\n", far);
+   libkernel::log("Failed on memory %s\r\n", read_or_write);
    // Parse the DFSC field of the ISS and dump the reason
    const auto dfsc_hi = cxx::bits<5, 2>(dfsc);
    const auto dfsc_lo = cxx::bits<1, 0>(dfsc);
@@ -161,19 +165,43 @@ static void parse_data_abort_iss(uint64_t iss) {
    }
    // clang-format on
    // Now we may print out the reason
-   const char* fmt = level ? " - Reason: %s (level %d)\r\n" : " - Reason: %s\r\n";
+   const char* fmt = level ? "Reason: %s (level %d)\r\n" : "Reason: %s\r\n";
    libkernel::log(fmt, msg, dfsc_lo);
    // Special cases to dump more data
    if (is_far_valid) {
-      if (dfsc_hi == 0) {
-         libkernel::log(" - Table value: 0x%016lx\r\n", dump_table_value(far, level));
+      if (dfsc_hi == 0 || dfsc_hi == 0b0001) {
+         libkernel::log("Table value: 0x%016lx\r\n", dump_table_value(far, level));
       }
       if (dfsc == 0b010000) {
          const auto pd = core::mem::traverse(far);
          const auto pa = pd.phys_addr * 4_KiB;
-         libkernel::log(" - Phys Addr: 0x%lx\r\n", pa);
+         libkernel::log("Phys Addr: 0x%lx\r\n", pa);
       }
    }
+}
+
+[[noreturn]] static void handle_error(Frame* frame) {
+   const auto esr_el1 = platform::arch::read_esr_el1();
+   const auto ec = cxx::bits<31, 26>(esr_el1);
+   const auto iss = cxx::bits<24, 0>(esr_el1);
+   const auto iss2 = cxx::bits<55, 32>(esr_el1);
+   const auto il = cxx::bits<25, 25>(esr_el1);
+   libkernel::log("ESR_EL1: 0x%016lx\r\n", esr_el1);
+   libkernel::log("EC: 0x%x, ISS: 0x%x, ISS2: 0x%x, IL: %d\r\n", ec, iss, iss2, il);
+   switch (ec) {
+      case 0b100100:
+         parse_data_abort_iss(iss, true);
+         break;
+      case 0b100101:
+         parse_data_abort_iss(iss, false);
+         break;
+      default:
+         libkernel::log("Unhandled error code.\r\n");
+         break;
+   }
+   // Dump the exception register frame now
+   dump_frame(frame);
+   platform::arch::halt();
 }
 
 //===----------------------------------------------------------------------===//
@@ -185,46 +213,22 @@ extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
    const auto esr = platform::arch::read_esr_el1();
    const auto ec = cxx::bits<31, 26>(esr);
    const auto iss = cxx::bits<24, 0>(esr);
-   libkernel::log("ESR_EL1: 0x%016lx, EC: 0x%02x, ISS: 0x%08x\r\n", esr, ec, iss);
-   // Before dispatching the system call handlers, save the thread context
-   core::thread::save_thread_state(frame);
-   // Decode the exception based off the EC
-   switch (ec) {
-      case 0b010101: {
-         auto& curr_frame = core::thread::get_context();
-         auto syscall_ret = syscall_handler(iss, frame);
-         curr_frame.x[0] = syscall_ret;
-         break;
-      }
-      default:
-         libkernel::err("Unhandled error code. Dumping the frame:\r\n");
-         dump_frame(frame);
-         panic("Unhandled Exception");
-         break;
+   if (ec == 0b010101) [[likely]] {
+      // Before dispatching the system call handlers, save the thread context
+      core::thread::save_thread_state(frame);
+      auto& curr_frame = core::thread::get_context();
+      auto syscall_ret = syscall_handler(iss, frame);
+      curr_frame.x[0] = syscall_ret;
+      // After dispatching the system call handlers, restore the thread context
+      core::thread::restore_thread_state(frame);
+      return;
    }
-   // After dispatching the system call handlers, restore the thread context
-   core::thread::restore_thread_state(frame);
+   // Decode the exception based off the EC
+   handle_error(frame);
 }
 
-extern "C" void cpp_gen_exc_handler(Frame* frame, uint64_t kind_code) {
+extern "C" [[noreturn]] void cpp_gen_exc_handler(Frame* frame, uint64_t kind_code) {
    const char* kind_name = exception_kind_names[cxx::min(kind_code, 17UL)];
    libkernel::log("%s\r\n", kind_name);
-   const auto esr_el1 = platform::arch::read_esr_el1();
-   const auto ec = cxx::bits<31, 26>(esr_el1);
-   const auto iss = cxx::bits<24, 0>(esr_el1);
-   const auto iss2 = cxx::bits<55, 32>(esr_el1);
-   const auto il = cxx::bits<25, 25>(esr_el1);
-   libkernel::log("ESR_EL1: 0x%016lx\r\n", esr_el1);
-   libkernel::log(" - EC: 0x%x, ISS: 0x%x, ISS2: 0x%x, IL: %d\r\n", ec, iss, iss2, il);
-   switch (ec) {
-      case 0b100101:
-         parse_data_abort_iss(iss);
-         break;
-      default:
-         libkernel::err("Unhandled error code.\r\n");
-         break;
-   }
-   // Dump the exception register frame now
-   dump_frame(frame);
-   platform::arch::halt();
+   handle_error(frame);
 }

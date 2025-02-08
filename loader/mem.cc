@@ -45,7 +45,8 @@ void loader::bootstrap_pmm(uintptr_t initrd_end_addr) {
    // 2. Next, we calculate the number of pages we need to store the pfn_db.
    //    This is roughly going to be ~4 MiB of memory total.
    const auto n_phys_pages = phys_mem_end / 4_KiB;
-   const auto sizeof_pfndb = cxx::align_up(n_phys_pages * sizeof(core::mem::Page), 4_KiB);
+   const auto n_pages_paddr = 0x1'0000'0000UL / 4_KiB;
+   const auto sizeof_pfndb = cxx::align_up(n_pages_paddr * sizeof(core::mem::Page), 4_KiB);
    const auto pfndb_start_addr = initrd_end_addr;
    const auto pfndb_end_addr = cxx::align_up(pfndb_start_addr + sizeof_pfndb, 4_KiB);
    libkernel::log("PMM reserved range: 0x%08llX - 0x%08llX\r\n", loader_start_addr, pfndb_end_addr);
@@ -53,13 +54,15 @@ void loader::bootstrap_pmm(uintptr_t initrd_end_addr) {
    //    pages are marked as "allocated".
    auto pfndb = reinterpret_cast<core::mem::Page*>(initrd_end_addr);
    pfndb_arr = pfndb;
+   // NOTE: Memset to 0xFF for fuzzing any issues
+   cxx::memset(pfndb_arr, 0xFF, sizeof_pfndb);
    for (auto i = 0UL; i < n_phys_pages; i++, pfndb++) {
       const auto paddr = i * 4_KiB;
-      *pfndb = core::mem::Page{};
       if (paddr >= loader_start_addr && paddr < pfndb_end_addr) {
          pfndb->flags = 1;
          continue;
       } else {
+         pfndb->flags = 0;
          pfndb_freelist.push_back(pfndb);
       }
    }

@@ -116,6 +116,7 @@ namespace platform::arch {
       asm volatile("dsb ISHST" ::: "memory");
       asm volatile("tlbi VMALLE1" ::: "memory");
       asm volatile("dsb ISH" ::: "memory");
+      asm volatile("isb" ::: "memory");
    }
 
    /// @brief Flushes TLB entries pointing to `vaddr` virtual address
@@ -123,6 +124,7 @@ namespace platform::arch {
       asm volatile("dsb ISHST" ::: "memory");
       asm volatile("tlbi VALE1, %0" ::"r"(vaddr >> 12) : "memory");
       asm volatile("dsb ISH" ::: "memory");
+      asm volatile("isb" ::: "memory");
    }
 
 } // namespace platform::arch

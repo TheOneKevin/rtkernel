@@ -46,12 +46,12 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
       mem::PageList l0list{};
       auto res = slab::alloc(4_KiB, 4_KiB);
       if (!res) return res.status();
-      auto l0 = reinterpret_cast<platform::mmu::PageDescriptor*>(res.unwrap());
-      auto pa = core::mem::traverse(reinterpret_cast<uint64_t>(l0)).phys_addr * 4_KiB;
-      auto l0table_page = core::mem::phys_to_pfn(pa);
+      auto l0 = reinterpret_cast<platform::mmu::TableDescriptor*>(res.unwrap());
+      auto pfn = core::mem::traverse(reinterpret_cast<uint64_t>(l0)).phys_addr;
+      auto l0table_page = core::mem::phys_to_pfn(pfn * 4_KiB);
       cxx::memset(l0, 0, 4_KiB);
-      l0[511] = platform::mmu::PageDescriptor{
-            .valid = 1, .attr_index = 1, .ap = 0b00, .phys_addr = pa / 4_KiB, .pxn_table = 1};
+      l0[511] = platform::mmu::UnifyDescriptors(
+            platform::mmu::TableDescriptor{.valid = 1, .table_phys_addr = pfn});
       thread = new (buf.unwrap()) Thread(l0table_page, priority);
    }
    auto& aspace = thread->aspace;
