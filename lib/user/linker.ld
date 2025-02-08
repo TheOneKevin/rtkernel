@@ -13,20 +13,16 @@ SECTIONS
    {
       *(.rodata*)
       *(.gnu.linkonce.r.*)
+      __init_array_start = .;
+      KEEP (*(SORT(.init_array.*)))
+      KEEP (*(.init_array ))
+      __init_array_end = .;
    }
 
    .data ALIGN (4K) :
    {
       *(.data*)
       *(.gnu.linkonce.d.*)
-   }
-
-   .init_array ALIGN (4K) :
-   {
-      __init_array_start = .;
-      KEEP (*(SORT(.init_array.*)))
-      KEEP (*(.init_array ))
-      __init_array_end = .;
    }
 
    .bss ALIGN (4K) :
