@@ -16,6 +16,7 @@ namespace core::thread {
    /**
     * @brief The node structure for the thread ID linked list.
     */
+   // FIXME(kevin): remove this when fix the problem of `cxx::IntrusiveList<Thread>` inside `Thread`
    struct NodeTid final : public cxx::IntrusiveListNode<NodeTid> {
       int64_t tid;
       NodeTid(int64_t tid) : tid(tid) {}
@@ -84,6 +85,7 @@ namespace core::thread {
       /// @brief IPC context
       Ipc ipc;
       /// @brief Threads waiting to send IPC to this thread
+      // FIXME(kevin): compiler will complain for `cxx::IntrusiveList<Thread>`
       cxx::IntrusiveList<NodeTid> mailbox;
 
       /// @brief Default constructor for the thread
