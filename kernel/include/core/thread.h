@@ -1,8 +1,6 @@
 #pragma once
 
 #include <cxx/linked_list.h>
-#include <cxx/string.h>
-#include <elf/elf.h>
 #include <libkernel/assert.h>
 
 #include "core/vm.h"
@@ -12,13 +10,59 @@ namespace core::thread {
 
    constexpr int MaxPriorityNum = 32;
    constexpr int MaxThreadsNum = 64;
+   constexpr auto MaxMessageLength = 256;
+   struct Thread;
+
+   /**
+    * @brief The node structure for the thread ID linked list.
+    */
+   struct NodeTid final : public cxx::IntrusiveListNode<NodeTid> {
+      int64_t tid;
+      NodeTid(int64_t tid) : tid(tid) {}
+   };
+
+   /**
+    * @brief The IPC structure for inter-thread communication.
+    */
+   struct Ipc final {
+      /// @brief Finite state machine states describing IPC lifecycle
+      enum class State { INITIAL, AWAIT_SEND, AWAIT_RECEIVE, AWAIT_REPLY };
+
+      /// @brief The current state of the IPC, see the `Ipc::State` enum
+      State state = State::INITIAL;
+      /// @brief Buffer to hold send/reply
+      uint8_t buf[MaxMessageLength];
+      union {
+         /// @brief Metadata to keep when thread is sending data (`state != AWAIT_SEND`)
+         struct {
+            /// @brief Sent message length
+            int msg_len;
+            /// @brief The user's reply buffer maximum size
+            int expected_reply_len;
+            /// @brief Pointer to the user's reply buffer in the thread's ASPACE
+            char* user_reply_buf;
+            /// @brief The thread to send the message to
+            Thread* receiver;
+         } send;
+         /// @brief Metadata to keep when thread is expecting to receive (`state == AWAIT_SEND`)
+         struct {
+            /// @brief The user's result TID buffer
+            int* user_tid_buf;
+            /// @brief The user's buffer to copy sent messages into
+            char* user_send_buf;
+            /// @brief The maximum size of `user_send_buf`
+            int expected_send_len;
+         } receive;
+      };
+   };
 
    /**
     * @brief The thread descriptor structure.
     */
-   struct Thread : public cxx::IntrusiveListNode<Thread> {
+   struct Thread final : public cxx::IntrusiveListNode<Thread> {
       /// @brief Finite state machine states describing thread lifecycle
-      enum State { INVALID, NEW, READY, RUNNING };
+      enum State { INVALID, NEW, READY, RUNNING, WAITING };
+
       /// @brief The name of the task, to be used for debug only
       char name[64];
       /// @brief The user-facing thread ID
@@ -37,6 +81,10 @@ namespace core::thread {
       mem::AddressSpace aspace;
       /// @brief The elf image ptr of the thread
       void* image_ptr;
+      /// @brief IPC context
+      Ipc ipc;
+      /// @brief Threads waiting to send IPC to this thread
+      cxx::IntrusiveList<NodeTid> mailbox;
 
       /// @brief Default constructor for the thread
       Thread(mem::Page* l0, uint64_t priority);
@@ -73,6 +121,20 @@ namespace core::thread {
     * @return Returns `E::OK` with the tid of created thread if it succeeds
     */
    Result<int64_t> create(const char* name, void* image_ptr, int priority);
+
+   void send(int tid, const char* msg, int msglen, char* reply, int replylen);
+
+   void receive(int* tid, char* msg, int msglen);
+
+   void reply(int tid, void* reply, int replylen);
+
+   /**
+    * @brief Set the current thread to be ready.
+    */
+   static inline void current_set_ready() {
+      extern Thread* current_thread_mut;
+      current_thread_mut->state = Thread::READY;
+   }
 
    /**
     * @brief Set the current return code for the current thread
@@ -114,7 +176,7 @@ namespace core::thread {
    }
 
    /**
-    * @brief Get the current thread pointer
+    * @brief Get the read-only current thread pointer
     *
     * @return const Thread*
     */
@@ -154,14 +216,14 @@ namespace core::thread {
    }
 
    /**
-    * @brief Get the thread pointer by the thread ID
+    * @brief Get the read-only thread pointer by the thread ID
     *
     * @param tid
     * @return const Thread*
     */
    [[maybe_unused]] static inline const Thread* get_thread_by_id(int64_t tid) {
-      extern Thread* thread_slab_cache;
-      return &thread_slab_cache[tid];
+      extern Thread* thread_pool_head;
+      return thread_pool_head + tid;
    }
 
 } // namespace core::thread

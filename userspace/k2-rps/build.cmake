@@ -1,0 +1,5 @@
+add_user_program(k2_rps_main.elf FILES "${CMAKE_CURRENT_LIST_DIR}/main.cc")
+add_user_program(k2_rps_server.elf FILES "${CMAKE_CURRENT_LIST_DIR}/rps_server.cc")
+add_user_program(k2_rps_client1.elf FILES "${CMAKE_CURRENT_LIST_DIR}/rps_client1.cc")
+add_user_program(k2_rps_client2.elf FILES "${CMAKE_CURRENT_LIST_DIR}/rps_client2.cc")
+add_user_program(k2_rps_client3.elf FILES "${CMAKE_CURRENT_LIST_DIR}/rps_client3.cc")

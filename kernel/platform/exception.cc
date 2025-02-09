@@ -15,8 +15,8 @@
 using platform::exception::Frame;
 
 static const char* const syscalls_names[] = {
-    "THREAD_CREATE", "THREAD_MY_TID", "THREAD_MY_PARENT_TID", "THREAD_YIELD", "THREAD_EXIT",
-    "THREAD_SEND", "THREAD_RECEIVE", "THREAD_REPLY", "UNKNOWN"};
+      "THREAD_CREATE", "THREAD_MY_TID",  "THREAD_MY_PARENT_TID", "THREAD_YIELD", "THREAD_EXIT",
+      "THREAD_SEND",   "THREAD_RECEIVE", "THREAD_REPLY",         "UNKNOWN"};
 
 static const char* const exception_kind_names[] = {
       "Synchronous exception (current EL, SP0)", "IRQ exception (current EL, SP0)",
@@ -194,12 +194,16 @@ static void syscall_handler(uint16_t raw_id, Frame* frame) {
    using ID = user::syscalls::ID;
 
    uint16_t max_syscall_idx = 8;
-   libkernel::log("System call: %s\r\n", syscalls_names[cxx::min(raw_id, max_syscall_idx)]);
+   libkernel::log("[Thread %lld] System call: %s\r\n", core::thread::current_thread()->user_tid,
+                  syscalls_names[cxx::min(raw_id, max_syscall_idx)]);
 
    if (raw_id >= static_cast<uint16_t>(ID::TOTAL_SYSCALL_COUNT)) {
       // FIXME(kevin): Invalid system call
       return;
    }
+
+   // Current thread is not running
+   core::thread::current_set_ready();
 
    switch (static_cast<ID>(raw_id)) {
       case ID::THREAD_CREATE:
@@ -217,7 +221,16 @@ static void syscall_handler(uint16_t raw_id, Frame* frame) {
       case ID::THREAD_EXIT:
          exit();
          break;
-      // FIXME(frank): Add Send, Receive, and Reply
+      case ID::THREAD_SEND:
+         send((int)frame->x[0], (const char*)frame->x[1], (int)frame->x[2], (char*)frame->x[3],
+              (int)frame->x[4]);
+         break;
+      case ID::THREAD_RECEIVE:
+         receive((int*)frame->x[0], (char*)frame->x[1], (int)frame->x[2]);
+         break;
+      case ID::THREAD_REPLY:
+         reply((int)frame->x[0], (void*)frame->x[1], (int)frame->x[2]);
+         break;
       default:
          break;
    }
@@ -232,7 +245,7 @@ static void syscall_handler(uint16_t raw_id, Frame* frame) {
 
 extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
    const char* kind_name = exception_kind_names[8];
-   libkernel::log("Exception captured: %s\r\n", kind_name);
+   libkernel::log("%s\r\n", kind_name);
 
    // Grab the exception state from the ESR_EL1 register
    const auto esr = platform::arch::read_esr_el1();
@@ -254,6 +267,6 @@ extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
 
 extern "C" [[noreturn]] void cpp_illegal_exc_handler(Frame* frame, uint64_t kind_code) {
    const char* kind_name = exception_kind_names[cxx::min(kind_code, 16UL)];
-   libkernel::log("Illegal exception captured: %s\r\n", kind_name);
+   libkernel::log("%s\r\n", kind_name);
    handle_error(frame);
 }

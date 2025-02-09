@@ -56,7 +56,7 @@ extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
    void* init_file_ptr = nullptr;
    for (auto& file : tar::Parser{rd}) {
       // FIXME(kevin): Do we hard code this?
-      if (!cxx::strcmp(file.header->name, "bin/k1_main.elf")) {
+      if (!cxx::strcmp(file.header->name, "bin/k2_rps_main.elf")) {
          init_file_ptr = file.file;
          init_file_name = file.header->name;
          break;
@@ -66,7 +66,7 @@ extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
    libkernel::log("Found the userspace init binary\r\n");
 
    // 5. Create the init thread and jump to userspace
-   auto thread_result = core::thread::create(init_file_name, init_file_ptr, 5);
+   auto thread_result = core::thread::create(init_file_name, init_file_ptr, 1);
    assert(thread_result, "Cannot create the init thread");
    core::thread::schedule();
 

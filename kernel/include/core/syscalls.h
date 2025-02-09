@@ -13,7 +13,7 @@
 namespace core::syscalls {
 
    static inline void create(int priority, uint64_t entry) {
-      auto new_tid_r = thread::create("new thread", reinterpret_cast<void*>(entry), priority);
+      auto new_tid_r = thread::create("new thread", reinterpret_cast<void *>(entry), priority);
       if (new_tid_r.status() == E::INVALID_ARGUMENT) [[unlikely]] {
          thread::current_set_retcode(static_cast<uint64_t>(-1));
       } else if (!new_tid_r) [[unlikely]] {
@@ -34,5 +34,17 @@ namespace core::syscalls {
    static inline void yield() { thread::current_yield(); }
 
    static inline void exit() { thread::current_exit(); }
+
+   static inline void send(int tid, const char *msg, int msglen, char *reply, int replylen) {
+      thread::send(tid, msg, msglen, reply, replylen);
+   }
+
+   static inline void receive(int *tid, char *msg, int msglen) {
+      thread::receive(tid, msg, msglen);
+   }
+
+   static inline void reply(int tid, void *reply, int replylen) {
+      thread::reply(tid, reply, replylen);
+   }
 
 } // namespace core::syscalls
