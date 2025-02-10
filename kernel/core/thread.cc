@@ -7,6 +7,7 @@
 #include <elf/elf.h>
 #include <stdint.h>
 
+#include "core/constants.h"
 #include "core/loader.h"
 #include "core/slab.h"
 #include "core/vm.h"
@@ -21,9 +22,6 @@ Thread const* core::thread::current_thread = nullptr;
 Thread* core::thread::current_thread_mut = nullptr;
 static cxx::IntrusiveList<Thread> thread_ready_pqueue;
 static int64_t thread_id_counter = 0;
-constexpr Range UserStackRange{0x0000fffe'8000'0000ULL, 0x0000ffff'0000'0000ULL};
-constexpr Range UserHeapRange{0x00000000'1000'0000ULL, 0x00000000'e000'0000ULL};
-constexpr uint64_t UserInitrdAddress = 0x0000fffe'0000'0000ULL;
 
 static inline Result<void> destroy_and_return(E e, Thread* thread) {
    (void)thread;
@@ -112,7 +110,7 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
                                                           .grows_down = 0});
       if (!result) return destroy_and_return(result.status(), thread);
       result = aspace.add_region(
-            "device", loader::DeviceRange.start, core::mem::get_device_vmo(),
+            "device", DeviceRange.start, core::mem::get_device_vmo(),
             core::mem::Region::Flags{.readable = 1, .writable = 1, .shared = 1, .is_device = 1});
       if (!result) return destroy_and_return(result.status(), thread);
    }

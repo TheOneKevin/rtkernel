@@ -1,8 +1,11 @@
 #pragma once
 
-#include <core/loader.h>
 #include <cxx/util.h>
 #include <stdint.h>
+
+#if !defined(LOADER) || !defined(USERSPACE)
+#include "core/constants.h"
+#endif
 
 namespace platform::regs {
 #ifdef LOADER
@@ -10,7 +13,7 @@ namespace platform::regs {
 #elifdef USERSPACE
    constexpr uint64_t MmioBaseAddress = 0xfe000000;
 #else
-   constexpr uint64_t MmioBaseAddress = 0xfe000000 + loader::KernelOffset;
+   constexpr uint64_t MmioBaseAddress = 0xfe000000 + core::KernelOffset;
 #endif
 
    /**

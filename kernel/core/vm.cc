@@ -9,6 +9,7 @@
 #include "core/loader.h"
 #include "core/slab.h"
 #include "core/thread.h"
+#include "core/constants.h"
 #include "libkernel/status.h"
 #include "platform/arch.h"
 #include "platform/mmu.h"
@@ -38,15 +39,15 @@ static inline uint64_t page_to_paddr(Page* p) {
 void core::mem::init(loader::LoaderData& args) {
    // Since the freelist is with loader addresses, we need to re-create
    // the freelist so the addresses are now within the kernel aspace.
-   pfndb_arr_start = reinterpret_cast<Page*>(args.pfndb_range.start + loader::KernelOffset);
-   pfndb_arr_end = reinterpret_cast<Page*>(args.pfndb_range.end + loader::KernelOffset);
+   pfndb_arr_start = reinterpret_cast<Page*>(args.pfndb_range.start + KernelOffset);
+   pfndb_arr_end = reinterpret_cast<Page*>(args.pfndb_range.end + KernelOffset);
    n_freePages = 0;
    n_totalPages = 0;
    InitrdVmo = PageList{};
    DeviceVmo = PageList{};
    for (auto* page = pfndb_arr_start; page != pfndb_arr_end; page++) {
       const auto paddr = page_to_paddr(page);
-      if (paddr >= loader::DeviceRange.start && paddr < loader::DeviceRange.end) {
+      if (paddr >= DeviceRange.start && paddr < DeviceRange.end) {
          DeviceVmo.push_back(page);
          page->flags = 1;
       } else if (paddr >= args.initrd_range.start && paddr < args.initrd_range.end) {

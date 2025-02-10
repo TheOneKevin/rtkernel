@@ -6,6 +6,7 @@
 #include <libkernel/print.h>
 
 #include "core/loader.h"
+#include "core/constants.h"
 #include "core/vm.h"
 #include "loader.h"
 #include "platform/arch.h"
@@ -152,6 +153,7 @@ void loader::map_create_range(Range va, Range copy_from, PageDescriptor pd, Page
 }
 
 void loader::bootstrap_paging() {
+   using namespace core;
    using namespace platform::arch;
    // 1. Prepare TCR for virtual memory mappings
    libkernel::log("ID_AA64MMFR1_EL1 = 0x%016llX\r\n", read_id_aa64mmfr1_el1());

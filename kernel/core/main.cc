@@ -5,6 +5,7 @@
 #include <libkernel/print.h>
 #include <tar/tar.h>
 
+#include "core/constants.h"
 #include "core/loader.h"
 #include "core/slab.h"
 #include "core/thread.h"
@@ -47,7 +48,7 @@ extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
    core::slab::init();
    libkernel::log("Done!\r\n");
    // 4. Go through the INITRD and parse the TAR & ELF files
-   auto rd = reinterpret_cast<void*>(gLoaderData.initrd_range.start + loader::KernelOffset);
+   auto rd = reinterpret_cast<void*>(gLoaderData.initrd_range.start + core::KernelOffset);
    const char* init_file_name = nullptr;
    void* init_file_ptr = nullptr;
    for (auto& file : tar::Parser{rd}) {
