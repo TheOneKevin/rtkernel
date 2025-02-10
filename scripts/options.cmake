@@ -6,10 +6,10 @@ option(ENABLE_LOGS "Enable logging messages in the kernel" OFF)
 option(ENABLE_ASSERTS "Enable kernel asserts" OFF)
 option(ENABLE_O3 "Enable -O3 optimization. Overrides OPTLEVEL" OFF)
 option(ENABLE_LTO "Enable inter-module optimization" ON)
+
 if(NOT DEFINED OPTLEVEL)
    set(OPTLEVEL "-O0")
 endif()
-
 if(ENABLE_LTO)
    set(FLTO "-flto")
    opt_message("Compiling with LTO (Link-Time Optimization) ENABLED")
