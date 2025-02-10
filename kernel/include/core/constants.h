@@ -21,7 +21,7 @@ namespace core {
    constexpr Range UserStackRange{0x0000fffe'8000'0000ULL, 0x0000ffff'0000'0000ULL};
 
    /// @brief Userspace heap end address
-   constexpr Range UserHeapRange{0x00000000'0000'0000ULL, 0x00000000'e000'0000ULL};
+   constexpr Range UserHeapRange{0x00000000'1000'0000ULL, 0x00000000'e000'0000ULL};
 
    /// @brief Userspace INITRD address
    constexpr uint64_t UserInitrdAddress = 0x0000fffe'0000'0000ULL;

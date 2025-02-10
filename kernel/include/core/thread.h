@@ -26,6 +26,8 @@ namespace core::thread {
       State state;
       /// @brief Thread's entry address, here for ease of access
       uint64_t entry_address;
+      /// @brief Address for thread's fake TLS section, 0 if there is no TLS
+      uint64_t tls_address;
       /// @brief Saved thread state
       platform::exception::Frame saved_context;
       /// @brief The address space of the thread

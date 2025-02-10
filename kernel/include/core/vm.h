@@ -5,6 +5,7 @@
 #include <libkernel/status.h>
 
 #include "cxx/string.h"
+#include "cxx/util.h"
 #include "platform/mmu.h"
 
 // Forward declarations
@@ -29,13 +30,13 @@ namespace core::mem {
    using PageList = cxx::IntrusiveList<core::mem::Page>;
 
    /// @brief The VMO for the initrd
-   [[maybe_unused]] static const PageList* get_initrd_vmo() {
+   [[maybe_unused]] static PageList* get_initrd_vmo() {
       extern PageList InitrdVmo;
       return &InitrdVmo;
    }
 
    /// @brief The VMO for device memory
-   [[maybe_unused]] static const PageList* get_device_vmo() {
+   [[maybe_unused]] static PageList* get_device_vmo() {
       extern PageList DeviceVmo;
       return &DeviceVmo;
    }
@@ -60,16 +61,34 @@ namespace core::mem {
 
    public:
       struct Flags {
+         /// @brief Set if all pages in the region are readable. Implicitly
+         /// set if writable or executable is set.
          uint8_t readable : 1 = 0;
+         /// @brief Set if all pages in the region are writable.
          uint8_t writable : 1 = 0;
+         /// @brief Set if all pages in the region are executable.
          uint8_t executable : 1 = 0;
+         /// @brief Set if the pages are backed by a shared VMO.
          uint8_t shared : 1 = 0;
-         uint8_t can_grow : 1 = 0;
+         /// @brief Set if no pages of the region are initially committed.
+         uint8_t lazy_commit : 1 = 0;
+         /// @brief Set if the region should expand downwards.
+         /// FIXME(kevin): This does not have the desired behaviour yet.
          uint8_t grows_down : 1 = 0;
+         /// @brief Set if the region memory attribute type is "Device".
          uint8_t is_device : 1 = 0;
       };
+      /// @return Returns a read-only pointer to the name of this region.
       char const* name() const { return name_; }
+      /// @brief Dumps the region to the kernel log.
       void dump() const;
+      /// @return Returns the pair of addresses [start, end) representing the range
+      auto range() const { return cxx::pair<uint64_t, uint64_t>{base_, base_ + size_}; }
+      /// @brief Grab the flags for this region
+      auto flags() const { return flags_; }
+      /// @brief Commits the page at `address` to the region, if the region
+      /// supports lazy commits. The TLB is then flushed for the address.
+      Result<void> commit(uint64_t address);
 
    private:
       Region(uint64_t base, uint64_t size, Flags flags, char const* name)
@@ -77,10 +96,11 @@ namespace core::mem {
          cxx::strncpy(this->name_, name, 64);
          this->name_[63] = 0;
       }
-      cxx::IntrusiveList<Page> const* pages_;
+      cxx::IntrusiveList<Page>* pages_;
       uint64_t base_;
       uint64_t size_;
       Flags flags_;
+      AddressSpace* aspace_;
       char name_[64];
    };
 
@@ -115,7 +135,7 @@ namespace core::mem {
        * @param flags
        * @return Result<Region*>
        */
-      Result<Region*> add_region(char const* name, uint64_t base, PageList const* vmo,
+      Result<Region*> add_region(char const* name, uint64_t base, PageList* vmo,
                                  Region::Flags flags);
 
       /**
@@ -127,6 +147,9 @@ namespace core::mem {
        * @brief Gets the physical address for the L0 table.
        */
       auto l0_address() const { return l0table_; }
+
+      auto begin() const { return regions_.begin(); }
+      auto end() const { return regions_.end(); }
 
    private:
       cxx::IntrusiveList<Region> regions_;

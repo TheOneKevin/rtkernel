@@ -11,6 +11,7 @@
 #include "core/loader.h"
 #include "core/slab.h"
 #include "core/vm.h"
+#include "elf/sysv_elf_abi.h"
 #include "platform/arch.h"
 #include "platform/exception.h"
 #include "platform/mmu.h"
@@ -58,9 +59,13 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
    thread->name[63] = '\0';
    thread->user_tid = thread_id_counter++;
    thread->user_pid = current_thread != nullptr ? current_thread->user_tid : -1;
+   thread->tls_address = 0;
    // 1c. Populate the new address space regions with the ELF sections
    uint64_t elf_end_addr = 0;
    for (auto& ph : image.get_pheaders()) {
+      // Set the thread's TLS pointer
+      if (ph.p_type == PT_TLS) thread->tls_address = ph.p_vaddr;
+      // All the code below is for LOAD sections
       if (ph.p_type != PT_LOAD) continue;
       core::mem::Region::Flags flags{};
       flags.readable = 1;
@@ -89,7 +94,7 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
                                                           .writable = 1,
                                                           .executable = 0,
                                                           .shared = 0,
-                                                          .can_grow = 1,
+                                                          .lazy_commit = 1,
                                                           .grows_down = 1});
       if (!result) return destroy_and_return(result.status(), thread);
       result =
@@ -98,7 +103,7 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
                                                        .writable = 1,
                                                        .executable = 0,
                                                        .shared = 0,
-                                                       .can_grow = 1,
+                                                       .lazy_commit = 1,
                                                        .grows_down = 0});
       if (!result) return destroy_and_return(result.status(), thread);
       result = aspace.add_region("initrd", UserInitrdAddress, core::mem::get_initrd_vmo(),
@@ -106,7 +111,7 @@ Result<void> core::thread::create(const char* name, elf::Parser const& image, in
                                                           .writable = 0,
                                                           .executable = 0,
                                                           .shared = 1,
-                                                          .can_grow = 0,
+                                                          .lazy_commit = 0,
                                                           .grows_down = 0});
       if (!result) return destroy_and_return(result.status(), thread);
       result = aspace.add_region(
@@ -139,6 +144,7 @@ void core::thread::switch_to(Thread* other) {
    current_thread = other;
    current_thread_mut = other;
    platform::arch::write_ttbr0_el1(current_thread->aspace.l0_address());
+   platform::arch::write_tpidr_el0(other->tls_address);
    platform::arch::flush_tlb();
 }
 

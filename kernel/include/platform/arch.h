@@ -44,12 +44,6 @@ namespace platform::arch {
       asm volatile("MSR MAIR_EL1, %0" ::"r"(value)); //
    }
 
-   static inline uint64_t read_current_el() {
-      uint64_t value;
-      asm volatile("MRS %0, CurrentEL" : "=r"(value));
-      return (value >> 2);
-   }
-
    static inline uint64_t read_spsr_el1() {
       uint64_t value;
       asm volatile("MRS %0, SPSR_EL1" : "=r"(value));
@@ -86,6 +80,10 @@ namespace platform::arch {
 
    static inline void write_sctlr_el1(uint64_t value) {
       asm volatile("MSR SCTLR_EL1, %0" ::"r"(value));
+   }
+
+   static inline void write_tpidr_el0(uint64_t value) {
+      asm volatile("MSR TPIDR_EL0, %0" ::"r"(value));
    }
 
    /// @brief Disable interrupts by setting DAIFSet bits

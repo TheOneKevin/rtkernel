@@ -1,3 +1,5 @@
+#pragma once
+
 #include <cxx/format.h>
 
 #include "platform/platform.h"
@@ -13,7 +15,7 @@ namespace user {
          if (c == '\n' || (out_buf_ptr - stream_buffer) >= PrintBufferSize) {
             *out_buf_ptr = 0;
             out_buf_ptr = stream_buffer;
-            for(unsigned i = 0; i < PrintBufferSize && stream_buffer[i]; i++) {
+            for (unsigned i = 0; i < PrintBufferSize && stream_buffer[i]; i++) {
                while (PeripheralMemoryMap.UART0.FR->tx_fifo_full);
                PeripheralMemoryMap.UART0.DR->data = static_cast<uint8_t>(stream_buffer[i]);
             }
