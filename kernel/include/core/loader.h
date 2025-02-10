@@ -23,14 +23,4 @@ namespace loader {
       uint64_t zero_page_addr;
    };
 
-   /// @brief Device address range (physical)
-   constexpr Range DeviceRange(0xfe00'0000ULL, 0xfec00'000ULL);
-
-   /// @brief Kernel offset, right now just put at the HI memory start
-   constexpr auto KernelOffset = 0xffff'0000'00000000ULL;
-
-   /// @brief Kernel image start address, should be kept in sync with the
-   /// `linker.ld` description as well.
-   constexpr auto KernelStart = 0xffff'8000'00000000ULL;
-
 } // namespace loader

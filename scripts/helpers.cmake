@@ -64,6 +64,7 @@ function(add_user_program target_name)
       PROPERTIES
       RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
    )
+   # Add the USERSPACE define to the compilation
    target_compile_definitions(${target_name} PRIVATE USERSPACE)
    # Set compile and linker flags
    target_link_options(
@@ -75,6 +76,8 @@ function(add_user_program target_name)
       ${target_name} PRIVATE
       $<$<COMPILE_LANGUAGE:CXX>:${STANDARD_CXX_FLAGS}>
    )
+   # Link against the mimalloc library
+   target_link_libraries(${target_name} mimalloc)
    # Add this target to our global list
    get_property(targets GLOBAL PROPERTY USER_PROGRAM_TARGETS)
    list(APPEND targets ${target_name})

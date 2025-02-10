@@ -14,10 +14,6 @@
 
 using platform::exception::Frame;
 
-static const char* const syscalls_names[] = {
-      "THREAD_CREATE", "THREAD_MY_TID",  "THREAD_MY_PARENT_TID", "THREAD_YIELD", "THREAD_EXIT",
-      "THREAD_SEND",   "THREAD_RECEIVE", "THREAD_REPLY",         "UNKNOWN"};
-
 static const char* const exception_kind_names[] = {
       "Synchronous exception (current EL, SP0)", "IRQ exception (current EL, SP0)",
       "FIQ exception (current EL, SP0)", "SError exception (current EL, SP0)",
@@ -157,7 +153,39 @@ static void parse_mmu_abort_iss(uint64_t iss, bool is_data_abort, bool lower_el)
    }
 }
 
-[[noreturn]] static void handle_error(Frame* frame) {
+static bool handle_user_mem_fault(uint64_t iss) {
+   const auto dfsc = cxx::bits<5, 0>(iss);
+   const auto dfsc_hi = cxx::bits<5, 2>(dfsc);
+   const auto is_far_valid = (cxx::bits<10, 10>(iss) == 0);
+   const auto far = platform::arch::read_far_el1();
+
+   // We must have a valid FAR address
+   if (!is_far_valid) return false;
+   // Check if the DFSC code is a Translation fault @ 3rd level
+   if (dfsc_hi != 1 && dfsc_hi != 2) return false;
+   // Check the FAR address, see if the fault is anywhere near
+   for (auto region : core::thread::get_current_thread()->aspace) {
+      if (!region->flags().lazy_commit) continue;
+      auto range = region->range();
+      if (far >= range.start && far < range.end) {
+         if (!region->commit(far)) {
+            libkernel::log("Region [%s] from 0x%016X-0x%016X failed to commit\r\n", region->name(),
+                           region->range().start, region->range().end);
+            return false;
+         }
+         libkernel::log("Region [%s] commit 1 page at 0x%llX\r\n", region->name(), far);
+         return true;
+      }
+   }
+
+   // No region found to commit
+   return false;
+}
+
+[[noreturn]] static void handle_error(Frame* frame, uint64_t kind) {
+   const char* kind_name = exception_kind_names[cxx::min(kind, 16UL)];
+   libkernel::log("Illegal exception captured: %s\r\n", kind_name);
+
    const auto esr_el1 = platform::arch::read_esr_el1();
    const auto ec = cxx::bits<31, 26>(esr_el1);
    const auto iss = cxx::bits<24, 0>(esr_el1);
@@ -193,17 +221,10 @@ static void syscall_handler(uint16_t raw_id, Frame* frame) {
    using namespace core::syscalls;
    using ID = user::syscalls::ID;
 
-   uint16_t max_syscall_idx = 8;
-   libkernel::log("[Thread %lld] System call: %s\r\n", core::thread::current_thread()->user_tid,
-                  syscalls_names[cxx::min(raw_id, max_syscall_idx)]);
-
    if (raw_id >= static_cast<uint16_t>(ID::TOTAL_SYSCALL_COUNT)) {
       // FIXME(kevin): Invalid system call
       return;
    }
-
-   // Current thread is not running
-   core::thread::current_set_ready();
 
    switch (static_cast<ID>(raw_id)) {
       case ID::THREAD_CREATE:
@@ -234,9 +255,6 @@ static void syscall_handler(uint16_t raw_id, Frame* frame) {
       default:
          break;
    }
-
-   // preemptive scheduling
-   core::thread::schedule();
 }
 
 //===----------------------------------------------------------------------===//
@@ -244,14 +262,12 @@ static void syscall_handler(uint16_t raw_id, Frame* frame) {
 //===----------------------------------------------------------------------===//
 
 extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
-   const char* kind_name = exception_kind_names[8];
-   libkernel::log("%s\r\n", kind_name);
-
    // Grab the exception state from the ESR_EL1 register
    const auto esr = platform::arch::read_esr_el1();
    const auto ec = cxx::bits<31, 26>(esr);
    const auto iss = cxx::bits<24, 0>(esr);
 
+   // Determine the exception kind before handling
    if (ec == 0b010101) [[likely]] {
       // Before dispatching the system call handlers, save the thread context
       core::thread::save_thread_state(frame);
@@ -259,14 +275,15 @@ extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
       // After dispatching the system call handlers, restore the thread context
       core::thread::restore_thread_state(frame);
       return;
+   } else if (ec == 0b100100) {
+      // If the memory fault handler fails, we fallthrough to the base case
+      if (handle_user_mem_fault(iss)) return;
    }
 
    // Decode the exception based off the EC
-   handle_error(frame);
+   handle_error(frame, 8);
 }
 
 extern "C" [[noreturn]] void cpp_illegal_exc_handler(Frame* frame, uint64_t kind_code) {
-   const char* kind_name = exception_kind_names[cxx::min(kind_code, 16UL)];
-   libkernel::log("%s\r\n", kind_name);
-   handle_error(frame);
+   handle_error(frame, kind_code);
 }

@@ -76,6 +76,8 @@ namespace core::thread {
       State state;
       /// @brief Thread's entry address, here for ease of access
       uint64_t entry_address;
+      /// @brief Address for thread's fake TLS section, 0 if there is no TLS
+      uint64_t tls_address;
       /// @brief Saved thread state
       platform::exception::Frame saved_context;
       /// @brief The address space of the thread
@@ -115,6 +117,15 @@ namespace core::thread {
    void schedule();
 
    /**
+    * @brief Switches the current task to the `other` task. The user address
+    * space in `TTBR0` is also switched by this function, and the task address
+    * space is made visible.
+    *
+    * @param other
+    */
+   void switch_to(Thread* other);
+
+   /**
     * @brief Creates a new thread and adds it to the scheduling queue.
     *
     * @param name Name of the new thread, for debugging only.
@@ -131,60 +142,41 @@ namespace core::thread {
    void reply(int tid, void* reply, int replylen);
 
    /**
-    * @brief Set the current thread to be ready.
+    * @brief 
+    * 
     */
-   static inline void current_set_ready() {
-      extern Thread* current_thread_mut;
-      current_thread_mut->state = Thread::READY;
-   }
-
-   /**
-    * @brief Set the current return code for the current thread
-    *
-    * @param rc The return code
-    */
-   static inline void current_set_retcode(uint64_t rc) {
-      extern Thread* current_thread_mut;
-      current_thread_mut->set_retcode(rc);
+   static inline const Thread* get_current_thread() {
+      extern Thread* current_thread;
+      return current_thread;
    }
 
    /**
     * @brief Yields the current task.
     */
    static inline void current_yield() {
-      extern Thread* current_thread_mut;
+      extern Thread* current_thread;
       extern cxx::IntrusiveList<Thread> thread_ready_queue[MaxPriorityNum];
-      auto& curr_priority_queue = thread_ready_queue[current_thread_mut->priority];
-      assert(current_thread_mut == curr_priority_queue.first(),
+      auto& curr_priority_queue = thread_ready_queue[current_thread->priority];
+      assert(current_thread == curr_priority_queue.first(),
              "Current thread is not the first in the queue of its priority");
-      current_thread_mut->state = Thread::READY;
+      current_thread->state = Thread::READY;
       curr_priority_queue.pop_front();
-      curr_priority_queue.push_back(current_thread_mut);
+      curr_priority_queue.push_back(current_thread);
    }
 
    /**
     * @brief Exits the current task.
     */
    static inline void current_exit() {
-      extern Thread* current_thread_mut;
+      extern Thread* current_thread;
       extern cxx::IntrusiveList<Thread> thread_freelist;
       extern cxx::IntrusiveList<Thread> thread_ready_queue[MaxPriorityNum];
-      auto& curr_priority_queue = thread_ready_queue[current_thread_mut->priority];
-      assert(current_thread_mut == curr_priority_queue.first(),
+      auto& curr_priority_queue = thread_ready_queue[current_thread->priority];
+      assert(current_thread == curr_priority_queue.first(),
              "Current thread is not the first in the queue of its priority");
-      current_thread_mut->state = Thread::INVALID;
+      current_thread->state = Thread::INVALID;
       curr_priority_queue.pop_front();
-      thread_freelist.push_back(current_thread_mut);
-   }
-
-   /**
-    * @brief Get the read-only current thread pointer
-    *
-    * @return const Thread*
-    */
-   static inline const Thread* current_thread() {
-      extern Thread* current_thread_mut;
-      return current_thread_mut;
+      thread_freelist.push_back(current_thread);
    }
 
    /**
@@ -193,8 +185,8 @@ namespace core::thread {
     * @param frame The frame to save.
     */
    static inline void save_thread_state(platform::exception::Frame* frame) {
-      extern Thread* current_thread_mut;
-      cxx::memcpy(&(current_thread_mut->saved_context), frame, sizeof(platform::exception::Frame));
+      extern Thread* current_thread;
+      cxx::memcpy(&(current_thread->saved_context), frame, sizeof(platform::exception::Frame));
    }
 
    /**
@@ -203,8 +195,8 @@ namespace core::thread {
     * @param where The the per-task frame should be restored into.
     */
    static inline void restore_thread_state(platform::exception::Frame* where) {
-      extern Thread* current_thread_mut;
-      cxx::memcpy(where, &(current_thread_mut->saved_context), sizeof(platform::exception::Frame));
+      extern Thread* current_thread;
+      cxx::memcpy(where, &(current_thread->saved_context), sizeof(platform::exception::Frame));
    }
 
    /**
@@ -213,8 +205,8 @@ namespace core::thread {
     * @return platform::exception::Frame&
     */
    [[maybe_unused]] static inline platform::exception::Frame& get_context() {
-      extern Thread* current_thread_mut;
-      return current_thread_mut->saved_context;
+      extern Thread* current_thread;
+      return current_thread->saved_context;
    }
 
    /**
@@ -224,8 +216,8 @@ namespace core::thread {
     * @return const Thread*
     */
    [[maybe_unused]] static inline const Thread* get_thread_by_id(int64_t tid) {
-      extern Thread* thread_pool_head;
-      return thread_pool_head + tid;
+      extern Thread* thread_pool;
+      return thread_pool + tid;
    }
 
 } // namespace core::thread

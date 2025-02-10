@@ -3,9 +3,11 @@
 #include <cxx/new.h>
 #include <cxx/string.h>
 #include <cxx/units.h>
+#include <cxx/util.h>
 #include <libkernel/assert.h>
 #include <libkernel/print.h>
 
+#include "core/constants.h"
 #include "core/loader.h"
 #include "core/slab.h"
 #include "core/thread.h"
@@ -38,15 +40,15 @@ static inline uint64_t page_to_paddr(Page* p) {
 void core::mem::init(loader::LoaderData& args) {
    // Since the freelist is with loader addresses, we need to re-create
    // the freelist so the addresses are now within the kernel aspace.
-   pfndb_arr_start = reinterpret_cast<Page*>(args.pfndb_range.start + loader::KernelOffset);
-   pfndb_arr_end = reinterpret_cast<Page*>(args.pfndb_range.end + loader::KernelOffset);
+   pfndb_arr_start = reinterpret_cast<Page*>(args.pfndb_range.start + KernelOffset);
+   pfndb_arr_end = reinterpret_cast<Page*>(args.pfndb_range.end + KernelOffset);
    n_freePages = 0;
    n_totalPages = 0;
    InitrdVmo = PageList{};
    DeviceVmo = PageList{};
    for (auto* page = pfndb_arr_start; page != pfndb_arr_end; page++) {
       const auto paddr = page_to_paddr(page);
-      if (paddr >= loader::DeviceRange.start && paddr < loader::DeviceRange.end) {
+      if (paddr >= DeviceRange.start && paddr < DeviceRange.end) {
          DeviceVmo.push_back(page);
          page->flags = 1;
       } else if (paddr >= args.initrd_range.start && paddr < args.initrd_range.end) {
@@ -137,10 +139,33 @@ void Region::dump() const {
    flags[2] = flags_.executable ? 'X' : '-';
    char const* type = flags_.shared ? "Shared" : flags_.is_device ? "Device" : "Normal";
    char const* grows =
-         flags_.can_grow ? (flags_.grows_down ? "Can grow down" : "Can grow") : "Fixed";
+         flags_.lazy_commit ? (flags_.grows_down ? "Can grow down" : "Can grow") : "Fixed";
    libkernel::log("Region [%s]\r\n", name_);
    libkernel::log(" -> Range 0x%lX-0x%lX (0x%lX bytes)\r\n", base_, base_ + size_, size_);
    libkernel::log(" -> Flags (RWX): %s, Type: %s, %s\r\n", flags, type, grows);
+}
+
+Result<void> Region::commit(uint64_t address) {
+   if (!(address >= base_ && address < base_ + size_)) return E::INVALID;
+   if (!flags_.lazy_commit) return E::INVALID;
+   PageList pages;
+   auto phys = core::mem::alloc_page(pages);
+   if (!phys) return phys.status();
+   auto virt = cxx::align_down(address, 4_KiB);
+   auto res = map(virt,
+                  PageDescriptor{.valid = 1,
+                                 .attr_index = 1,
+                                 .ap = 0b01,
+                                 .phys_addr = phys.unwrap() / 4_KiB,
+                                 .uxn_table = 1},
+                  aspace_->mmu_pages_);
+   if (!res) {
+      free_pages(cxx::move(pages));
+      return res.status();
+   }
+   pages_->append(cxx::move(pages));
+   platform::arch::flush_tlb_at(virt);
+   return E::OK;
 }
 
 AddressSpace::AddressSpace(Page* l0table)
@@ -152,7 +177,7 @@ void AddressSpace::activate() {
    assert(&(thread::current_thread()->aspace) == this);
    for (auto region : regions_) {
       // 1. If the region grows down, allocate the last page first
-      const auto grows_down = region->flags_.can_grow && region->flags_.grows_down;
+      const auto grows_down = region->flags_.lazy_commit && region->flags_.grows_down;
       auto addr = !grows_down ? region->base_ : region->base_ + region->size_ - 4_KiB;
       // 2. Dump the region
       region->dump();
@@ -186,7 +211,7 @@ Result<Region*> AddressSpace::add_region(char const* name, uint64_t base, uint64
    // 1. Adjust the flags for the region
    flags.shared = 0;
    if (flags.writable) flags.readable = 1;
-   if (!flags.can_grow) flags.grows_down = 0;
+   if (!flags.lazy_commit) flags.grows_down = 0;
    // 2a. Allocate the region object
    Region* region;
    {
@@ -202,7 +227,7 @@ Result<Region*> AddressSpace::add_region(char const* name, uint64_t base, uint64
       pages = new (buf.unwrap()) PageList();
    }
    // 2c. Calculate + allocate the pages needed for the region
-   const auto n_pages = flags.can_grow ? 1 : size / 4_KiB;
+   const auto n_pages = flags.lazy_commit ? 1 : size / 4_KiB;
    for (auto i = 0UL; i < n_pages; i++) {
       auto res = alloc_page(*pages);
       if (!res) {
@@ -214,15 +239,16 @@ Result<Region*> AddressSpace::add_region(char const* name, uint64_t base, uint64
    }
    // 3. Populate the region object and register it
    region->pages_ = pages;
+   region->aspace_ = this;
    regions_.push_back(region);
    return region;
 }
 
-Result<Region*> AddressSpace::add_region(char const* name, uint64_t base, PageList const* vmo,
+Result<Region*> AddressSpace::add_region(char const* name, uint64_t base, PageList* vmo,
                                          Region::Flags flags) {
    // 1. Adjust the flags for the region
    flags.shared = 1;
-   flags.can_grow = 0;
+   flags.lazy_commit = 0;
    flags.grows_down = 0;
    if (flags.writable) flags.readable = 1;
    // 2. Allocate the region object
@@ -235,6 +261,7 @@ Result<Region*> AddressSpace::add_region(char const* name, uint64_t base, PageLi
    }
    // 3. Populate the region object and register it
    region->pages_ = vmo;
+   region->aspace_ = this;
    regions_.push_back(region);
    return region;
 }

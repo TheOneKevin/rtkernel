@@ -17,6 +17,10 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/options.cmake)
 # Set up the compiler toolchain and compilation flags
 include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
 
+# Include FetchContent but let us do things manually
+include(FetchContent)
+cmake_policy(SET CMP0169 OLD)
+
 ################################################################################
 # Define some shared variables
 ################################################################################
@@ -47,6 +51,7 @@ add_executable(rtkernel "")
 include(${CMAKE_CURRENT_SOURCE_DIR}/loader/build.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/build.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/userspace/build.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/lib/mimalloc/build.cmake)
 
 add_custom_target(
    rtloader.img ALL

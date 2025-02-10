@@ -5,6 +5,7 @@
 #include <libkernel/print.h>
 #include <tar/tar.h>
 
+#include "core/constants.h"
 #include "core/loader.h"
 #include "loader.h"
 #include "platform/arch.h"
@@ -33,8 +34,7 @@ namespace platform {
 [[maybe_unused]] static void dump_elf_sections(elf::Parser const& krn) {
    for (elf64_half_t i = 0; i < krn.img->e_shnum; i++) {
       libkernel::out("Section %13s Offset 0x%08llX Address 0x%016llX\r\n",
-                     krn.get_section_name(&krn.shdr[i]),
-                     krn.shdr[i].sh_offset,
+                     krn.get_section_name(&krn.shdr[i]), krn.shdr[i].sh_offset,
                      krn.shdr[i].sh_addr);
    }
 }
@@ -58,12 +58,8 @@ static uint64_t load_kernel_elf(elf::Parser const& krn, PageList& out) {
       Range p(p_start, p_start + ph.p_filesz);
       PageDescriptor pd{.valid = 1, .attr_index = 1, .ap = ap, .phys_addr = 0, .pxn_table = xn};
       libkernel::log("Mapping %012s at 0x%06llX-0x%06llX to 0x%016llX-0x%016llX (%s)\r\n",
-                     krn.get_section_name(krn.find_section_by_va(ph.p_vaddr)),
-                     p.start,
-                     p.end,
-                     v.start,
-                     v.end,
-                     elf_ph_flags[ph.p_flags > 8 ? 0 : ph.p_flags]);
+                     krn.get_section_name(krn.find_section_by_va(ph.p_vaddr)), p.start, p.end,
+                     v.start, v.end, elf_ph_flags[ph.p_flags > 8 ? 0 : ph.p_flags]);
       // d. Check the section alignment constraints
       assert(v.start == cxx::align_down(v.start, 4_KiB),
              "Program section not aligned - all sections must be page-aligned");
@@ -85,17 +81,14 @@ extern "C" [[noreturn]] void loader_main() {
    uint8_t const* initrd_end = &loader_end_;
    void const* kernel_image = nullptr;
    for (auto& file : tar::Parser{&loader_end_}) {
-      if(file.size == 0) continue;
+      if (file.size == 0) continue;
       libkernel::log(
             "\r\n"
             "     NAME = %s\r\n"
             "     SIZE = %lld bytes\r\n"
             " OCT_SIZE = %s\r\n"
             "    MAGIC = %s\r\n",
-            file.header->name,
-            file.size,
-            file.header->size,
-            file.header->magic);
+            file.header->name, file.size, file.header->size, file.header->magic);
       if (!cxx::strcmp("rtkernel.elf", file.header->name)) kernel_image = file.file;
       initrd_end = file.end;
       // FIXME(kevin): Check integrity of the file, then find the kernel ELF
@@ -119,7 +112,7 @@ extern "C" [[noreturn]] void loader_main() {
    auto entry = load_kernel_elf(parsed_elf, KernelPages);
    libkernel::log("Kernel entry point at 0x%016llX\r\n", entry);
    // 5. Allocate the kernel stack page + guard page + zero page
-   const auto stack_va = loader::KernelStart - 4_KiB;
+   const auto stack_va = core::KernelStart - 4_KiB;
    const auto stack_pa = loader::alloc_page_phys(KernelPages);
    loader::map(stack_va - 4_KiB,
                PageDescriptor{
