@@ -91,7 +91,7 @@ namespace core::thread {
       cxx::IntrusiveList<NodeTid> mailbox;
 
       /// @brief Default constructor for the thread
-      Thread(mem::Page* l0, uint64_t priority);
+      Thread(mem::Page* l0, uint64_t priority, State state = State::NEW);
       /// @brief Default destructor for the thread
       ~Thread() = default;
 
@@ -112,71 +112,63 @@ namespace core::thread {
    void init();
 
    /**
-    * @brief Invoke the scheduler to decide which task to switch to next.
-    */
-   void schedule();
-
-   /**
-    * @brief Switches the current task to the `other` task. The user address
-    * space in `TTBR0` is also switched by this function, and the task address
-    * space is made visible.
-    *
-    * @param other
-    */
-   void switch_to(Thread* other);
-
-   /**
     * @brief Creates a new thread and adds it to the scheduling queue.
     *
     * @param name Name of the new thread, for debugging only.
     * @param image The ELF image for the thread to load.
     * @param priority The priority of the new thread.
-    * @return Returns `E::OK` with the tid of created thread if it succeeds
+    * @return Returns the `tid` of created thread if it succeeds
     */
    Result<int64_t> create(const char* name, void* image_ptr, int priority);
 
-   void send(int tid, const char* msg, int msglen, char* reply, int replylen);
-
-   void receive(int* tid, char* msg, int msglen);
-
-   void reply(int tid, void* reply, int replylen);
+   /**
+    * @brief Remove `thread` from the ready queue and put it back to the freelist.
+    *
+    * @param thread The thread to exit.
+    */
+   void exit(Thread* thread);
 
    /**
-    * @brief 
-    * 
+    * @brief Invoke the scheduler to decide which task to switch to next. Return
+    * the pointer of the old thread.
+    *
+    * @return Thread*
     */
-   static inline const Thread* get_current_thread() {
+   Thread* schedule();
+
+   /**
+    * @brief Switches the current task to the `other` task. The user address
+    * space in `TTBR0` is also switched by this function, and the task address
+    * space is made visible. Return the pointer of the old thread.
+    *
+    * @param other
+    * @return Thread*
+    */
+   Thread* switch_to(Thread* other);
+
+   /**
+    * @brief Add `thread` back to the end of the ready queue of its priority.
+    *
+    * @param thread The thread to add back to the ready queue.
+    */
+   void add_back_to_ready_queue(Thread* thread);
+
+   /**
+    * @brief Get the thread pointer by tid.
+    *
+    * @param tid
+    * @return Thread*
+    */
+   Thread* get_thread_by_tid(int64_t tid);
+
+   /**
+    * @brief Get the pointer of the current thread.
+    *
+    * @return Thread*
+    */
+   static inline Thread* get_current_thread() {
       extern Thread* current_thread;
       return current_thread;
-   }
-
-   /**
-    * @brief Yields the current task.
-    */
-   static inline void current_yield() {
-      extern Thread* current_thread;
-      extern cxx::IntrusiveList<Thread> thread_ready_queue[MaxPriorityNum];
-      auto& curr_priority_queue = thread_ready_queue[current_thread->priority];
-      assert(current_thread == curr_priority_queue.first(),
-             "Current thread is not the first in the queue of its priority");
-      current_thread->state = Thread::READY;
-      curr_priority_queue.pop_front();
-      curr_priority_queue.push_back(current_thread);
-   }
-
-   /**
-    * @brief Exits the current task.
-    */
-   static inline void current_exit() {
-      extern Thread* current_thread;
-      extern cxx::IntrusiveList<Thread> thread_freelist;
-      extern cxx::IntrusiveList<Thread> thread_ready_queue[MaxPriorityNum];
-      auto& curr_priority_queue = thread_ready_queue[current_thread->priority];
-      assert(current_thread == curr_priority_queue.first(),
-             "Current thread is not the first in the queue of its priority");
-      current_thread->state = Thread::INVALID;
-      curr_priority_queue.pop_front();
-      thread_freelist.push_back(current_thread);
    }
 
    /**
@@ -184,7 +176,7 @@ namespace core::thread {
     *
     * @param frame The frame to save.
     */
-   static inline void save_thread_state(platform::exception::Frame* frame) {
+   [[maybe_unused]] static inline void save_thread_state(platform::exception::Frame* frame) {
       extern Thread* current_thread;
       cxx::memcpy(&(current_thread->saved_context), frame, sizeof(platform::exception::Frame));
    }
@@ -194,30 +186,9 @@ namespace core::thread {
     *
     * @param where The the per-task frame should be restored into.
     */
-   static inline void restore_thread_state(platform::exception::Frame* where) {
+   [[maybe_unused]] static inline void restore_thread_state(platform::exception::Frame* where) {
       extern Thread* current_thread;
       cxx::memcpy(where, &(current_thread->saved_context), sizeof(platform::exception::Frame));
-   }
-
-   /**
-    * @brief Get the current thread's mutable context object
-    *
-    * @return platform::exception::Frame&
-    */
-   [[maybe_unused]] static inline platform::exception::Frame& get_context() {
-      extern Thread* current_thread;
-      return current_thread->saved_context;
-   }
-
-   /**
-    * @brief Get the read-only thread pointer by the thread ID
-    *
-    * @param tid
-    * @return const Thread*
-    */
-   [[maybe_unused]] static inline const Thread* get_thread_by_id(int64_t tid) {
-      extern Thread* thread_pool;
-      return thread_pool + tid;
    }
 
 } // namespace core::thread

@@ -174,7 +174,7 @@ AddressSpace::AddressSpace(Page* l0table)
 }
 
 void AddressSpace::activate() {
-   assert(&(thread::current_thread()->aspace) == this);
+   assert(&(thread::get_current_thread()->aspace) == this);
    for (auto region : regions_) {
       // 1. If the region grows down, allocate the last page first
       const auto grows_down = region->flags_.lazy_commit && region->flags_.grows_down;

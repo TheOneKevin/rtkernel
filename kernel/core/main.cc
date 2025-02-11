@@ -57,7 +57,7 @@ extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
    void* init_file_ptr = nullptr;
    for (auto& file : tar::Parser{rd}) {
       // FIXME(kevin): Do we hard code this?
-      if (!cxx::strcmp(file.header->name, "bin/k2_rps_main.elf")) {
+      if (!cxx::strcmp(file.header->name, "bin/init.elf")) {
          init_file_ptr = file.file;
          init_file_name = file.header->name;
          break;
@@ -73,8 +73,8 @@ extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
 
    libkernel::log("Init thread %d created successfully\r\n", thread_result.unwrap());
    libkernel::log("Hand-off to user process now...\r\n");
-   auto entry = core::thread::current_thread()->entry_address;
-   auto sp = core::thread::current_thread()->saved_context.sp_elx;
+   auto entry = core::thread::get_current_thread()->entry_address;
+   auto sp = core::thread::get_current_thread()->saved_context.sp_elx;
    jump_to_el1(entry, sp);
 
    // In case the jump fails, the system will panic
