@@ -36,4 +36,5 @@ target_link_options(
 target_compile_options(
    rtkernel PRIVATE
    $<$<COMPILE_LANGUAGE:CXX>:${STANDARD_CXX_FLAGS}>
+   -mgeneral-regs-only
 )

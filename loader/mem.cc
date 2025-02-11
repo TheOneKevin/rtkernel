@@ -161,10 +161,18 @@ void loader::bootstrap_paging() {
    write_tcr_el1(
          // Set TG1 = 0b10 => 4KB graunlarity for TTBR1
          (0b10ULL << 30) |
+         // ORGN1 = 0b01 => Normal, Outer WB RA WA Cacheable
+         (0b01 << 26) |
+         // IRGN1 = 0b01 => Normal, Outer WB RA WA Cacheable
+         (0b01 << 24) |
          // Set T1SZ = 16 => 48bit virtual address for TTBR0
          (0b10000ULL << 16) |
          // Set TG0 = 0b00 => 4KB graunlarity for TTBR0
          (0b00ULL << 14) |
+         // ORGN0 = 0b01 => Normal, Outer WB RA WA Cacheable
+         (0b01 << 10) |
+         // IRGN0 = 0b01 => Normal, Outer WB RA WA Cacheable
+         (0b01 << 8) |
          // Set T0SZ = 16 => 48bit virtual address for TTBR0
          (0b10000ULL));
    libkernel::log("TCR_EL1 = 0x%016llX\r\n", read_tcr_el1());

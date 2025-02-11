@@ -135,7 +135,14 @@ extern "C" [[noreturn]] void loader_main() {
    // 6. Since no more pages are being allocated, we can free all the loader pages
    for (auto page : LoaderPages) page->flags = 0;
    // 7a. Enable paging now
-   platform::arch::write_sctlr_el1(1);
+   auto sctlr = platform::arch::read_sctlr_el1() |
+                // Enable I-Cache
+                (1 << 12) |
+                // Enable D-Cache
+                (1 << 2) |
+                // Enable MMU
+                (1 << 0);
+   platform::arch::write_sctlr_el1(sctlr);
    libkernel::log("Hello from paging!\r\n");
    // 7b. Jump into the kernel!
    const auto arg0 = reinterpret_cast<uint64_t>(&gLoaderData);
