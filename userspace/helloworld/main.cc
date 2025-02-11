@@ -1,3 +1,4 @@
+#include <cxx/hash_map.h>
 #include <cxx/type_traits.h>
 #include <mimalloc/mimalloc.h>
 #include <user/print.h>
@@ -42,4 +43,22 @@ void main() {
 
    user::rpc::server server{};
    server.add_handler<my_rpc_function>();
+
+   cxx::HashMap<const char*, int, 32> map;
+   map.insert("hello", 1);
+   map.insert("world", 2);
+   map.insert("foo", 3);
+   user::print("map[\"hello\"] = %d\r\n", map.find("hello")->value);
+   user::print("map[\"world\"] = %d\r\n", map.find("world")->value);
+   user::print("map[\"foo\"] = %d\r\n", map.find("foo")->value);
+
+   map.insert("hello", 4);
+   user::print("map[\"hello\"] = %d\r\n", map.find("hello")->value);
+
+   map.remove("foo");
+   if (map.find("foo") == nullptr) {
+      user::print("map[\"foo\"] was removed\r\n");
+   } else {
+      user::print("Error: map[\"foo\"] was not removed\r\n");
+   }
 }

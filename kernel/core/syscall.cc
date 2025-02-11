@@ -46,6 +46,7 @@ void core::syscalls::Create(int priority, uint64_t entry) {
    } else {
       current->set_retcode(new_tid_r.unwrap());
    }
+   add_back_to_ready_queue(schedule());
 }
 
 void core::syscalls::MyTid() {
@@ -196,8 +197,7 @@ void core::syscalls::Reply(int tid, void* reply, int replylen) {
       caller->set_retcode(static_cast<uint64_t>(-1));
       return;
    }
-   if (sender->ipc.state != Ipc::State::AWAIT_REPLY ||
-       sender->ipc.send.receiver != caller) {
+   if (sender->ipc.state != Ipc::State::AWAIT_REPLY || sender->ipc.send.receiver != caller) {
       caller->set_retcode(static_cast<uint64_t>(-2));
       return;
    }

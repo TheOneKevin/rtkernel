@@ -204,6 +204,7 @@ void core::thread::exit(Thread* thread) {
 }
 
 Thread* core::thread::schedule() {
+   // FIXME(frank): Is current_thread involved for this scheduling?
    // Find the first thread from the highest-priority non-empty queue
    Thread* next_thread = nullptr;
    for (int i = 0; i < MaxPriorityNum; ++i) {
