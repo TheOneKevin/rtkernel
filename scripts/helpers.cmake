@@ -75,6 +75,7 @@ function(add_user_program target_name)
    target_compile_options(
       ${target_name} PRIVATE
       $<$<COMPILE_LANGUAGE:CXX>:${STANDARD_CXX_FLAGS}>
+      -mgeneral-regs-only
    )
    # Link against the mimalloc library
    target_link_libraries(${target_name} mimalloc)

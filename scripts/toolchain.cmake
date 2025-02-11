@@ -61,7 +61,7 @@ set(STANDARD_CXX_FLAGS
    # Disable RTTI and C++ Exceptions
    -fno-rtti -fno-exceptions
    # Disable general architecture features
-   -fno-omit-frame-pointer -fno-stack-protector -mno-red-zone -mgeneral-regs-only
+   -fno-omit-frame-pointer -fno-stack-protector -mno-red-zone
    # Extra linking options
    -fno-pie -static
    # Emit and keep debug symbols

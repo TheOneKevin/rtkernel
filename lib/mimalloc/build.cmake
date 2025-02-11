@@ -46,4 +46,5 @@ target_compile_options(
    mimalloc PRIVATE
    $<$<COMPILE_LANGUAGE:CXX>:${STANDARD_CXX_FLAGS}>
    -Wno-c++11-narrowing -Wno-unused-function
+   -mcpu=cortex-a72+fp
 )

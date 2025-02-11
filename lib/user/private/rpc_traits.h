@@ -1,0 +1,84 @@
+#include <cxx/array.h>
+#include <cxx/string_view.h>
+#include <cxx/type_traits.h>
+#include <cxx/utility.h>
+#include <stddef.h>
+
+namespace user::internal {
+   template <size_t... Idxs>
+   constexpr auto substring_as_array(cxx::string_view str, cxx::index_sequence<Idxs...>) {
+      return cxx::array{str[Idxs]...};
+   }
+
+   template <typename T>
+   constexpr auto type_name_array() {
+      constexpr auto prefix = cxx::string_view{"[T = "};
+      constexpr auto suffix = cxx::string_view{"]"};
+      constexpr auto function = cxx::string_view{__PRETTY_FUNCTION__};
+      constexpr auto start = function.find(prefix) + prefix.size();
+      constexpr auto end = function.rfind(suffix);
+      static_assert(start < end);
+      constexpr auto name = function.substr(start, (end - start));
+      return substring_as_array(name, cxx::make_index_sequence<name.size()>{});
+   }
+
+   template <typename T>
+   struct type_name_holder {
+      static inline constexpr auto value = type_name_array<T>();
+   };
+
+   template <typename T>
+   constexpr auto type_name() -> cxx::string_view {
+      constexpr auto& value = type_name_holder<T>::value;
+      return cxx::string_view{value.data(), value.size()};
+   }
+
+   // Type trait to check if types are compatible (can be converted)
+   template <typename From, typename To>
+   using is_compatible = cxx::is_convertible<cxx::remove_cvref_t<From>, cxx::remove_cvref_t<To>>;
+
+   // Primary template for function traits
+   template <typename T>
+   struct function_traits;
+
+   // Specialization for regular functions
+   template <typename R, typename... Args>
+   struct function_traits<R (*)(Args...)> {
+      using return_type = R;
+      using args_tuple = cxx::tuple<Args...>;
+      static constexpr size_t arity = sizeof...(Args);
+
+      template <size_t N>
+      using arg_type = cxx::tuple_element_t<N, args_tuple>;
+   };
+
+   // Specialization for member functions
+   template <class C, typename R, typename... Args>
+   struct function_traits<R (C::*)(Args...)> : function_traits<R (*)(C*, Args...)> {};
+
+   // Specialization for const member functions
+   template <class C, typename R, typename... Args>
+   struct function_traits<R (C::*)(Args...) const> : function_traits<R (*)(C const*, Args...)> {};
+
+   // Helper to check if all argument types are compatible
+   template <typename U, typename V, size_t... I>
+   constexpr bool are_args_compatible_impl(cxx::index_sequence<I...>) {
+      return (is_compatible<cxx::tuple_element_t<I, U>, cxx::tuple_element_t<I, V>>::value && ...);
+   }
+
+   // Checks if the two tuples of argument types are compatible
+   template <typename U, typename V>
+   constexpr bool are_args_compatible() {
+      static_assert(cxx::tuple_size_v<U> == cxx::tuple_size_v<V>, "Argument count mismatch");
+      return are_args_compatible_impl<U, V>(cxx::make_index_sequence<cxx::tuple_size_v<U>>{});
+   }
+
+   // Decays the type of the functor `V` into it's non-ref non-ptr type
+   template <auto V>
+   using decay_functor = typename cxx::remove_pointer_t<cxx::decay_t<decltype(V)>>;
+
+   // Checks if the given `V` has type of a functor
+   template <auto V>
+   concept is_function_pointer = cxx::is_function_v<decay_functor<V>> ||
+                                 cxx::is_member_function_pointer_v<decay_functor<V>>;
+} // namespace user::internal

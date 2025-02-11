@@ -3,47 +3,30 @@
 // A lot of the functions are re-implementations from libcxx
 // ref: https://github.com/llvm-mirror/libcxx
 
+#include <cxx/__internal/integral_constant.h>
+
 namespace cxx {
 
-   namespace internal {
-      template <class T, T v>
-      struct integral_constant {
-         static constexpr const T value = v;
-      };
-      template <bool B>
-      using bool_constant = integral_constant<bool, B>;
-      template <class T>
-      T&& __declval(int) {}
-      template <class T>
-      T __declval(long) {}
-   } // namespace internal
+   /*===-------------------------------------------------------------------===*/
+   // is_same, is_same_v
 
-   typedef internal::bool_constant<true> true_type;
-   typedef internal::bool_constant<false> false_type;
-   template <typename...>
-   using void_t = void;
+   template <class _Tp, class _Up>
+   struct is_same : integral_constant<bool, __is_same(_Tp, _Up)> {};
 
-   template <class T, class U>
-   struct is_same : public false_type {};
-   template <class T>
-   struct is_same<T, T> : public true_type {};
-   template <class T, class U>
-   inline constexpr bool is_same_v = is_same<T, U>::value;
+   template <class _Tp, class _Up>
+   inline constexpr bool is_same_v = __is_same(_Tp, _Up);
 
-   template <class T>
-   decltype(internal::__declval<T>(0)) declval() noexcept {}
+   /*===-------------------------------------------------------------------===*/
+   // is_constructible
 
-   template <class, class T, class... Args>
-   struct is_constructible_ : false_type {};
+   template <class _Tp, class... _Args>
+   struct is_constructible : public integral_constant<bool, __is_constructible(_Tp, _Args...)> {};
 
-   template <class T, class... Args>
-   struct is_constructible_<void_t<decltype(T(declval<Args>()...))>, T, Args...> : true_type {};
+   template <class _Tp, class... _Args>
+   inline constexpr bool is_constructible_v = __is_constructible(_Tp, _Args...);
 
-   template <class T, class... Args>
-   using is_constructible = is_constructible_<void_t<>, T, Args...>;
-
-   template <class T, class... Args>
-   inline constexpr bool is_constructible_v = is_constructible<T, Args...>::value;
+   /*===-------------------------------------------------------------------===*/
+   // enable_if, always_false
 
    template <bool, class T = void>
    struct enable_if {};
@@ -52,13 +35,12 @@ namespace cxx {
       typedef T type;
    };
 
-   template <class T, class M>
-   M get_member_type(M T::*);
-
    template <class... T>
    struct always_false : cxx::false_type {};
 
+   /*===-------------------------------------------------------------------===*/
    // conditional
+
    template <bool B, class T, class F>
    struct conditional {
       typedef T type;
@@ -70,13 +52,17 @@ namespace cxx {
    template <bool B, class T, class F>
    using conditional_t = typename conditional<B, T, F>::type;
 
+   /*===-------------------------------------------------------------------===*/
    // is_base_of
+
    template <class B, class D>
-   struct is_base_of : public internal::integral_constant<bool, __is_base_of(B, D)> {};
+   struct is_base_of : public integral_constant<bool, __is_base_of(B, D)> {};
    template <class B, class D>
    inline constexpr bool is_base_of_v = is_base_of<B, D>::value;
 
+   /*===-------------------------------------------------------------------===*/
    // is_instance
+
    template <class, template <class...> class>
    struct is_instance : public false_type {};
    template <class T, template <class...> class U>
@@ -84,68 +70,137 @@ namespace cxx {
    template <class T, template <class...> class U>
    inline constexpr bool is_instance_v = is_instance<T, U>::value;
 
+   /*===-------------------------------------------------------------------===*/
    // is_class
+
    template <class T>
-   struct is_class : public internal::integral_constant<bool, __is_class(T)> {};
+   struct is_class : public integral_constant<bool, __is_class(T)> {};
    template <class T>
    inline constexpr bool is_class_v = is_class<T>::value;
 
+   /*===-------------------------------------------------------------------===*/
    // has_virtual_destructor
+
    template <class T>
-   struct has_virtual_destructor
-         : public internal::integral_constant<bool, __has_virtual_destructor(T)> {};
+   struct has_virtual_destructor : public integral_constant<bool, __has_virtual_destructor(T)> {};
    template <class T>
    inline constexpr bool has_virtual_destructor_v = has_virtual_destructor<T>::value;
 
-   // is_integral
-   template <class T>
-   struct is_integral : public false_type {};
-   template <>
-   struct is_integral<bool> : public true_type {};
-   template <>
-   struct is_integral<char> : public true_type {};
-   template <>
-   struct is_integral<signed char> : public true_type {};
-   template <>
-   struct is_integral<unsigned char> : public true_type {};
-   template <>
-   struct is_integral<wchar_t> : public true_type {};
-   template <>
-   struct is_integral<short> : public true_type {};
-   template <>
-   struct is_integral<unsigned short> : public true_type {};
-   template <>
-   struct is_integral<int> : public true_type {};
-   template <>
-   struct is_integral<unsigned int> : public true_type {};
-   template <>
-   struct is_integral<long> : public true_type {};
-   template <>
-   struct is_integral<unsigned long> : public true_type {};
-   template <>
-   struct is_integral<long long> : public true_type {};
-   template <>
-   struct is_integral<unsigned long long> : public true_type {};
-   template <class T>
-   inline constexpr bool is_integral_v = is_integral<T>::value;
+   /*===-------------------------------------------------------------------===*/
+   // remove_reference
 
-   /*===----------------------------------------------------------------------===*/
-   // ref: ??? (I forgot where I got this from)
-
-   template <class T>
+   template <class _Tp>
    struct remove_reference {
-      typedef T type;
-   };
-   template <class T>
-   struct remove_reference<T&> {
-      typedef T type;
-   };
-   template <class T>
-   struct remove_reference<T&&> {
-      typedef T type;
+      using type = __remove_reference_t(_Tp);
    };
 
-   /*===----------------------------------------------------------------------===*/
+   template <class _Tp>
+   using remove_reference_t = __remove_reference_t(_Tp);
+
+   /*===-------------------------------------------------------------------===*/
+   // is_trivially_destructible
+
+   template <class T>
+   struct is_trivially_destructible
+         : public integral_constant<bool, __is_trivially_destructible(T)> {};
+
+   /*===-------------------------------------------------------------------===*/
+   // is_array
+
+   template <class T>
+   struct is_array : integral_constant<bool, __is_array(T)> {};
+
+   /*===-------------------------------------------------------------------===*/
+   // remove_cv
+
+   template <class T>
+   struct remove_cv {
+      using type = __remove_cv(T);
+   };
+
+   /*===-------------------------------------------------------------------===*/
+   // remove_extent
+
+   template <class _Tp>
+   struct remove_extent {
+      using type = __remove_extent(_Tp);
+   };
+
+   /*===-------------------------------------------------------------------===*/
+   // add_pointer, add_pointer_t
+
+   template <class _Tp>
+   using __add_pointer_t = __add_pointer(_Tp);
+
+   template <class _Tp>
+   using add_pointer_t = __add_pointer_t<_Tp>;
+
+   template <class _Tp>
+   struct add_pointer {
+      using type = __add_pointer_t<_Tp>;
+   };
+
+   /*===-------------------------------------------------------------------===*/
+   // remove_pointer, remove_pointer_t
+
+   template <class _Tp>
+   struct remove_pointer {
+      using type = __remove_pointer(_Tp);
+   };
+
+   template <class _Tp>
+   using remove_pointer_t = __remove_pointer(_Tp);
+
+   /*===-------------------------------------------------------------------===*/
+   // is_function, is_function_v
+
+   template <class _Tp>
+   struct is_function : integral_constant<bool, __is_function(_Tp)> {};
+
+   template <class _Tp>
+   inline constexpr bool is_function_v = __is_function(_Tp);
+
+   /*===-------------------------------------------------------------------===*/
+   // is_member_function_pointer
+
+   template <class _Tp>
+   struct is_member_function_pointer : integral_constant<bool, __is_member_function_pointer(_Tp)> {
+   };
+
+   template <class _Tp>
+   inline constexpr bool is_member_function_pointer_v = __is_member_function_pointer(_Tp);
+
+   /*===-------------------------------------------------------------------===*/
+   // is_convertible, is_convertible_v
+
+   template <class _T1, class _T2>
+   struct is_convertible : public integral_constant<bool, __is_convertible(_T1, _T2)> {};
+
+   template <class _From, class _To>
+   inline constexpr bool is_convertible_v = __is_convertible(_From, _To);
+
+   /*===-------------------------------------------------------------------===*/
+   // remove_cvref, remove_cvref_t
+
+   template <class _Tp>
+   struct remove_cvref {
+      using type = __remove_cvref(_Tp);
+   };
+
+   template <class _Tp>
+   using remove_cvref_t = typename remove_cvref<_Tp>::type;
+
+   /*===-------------------------------------------------------------------===*/
+   // type_identity
+
+   template <class _Tp>
+   struct type_identity {
+      typedef _Tp type;
+   };
+   template <class _Tp>
+   using type_identity_t = typename type_identity<_Tp>::type;
+
+   /*===-------------------------------------------------------------------===*/
    // ref: https://en.cppreference.com/w/cpp/experimental/is_detected
 
    namespace internal {
@@ -183,20 +238,33 @@ namespace cxx {
    template <class Expected, template <class...> class Op, class... Args>
    inline constexpr bool is_detected_exact_v = is_detected_exact<Expected, Op, Args...>::value;
 
-   /*===----------------------------------------------------------------------===*/
-   // Determines if T is a complete type. Requires clang-13 or later.
-   // ref: https://devblogs.microsoft.com/oldnewthing/20190710-00/?p=102678
+   /*===-------------------------------------------------------------------===*/
+   // is_type_complete
 
+   /// @brief
+   /// Determines if `T` is a complete type. Requires clang-13 or later.
+   /// ref: https://devblogs.microsoft.com/oldnewthing/20190710-00/?p=102678
    template <typename T, typename G = decltype([]() {})>
    consteval bool is_type_complete() {
       return requires { typename void_t<decltype(sizeof(T))>; };
    }
 
-   /*===----------------------------------------------------------------------===*/
-   // is_trivially_destructible
+   /*===-------------------------------------------------------------------===*/
+   // decay, decay_t
 
    template <class T>
-   struct is_trivially_destructible
-         : public internal::integral_constant<bool, __is_trivially_destructible(T)> {};
+   struct decay {
+   private:
+      typedef typename cxx::remove_reference<T>::type U;
+
+   public:
+      typedef typename conditional<
+            is_array<U>::value, typename add_pointer<typename remove_extent<U>::type>::type,
+            typename conditional<is_function<U>::value, typename add_pointer<U>::type,
+                                 typename remove_cv<U>::type>::type>::type type;
+   };
+
+   template <class _Tp>
+   using decay_t = typename decay<_Tp>::type;
 
 } // namespace cxx

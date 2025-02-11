@@ -78,6 +78,12 @@ namespace platform::arch {
       asm volatile("MSR VBAR_EL1, %0" ::"r"(value));
    }
 
+   static inline uint64_t read_sctlr_el1() {
+      uint64_t value;
+      asm volatile("MRS %0, SCTLR_EL1" : "=r"(value));
+      return value;
+   }
+
    static inline void write_sctlr_el1(uint64_t value) {
       asm volatile("MSR SCTLR_EL1, %0" ::"r"(value));
    }

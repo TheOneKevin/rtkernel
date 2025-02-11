@@ -11,7 +11,8 @@
          "program": "${workspaceFolder}/build/rtloader.elf",
          "targetCreateCommands": [
             "target create \"${workspaceFolder}\"/build/rtloader.elf",
-            "target create \"${workspaceFolder}\"/build/rtkernel.elf"
+            "target create \"${workspaceFolder}\"/build/rtkernel.elf",
+            // "target create \"${workspaceFolder}\"/build/bin/init.elf"
          ],
          "processCreateCommands": [
             "gdb-remote 1234"
