@@ -9,6 +9,7 @@
 #include "core/syscalls.h"
 #include "core/thread.h"
 #include "core/vm.h"
+#include "libkernel/status.h"
 #include "platform/arch.h"
 #include "user/syscalls.h"
 
@@ -35,6 +36,7 @@ extern "C" void* vector_table;
 void platform::exception::init() {
    platform::arch::write_vbar_el1(reinterpret_cast<uintptr_t>(&vector_table));
    asm volatile("isb" ::: "memory");
+   libkernel::log("Exception vector table set to 0x%016lx\r\n", &vector_table);
 }
 
 //===----------------------------------------------------------------------===//
@@ -57,38 +59,6 @@ static void dump_frame(Frame* frame) {
       frame->lr, frame->elr_elx, frame->sp_elx, frame->spsr_elx
    );
    // clang-format on
-}
-
-static uint64_t syscall_handler(uint16_t raw_id, Frame* frame) {
-   using namespace core::syscalls;
-   using ID = user::syscalls::ID;
-
-   if (raw_id >= static_cast<uint16_t>(ID::TOTAL_SYSCALL_COUNT)) {
-      // FIXME(kevin): Invalid system call
-   }
-
-   uint64_t ret_val = 0xDEADBEEF'CAFEBABE;
-   switch (static_cast<ID>(raw_id)) {
-      case ID::THREAD_CREATE:
-         ret_val = Create(frame->x[0], frame->x[1]);
-         break;
-      case ID::THREAD_EXIT:
-         Exit();
-         break;
-      case ID::THREAD_YIELD:
-         Yield();
-         break;
-      case ID::THREAD_MY_TID:
-         ret_val = MyTid();
-         break;
-      case ID::THREAD_MY_PARENT_TID:
-         ret_val = MyParentTid();
-         break;
-      // FIXME(frank): Add Send, Receive, and Reply
-      default:
-         break;
-   }
-   return ret_val;
 }
 
 static uint64_t dump_table_value(uint64_t va, int level) {
@@ -189,12 +159,13 @@ static bool handle_user_mem_fault(uint64_t iss) {
    const auto dfsc_hi = cxx::bits<5, 2>(dfsc);
    const auto is_far_valid = (cxx::bits<10, 10>(iss) == 0);
    const auto far = platform::arch::read_far_el1();
+
    // We must have a valid FAR address
    if (!is_far_valid) return false;
    // Check if the DFSC code is a Translation fault @ 3rd level
    if (dfsc_hi != 1 && dfsc_hi != 2) return false;
    // Check the FAR address, see if the fault is anywhere near
-   for (auto region : core::thread::current_thread->aspace) {
+   for (auto region : core::thread::get_current_thread()->aspace) {
       if (!region->flags().lazy_commit) continue;
       auto range = region->range();
       if (far >= range.start && far < range.end) {
@@ -207,6 +178,7 @@ static bool handle_user_mem_fault(uint64_t iss) {
          return true;
       }
    }
+
    // No region found to commit
    return false;
 }
@@ -214,6 +186,7 @@ static bool handle_user_mem_fault(uint64_t iss) {
 [[noreturn]] static void handle_error(Frame* frame, uint64_t kind) {
    const char* kind_name = exception_kind_names[cxx::min(kind, 16UL)];
    libkernel::log("Illegal exception captured: %s\r\n", kind_name);
+
    const auto esr_el1 = platform::arch::read_esr_el1();
    const auto ec = cxx::bits<31, 26>(esr_el1);
    const auto iss = cxx::bits<24, 0>(esr_el1);
@@ -245,6 +218,47 @@ static bool handle_user_mem_fault(uint64_t iss) {
    platform::arch::halt();
 }
 
+static Result<void> syscall_handler(uint16_t raw_id, Frame* frame) {
+   using namespace core::syscalls;
+   using ID = user::syscalls::ID;
+
+   if (raw_id >= static_cast<uint16_t>(ID::TOTAL_SYSCALL_COUNT)) {
+      libkernel::log("Invalid syscall ID: %d\r\n", raw_id);
+      return E::INVALID;
+   }
+
+   switch (static_cast<ID>(raw_id)) {
+      case ID::THREAD_CREATE:
+         Create(frame->x[0], frame->x[1]);
+         break;
+      case ID::THREAD_MY_TID:
+         MyTid();
+         break;
+      case ID::THREAD_MY_PARENT_TID:
+         MyParentTid();
+         break;
+      case ID::THREAD_YIELD:
+         Yield();
+         break;
+      case ID::THREAD_EXIT:
+         Exit();
+         break;
+      case ID::THREAD_SEND:
+         Send((int)frame->x[0], (const char*)frame->x[1], (int)frame->x[2], (char*)frame->x[3],
+              (int)frame->x[4]);
+         break;
+      case ID::THREAD_RECEIVE:
+         Receive((int*)frame->x[0], (char*)frame->x[1], (int)frame->x[2]);
+         break;
+      case ID::THREAD_REPLY:
+         Reply((int)frame->x[0], (void*)frame->x[1], (int)frame->x[2]);
+         break;
+      default:
+         break;
+   }
+   return E::OK;
+}
+
 //===----------------------------------------------------------------------===//
 // Extern "C" exception handlers (referenced in assembly)
 //===----------------------------------------------------------------------===//
@@ -254,26 +268,25 @@ extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
    const auto esr = platform::arch::read_esr_el1();
    const auto ec = cxx::bits<31, 26>(esr);
    const auto iss = cxx::bits<24, 0>(esr);
+
    // Determine the exception kind before handling
    if (ec == 0b010101) [[likely]] {
       // Before dispatching the system call handlers, save the thread context
       core::thread::save_thread_state(frame);
-      auto& curr_frame = core::thread::get_context();
-      auto syscall_ret = syscall_handler(iss, frame);
-      curr_frame.x[0] = syscall_ret;
-      // After dispatching the system call handlers, restore the thread context
-      core::thread::restore_thread_state(frame);
-      return;
-   } else if (ec == 0b100100) {
-      // If the memory fault handler fails, we fallthrough to the base case
-      if (handle_user_mem_fault(iss)) {
+      if (syscall_handler(iss, frame)) {
+         // After dispatching the system call handlers, restore the thread context
+         core::thread::restore_thread_state(frame);
          return;
       }
+   } else if (ec == 0b100100) {
+      // If the memory fault handler fails, we fallthrough to the base case
+      if (handle_user_mem_fault(iss)) return;
    }
+
    // Decode the exception based off the EC
    handle_error(frame, 8);
 }
 
-extern "C" [[noreturn]] void cpp_illegal_exc_handler(Frame* frame, uint64_t kind_code) {
-   handle_error(frame, kind_code);
+extern "C" [[noreturn]] void cpp_illegal_exc_handler(Frame* frame, uint64_t kind) {
+   handle_error(frame, kind);
 }

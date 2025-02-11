@@ -31,9 +31,11 @@ static loader::LoaderData gLoaderData;
 
 extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
    libkernel::log("Hello from the kernel!\r\n");
+
    // 1. Save the data passed in by the loader using the copy constructor
    assert(args.magic == loader::LoaderData::MAGIC_VALUE, "Loader data is corrupted");
    gLoaderData = loader::LoaderData{args};
+
    // 2. We need to clean up the loader's mess
    libkernel::log("Freeing loader resources and reverting mappings...\r\n");
    // a) Free loader pages + rebuild the PFN DB + init PFN allocator
@@ -41,12 +43,14 @@ extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
    // b) Unmap all of the loader pages
    platform::arch::write_ttbr0_el1(gLoaderData.zero_page_addr);
    platform::arch::flush_tlb();
+
    // 3. Initialize the rest of the kernel here
    libkernel::log("Starting kernel initialization...\r\n");
    platform::exception::init();
-   core::thread::init();
    core::slab::init();
+   core::thread::init();
    libkernel::log("Done!\r\n");
+
    // 4. Go through the INITRD and parse the TAR & ELF files
    auto rd = reinterpret_cast<void*>(gLoaderData.initrd_range.start + core::KernelOffset);
    const char* init_file_name = nullptr;
@@ -61,13 +65,18 @@ extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
    }
    assert(init_file_ptr, "Userspace init file could not be found.");
    libkernel::log("Found the userspace init binary\r\n");
-   auto init_parser = elf::Parser::parse(init_file_ptr);
-   assert(init_parser, "Cannot parse the init ELF file, is it corrupted?");
+
+   // 5. Create the init thread and jump to userspace
+   auto thread_result = core::thread::create(init_file_name, init_file_ptr, 1);
+   assert(thread_result, "Cannot create the init thread");
+   core::thread::schedule();
+
+   libkernel::log("Init thread %d created successfully\r\n", thread_result.unwrap());
    libkernel::log("Hand-off to user process now...\r\n");
-   auto thread_result = core::thread::create(init_file_name, init_parser.unwrap(), 5);
-   assert(thread_result, "Cannot create init thread");
-   auto entry = core::thread::current_thread->entry_address;
-   auto sp = core::thread::current_thread->saved_context.sp_elx;
+   auto entry = core::thread::get_current_thread()->entry_address;
+   auto sp = core::thread::get_current_thread()->saved_context.sp_elx;
    jump_to_el1(entry, sp);
+
+   // In case the jump fails, the system will panic
    panic("Failed to jump to usersace! Halting now...\r\n");
 }
