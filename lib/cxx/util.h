@@ -19,26 +19,12 @@
 #define DELETE_MOVE_ASSIGN(T) T& operator=(T&&) = delete;
 #define DELETE_MOVE(T) DELETE_MOVE_CTOR(T) DELETE_MOVE_ASSIGN(T)
 
-// std::forward<T> and std::move implementations
-// ref: https://stackoverflow.com/questions/7510182/how-does-stdmove-transfer-values-into-rvalues
-// ref: https://stackoverflow.com/questions/27501400/the-implementation-of-stdforward
+#include <cxx/__internal/forward_move.h>
+#include <cxx/__internal/tuple.h>
+#include <cxx/__internal/get.h>
+
 namespace cxx {
    using nullptr_t = decltype(nullptr);
-
-   template <typename T>
-   constexpr T&& forward(typename remove_reference<T>::type& t) noexcept {
-      return static_cast<T&&>(t);
-   }
-
-   template <typename T>
-   constexpr T&& forward(typename remove_reference<T>::type&& t) noexcept {
-      return static_cast<T&&>(t);
-   }
-
-   template <typename T>
-   constexpr typename remove_reference<T>::type&& move(T&& arg) {
-      return static_cast<typename remove_reference<T>::type&&>(arg);
-   }
 
    template <typename T>
    constexpr T max(T const& a, T const& b) {
