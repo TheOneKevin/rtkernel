@@ -161,6 +161,16 @@ namespace cxx {
    inline constexpr bool is_function_v = __is_function(_Tp);
 
    /*===-------------------------------------------------------------------===*/
+   // is_member_function_pointer
+
+   template <class _Tp>
+   struct is_member_function_pointer : integral_constant<bool, __is_member_function_pointer(_Tp)> {
+   };
+
+   template <class _Tp>
+   inline constexpr bool is_member_function_pointer_v = __is_member_function_pointer(_Tp);
+
+   /*===-------------------------------------------------------------------===*/
    // is_convertible, is_convertible_v
 
    template <class _T1, class _T2>
