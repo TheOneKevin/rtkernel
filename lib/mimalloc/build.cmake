@@ -28,7 +28,7 @@ endforeach()
 
 # Create custom target
 add_library(
-   mimalloc STATIC
+   mimalloc OBJECT
    "${mimalloc_repo_SOURCE_DIR}/src/static.cc"
 )
 target_compile_definitions(mimalloc PRIVATE USERSPACE)
