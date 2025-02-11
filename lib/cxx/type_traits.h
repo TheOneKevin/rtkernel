@@ -201,6 +201,15 @@ namespace cxx {
    using type_identity_t = typename type_identity<_Tp>::type;
 
    /*===-------------------------------------------------------------------===*/
+   // is_pointer, is_pointer_v
+
+   template <class _Tp>
+   struct is_pointer : integral_constant<bool, __is_pointer(_Tp)> {};
+
+   template <class _Tp>
+   inline constexpr bool is_pointer_v = __is_pointer(_Tp);
+
+   /*===-------------------------------------------------------------------===*/
    // ref: https://en.cppreference.com/w/cpp/experimental/is_detected
 
    namespace internal {
