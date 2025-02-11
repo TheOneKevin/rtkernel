@@ -12,6 +12,7 @@
 #include "core/vm.h"
 #include "elf/sysv_elf_abi.h"
 #include "libkernel/assert.h"
+#include "libkernel/status.h"
 #include "platform/arch.h"
 #include "platform/exception.h"
 #include "platform/mmu.h"
@@ -27,12 +28,12 @@ static Thread* thread_pool = nullptr;
 static cxx::IntrusiveList<Thread> thread_freelist;
 static cxx::IntrusiveList<Thread> thread_ready_queue[MaxPriorityNum];
 
-Thread::Thread(mem::Page* l0, uint64_t priority, State state)
+Thread::Thread(mem::Page* l0, uint64_t priority)
       : cxx::IntrusiveListNode<Thread>{},
         user_tid{-1},
         user_pid{-1},
         priority{priority},
-        state{state},
+        state{State::NEW},
         entry_address{0},
         saved_context{},
         aspace{l0},
@@ -44,8 +45,7 @@ Thread::Thread(mem::Page* l0, uint64_t priority, State state)
 
 static const char* thread_state_names[] = {"INVALID", "NEW", "READY", "RUNNING", "WAITING"};
 
-template <typename T>
-static inline Result<T> destroy_and_return(E err, Thread* thread) {
+static inline Result<int64_t> destroy_and_return(E err, Thread* thread) {
    // FIXME(frank): Do we need anything other than putting the thread back to freelist?
    thread_freelist.push_back(thread);
    return err;
@@ -87,7 +87,7 @@ void core::thread::init() {
 
    for (int i = 0; i < MaxPriorityNum; ++i) {
       thread_freelist.push_back(thread_pool + i);
-      (thread_pool + i)->state = Thread::State::INVALID;
+      thread_pool[i].state = Thread::State::INVALID;
    }
    libkernel::log("Thread pool initialized with %d threads\r\n", MaxThreadsNum);
 }
@@ -142,7 +142,7 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
       const auto name = image.get_section_name(image.find_section_by_va(v.start));
       // FIXME(kevin): Allow for cached ELF regions
       auto result = aspace.add_region(name, v.start, v.end - v.start, flags);
-      if (!result) return destroy_and_return<int64_t>(result.status(), thread);
+      if (!result) return destroy_and_return(result.status(), thread);
       elf_end_addr = cxx::max(elf_end_addr, v.end);
    }
    assert(elf_end_addr < UserHeapRange.start);
@@ -162,7 +162,7 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
                                                           .shared = 0,
                                                           .lazy_commit = 1,
                                                           .grows_down = 1});
-      if (!result) return destroy_and_return<int64_t>(result.status(), thread);
+      if (!result) return destroy_and_return(result.status(), thread);
       result =
             aspace.add_region("heap", UserHeapRange.start, UserHeapRange.end - UserHeapRange.start,
                               core::mem::Region::Flags{.readable = 1,
@@ -171,7 +171,7 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
                                                        .shared = 0,
                                                        .lazy_commit = 1,
                                                        .grows_down = 0});
-      if (!result) return destroy_and_return<int64_t>(result.status(), thread);
+      if (!result) return destroy_and_return(result.status(), thread);
       result = aspace.add_region("initrd", UserInitrdAddress, core::mem::get_initrd_vmo(),
                                  core::mem::Region::Flags{.readable = 1,
                                                           .writable = 0,
@@ -179,11 +179,11 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
                                                           .shared = 1,
                                                           .lazy_commit = 0,
                                                           .grows_down = 0});
-      if (!result) return destroy_and_return<int64_t>(result.status(), thread);
+      if (!result) return destroy_and_return(result.status(), thread);
       result = aspace.add_region(
             "device", DeviceRange.start, core::mem::get_device_vmo(),
             core::mem::Region::Flags{.readable = 1, .writable = 1, .shared = 1, .is_device = 1});
-      if (!result) return destroy_and_return<int64_t>(result.status(), thread);
+      if (!result) return destroy_and_return(result.status(), thread);
    }
 
    // 2e. Stuff the task's register states
@@ -264,7 +264,7 @@ void core::thread::add_back_to_ready_queue(Thread* thread) {
    thread_ready_queue[thread->priority].push_back(thread);
 }
 
-Thread* core::thread::get_thread_by_tid(int64_t tid) {
-   if (tid < 0 || tid >= MaxThreadsNum) return nullptr;
-   return thread_pool + tid;
+Result<Thread*> core::thread::get_thread_by_tid(int64_t tid) {
+   if (tid < 0 || tid >= MaxThreadsNum) return E::INVALID;
+   return &thread_pool[tid];
 }

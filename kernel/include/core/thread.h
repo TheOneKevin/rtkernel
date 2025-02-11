@@ -91,7 +91,7 @@ namespace core::thread {
       cxx::IntrusiveList<NodeTid> mailbox;
 
       /// @brief Default constructor for the thread
-      Thread(mem::Page* l0, uint64_t priority, State state = State::NEW);
+      Thread(mem::Page* l0, uint64_t priority);
       /// @brief Default destructor for the thread
       ~Thread() = default;
 
@@ -117,7 +117,7 @@ namespace core::thread {
     * @param name Name of the new thread, for debugging only.
     * @param image The ELF image for the thread to load.
     * @param priority The priority of the new thread.
-    * @return Returns the `tid` of created thread if it succeeds
+    * @return `user_tid` of the created thread if it succeeds
     */
    Result<int64_t> create(const char* name, void* image_ptr, int priority);
 
@@ -129,20 +129,19 @@ namespace core::thread {
    void exit(Thread* thread);
 
    /**
-    * @brief Invoke the scheduler to decide which task to switch to next. Return
-    * the pointer of the old thread.
+    * @brief Invoke the scheduler to decide which task to switch to next. 
     *
-    * @return Thread*
+    * @return The old thread.
     */
    Thread* schedule();
 
    /**
     * @brief Switches the current task to the `other` task. The user address
     * space in `TTBR0` is also switched by this function, and the task address
-    * space is made visible. Return the pointer of the old thread.
+    * space is made visible.
     *
     * @param other
-    * @return Thread*
+    * @return The old thread.
     */
    Thread* switch_to(Thread* other);
 
@@ -157,14 +156,14 @@ namespace core::thread {
     * @brief Get the thread pointer by tid.
     *
     * @param tid
-    * @return Thread*
+    * @return Thread of the given tid if found.
     */
-   Thread* get_thread_by_tid(int64_t tid);
+   Result<Thread*> get_thread_by_tid(int64_t tid);
 
    /**
     * @brief Get the pointer of the current thread.
     *
-    * @return Thread*
+    * @return Current thread.
     */
    static inline Thread* get_current_thread() {
       extern Thread* current_thread;

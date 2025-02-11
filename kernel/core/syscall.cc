@@ -83,7 +83,14 @@ void core::syscalls::Send(int tid, const char* msg, int msglen, char* reply, int
       caller->set_retcode(static_cast<uint64_t>(-1));
       return;
    }
-   Thread* recv = get_thread_by_tid(tid);
+
+   auto recv_r = get_thread_by_tid(tid);
+   if (!recv_r) {
+      caller->set_retcode(static_cast<uint64_t>(-1));
+      return;
+   }
+
+   Thread* recv = recv_r.unwrap();
    if (recv->state == Thread::State::INVALID) {
       caller->set_retcode(static_cast<uint64_t>(-1));
       return;
@@ -152,7 +159,10 @@ void core::syscalls::Receive(int* tid, char* msg, int msglen) {
    int64_t sender_tid = node_tid->tid;
    slab::free(node_tid);
 
-   Thread* sender = get_thread_by_tid(sender_tid);
+   auto sender_r = get_thread_by_tid(sender_tid);
+   assert(sender_r, "Failed to get the sender thread");
+
+   Thread* sender = sender_r.unwrap();
    assert(sender->state == Thread::State::WAITING, "Sender thread is not waiting");
    assert(sender->ipc.state == Ipc::State::AWAIT_RECEIVE,
           "Sender thread is not waiting for receive");
@@ -174,7 +184,14 @@ void core::syscalls::Reply(int tid, void* reply, int replylen) {
       caller->set_retcode(static_cast<uint64_t>(-1));
       return;
    }
-   Thread* sender = get_thread_by_tid(tid);
+
+   auto sender_r = get_thread_by_tid(tid);
+   if (!sender_r) {
+      caller->set_retcode(static_cast<uint64_t>(-1));
+      return;
+   }
+
+   Thread* sender = sender_r.unwrap();
    if (sender->state == Thread::State::INVALID) {
       caller->set_retcode(static_cast<uint64_t>(-1));
       return;

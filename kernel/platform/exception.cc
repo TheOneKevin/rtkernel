@@ -9,6 +9,7 @@
 #include "core/syscalls.h"
 #include "core/thread.h"
 #include "core/vm.h"
+#include "libkernel/status.h"
 #include "platform/arch.h"
 #include "user/syscalls.h"
 
@@ -182,7 +183,10 @@ static bool handle_user_mem_fault(uint64_t iss) {
    return false;
 }
 
-[[noreturn]] static void handle_error(Frame* frame) {
+[[noreturn]] static void handle_error(Frame* frame, uint64_t kind) {
+   const char* kind_name = exception_kind_names[cxx::min(kind, 16UL)];
+   libkernel::log("Illegal exception captured: %s\r\n", kind_name);
+
    const auto esr_el1 = platform::arch::read_esr_el1();
    const auto ec = cxx::bits<31, 26>(esr_el1);
    const auto iss = cxx::bits<24, 0>(esr_el1);
@@ -214,13 +218,13 @@ static bool handle_user_mem_fault(uint64_t iss) {
    platform::arch::halt();
 }
 
-static void syscall_handler(uint16_t raw_id, Frame* frame) {
+static Result<void> syscall_handler(uint16_t raw_id, Frame* frame) {
    using namespace core::syscalls;
    using ID = user::syscalls::ID;
 
    if (raw_id >= static_cast<uint16_t>(ID::TOTAL_SYSCALL_COUNT)) {
-      // FIXME(kevin): Invalid system call
-      return;
+      libkernel::log("Invalid syscall ID: %d\r\n", raw_id);
+      return E::INVALID;
    }
 
    switch (static_cast<ID>(raw_id)) {
@@ -252,6 +256,7 @@ static void syscall_handler(uint16_t raw_id, Frame* frame) {
       default:
          break;
    }
+   return E::OK;
 }
 
 //===----------------------------------------------------------------------===//
@@ -259,8 +264,6 @@ static void syscall_handler(uint16_t raw_id, Frame* frame) {
 //===----------------------------------------------------------------------===//
 
 extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
-   libkernel::log("%s\r\n", exception_kind_names[8]);
-
    // Grab the exception state from the ESR_EL1 register
    const auto esr = platform::arch::read_esr_el1();
    const auto ec = cxx::bits<31, 26>(esr);
@@ -270,21 +273,20 @@ extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
    if (ec == 0b010101) [[likely]] {
       // Before dispatching the system call handlers, save the thread context
       core::thread::save_thread_state(frame);
-      syscall_handler(iss, frame);
-      // After dispatching the system call handlers, restore the thread context
-      core::thread::restore_thread_state(frame);
-      return;
+      if (syscall_handler(iss, frame)) {
+         // After dispatching the system call handlers, restore the thread context
+         core::thread::restore_thread_state(frame);
+         return;
+      }
    } else if (ec == 0b100100) {
       // If the memory fault handler fails, we fallthrough to the base case
       if (handle_user_mem_fault(iss)) return;
    }
 
    // Decode the exception based off the EC
-   handle_error(frame);
+   handle_error(frame, 8);
 }
 
 extern "C" [[noreturn]] void cpp_illegal_exc_handler(Frame* frame, uint64_t kind) {
-   const char* kind_name = exception_kind_names[cxx::min(kind, 16UL)];
-   libkernel::log("%s\r\n", kind_name);
-   handle_error(frame);
+   handle_error(frame, kind);
 }
