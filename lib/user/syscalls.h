@@ -1,5 +1,3 @@
-#pragma once
-
 /**
  * @brief
  * This file defines the system call numbers that the kernel consumes.
@@ -10,6 +8,8 @@
 #pragma once
 
 #include <stdint.h>
+
+#include "user/private/svc.h"
 
 // FIXME(kevin): I will rename this file to "system.h"
 namespace user::syscalls {
@@ -35,35 +35,54 @@ namespace user::syscalls {
       TOTAL_EVENTS_COUNT
    };
 
-   template <ID N, typename... Args>
-   requires (sizeof...(Args) <= 8)
-   inline uint64_t svc(Args... args) {
-      register uint64_t x0 asm("x0") = 0;
-      register uint64_t x1 asm("x1") = 0;
-      register uint64_t x2 asm("x2") = 0;
-      register uint64_t x3 asm("x3") = 0;
-      register uint64_t x4 asm("x4") = 0;
-      register uint64_t x5 asm("x5") = 0;
-      register uint64_t x6 asm("x6") = 0;
-      register uint64_t x7 asm("x7") = 0;
+   typedef int64_t tid_t;
 
-      constexpr int arg_count = sizeof...(Args);
-      uint64_t arg_array[] = {(uint64_t)(args)...};
-
-      if constexpr (arg_count > 0) x0 = arg_array[0];
-      if constexpr (arg_count > 1) x1 = arg_array[1];
-      if constexpr (arg_count > 2) x2 = arg_array[2];
-      if constexpr (arg_count > 3) x3 = arg_array[3];
-      if constexpr (arg_count > 4) x4 = arg_array[4];
-      if constexpr (arg_count > 5) x5 = arg_array[5];
-      if constexpr (arg_count > 6) x6 = arg_array[6];
-      if constexpr (arg_count > 7) x7 = arg_array[7];
-
-      asm volatile("svc %1"
-                   : "+r"(x0)
-                   : "i"(N), "r"(x0), "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x5),
-                     "r"(x6), "r"(x7));
-
-      return x0;
+   [[maybe_unused]] static tid_t Create(int priority, uint64_t entry) {
+      auto res = internal::svc<static_cast<uint64_t>(ID::THREAD_CREATE)>(priority, entry);
+      return static_cast<tid_t>(res);
    }
-}
+
+   [[maybe_unused]] static tid_t MyTid() {
+      auto res = internal::svc<static_cast<uint64_t>(ID::THREAD_MY_TID)>();
+      return static_cast<tid_t>(res);
+   }
+
+   [[maybe_unused]] static tid_t MyParentTid() {
+      auto res = internal::svc<static_cast<uint64_t>(ID::THREAD_MY_PARENT_TID)>();
+      return static_cast<tid_t>(res);
+   }
+
+   [[maybe_unused]] static void Yield() {
+      internal::svc<static_cast<uint64_t>(ID::THREAD_YIELD)>();
+      return;
+   }
+
+   [[noreturn]] [[maybe_unused]] static void Exit() {
+      internal::svc<static_cast<uint64_t>(ID::THREAD_EXIT)>();
+      __builtin_unreachable();
+   }
+
+   [[maybe_unused]] static void Send(tid_t tid, const char *msg, size_t msglen, char *reply,
+                                     size_t replylen) {
+      const auto a0 = tid;
+      const auto a1 = reinterpret_cast<uint64_t>(msg);
+      const auto a2 = msglen;
+      const auto a3 = reinterpret_cast<uint64_t>(reply);
+      const auto a4 = replylen;
+      internal::svc<static_cast<uint64_t>(ID::THREAD_SEND)>(a0, a1, a2, a3, a4);
+   }
+
+   [[maybe_unused]] static void Receive(tid_t *tid, char *msg, size_t msglen) {
+      const auto a0 = reinterpret_cast<uint64_t>(tid);
+      const auto a1 = reinterpret_cast<uint64_t>(msg);
+      const auto a2 = msglen;
+      internal::svc<static_cast<uint64_t>(ID::THREAD_RECEIVE)>(a0, a1, a2);
+   }
+
+   [[maybe_unused]] static void Reply(tid_t tid, void *reply, size_t replylen) {
+      const auto a0 = tid;
+      const auto a1 = reinterpret_cast<uint64_t>(reply);
+      const auto a2 = replylen;
+      internal::svc<static_cast<uint64_t>(ID::THREAD_REPLY)>(a0, a1, a2);
+   }
+} // namespace user::syscalls
