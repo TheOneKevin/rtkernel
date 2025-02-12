@@ -63,4 +63,8 @@ void main() {
    // Test IPC call to server
    auto result = user::rpc::client{server_tid}.invoke<my_rpc_function>(10, 20);
    user::print("Result = %d\r\n", result);
+
+   while (true) {
+      user::print("Hello, World!\r\n");
+   }
 }

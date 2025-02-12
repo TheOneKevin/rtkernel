@@ -12,6 +12,8 @@
 #include "core/vm.h"
 #include "platform/arch.h"
 
+#include "platform/platform.h"
+
 static loader::LoaderData gLoaderData;
 
 [[noreturn]]
@@ -53,6 +55,27 @@ void kernel_main(loader::LoaderData& args) {
    core::slab::init();
    core::thread::init();
    libkernel::log("Done!\r\n");
+
+   platform::arch::enable_interrupts();
+   platform::PeripheralMemoryMap.GICD.GICD_CTLR.replace(0x01);
+   platform::PeripheralMemoryMap.GICC.GICC_CTLR.replace(0x01);
+
+   uint32_t offset_97 = 97 % 32;
+   uint32_t offset_99 = 99 % 32;
+   uint32_t isenabler_val = platform::PeripheralMemoryMap.GICD.GICD_ISENABLER3.val();
+   isenabler_val |= ((0x01 << offset_97) | (0x01 << offset_99));
+   platform::PeripheralMemoryMap.GICD.GICD_ISENABLER3.replace(isenabler_val);
+
+   offset_97 = (97 % 4) * 8;
+   offset_99 = (99 % 4) * 8;
+   uint32_t itargetsr_val = platform::PeripheralMemoryMap.GICD.GICD_ITARGETSR24.val();
+   itargetsr_val &= ~((0xff << offset_97) | (0xff << offset_99));
+   itargetsr_val |= ((0x01 << offset_97) | (0x01 << offset_99));
+   platform::PeripheralMemoryMap.GICD.GICD_ITARGETSR24.replace(itargetsr_val);
+
+   uint32_t curr_time = platform::PeripheralMemoryMap.SysTimer.CLO.val();
+   libkernel::log("Current time: %d\r\n", curr_time);
+   platform::PeripheralMemoryMap.SysTimer.C1.replace(curr_time + 3000000);
 
    // 4. Go through the INITRD and parse the TAR & ELF files
    libkernel::log("Looking for %s in INITRD...\r\n", gLoaderData.init_image);

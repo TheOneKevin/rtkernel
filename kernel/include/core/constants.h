@@ -20,7 +20,7 @@ namespace core {
          0xff84'2000,
    };
 
-   constexpr Range DeviceRange{0xfe00'0000ULL, 0xff000'000ULL};
+   constexpr Range DeviceRange{0xfe00'0000ULL, 0xff850'000ULL};
 
    /// @brief Kernel offset, right now just put at the HI memory start
    constexpr auto KernelOffset = 0xffff'0000'00000000ULL;
