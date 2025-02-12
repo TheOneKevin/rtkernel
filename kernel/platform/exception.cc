@@ -87,7 +87,7 @@ static uint64_t dump_table_value(uint64_t va, int level) {
    // 2. Check VA and grab all the table addresses via recursive mappings.
    // Note: Some of these tables (except L0) may not even exist yet, so be careful.
    if (!(prefix == 0 || prefix == 0xFFFF))
-      libkernel::log("The given virtual address is non-canonical!\r\n");
+      libkernel::log(LL::ERROR, "The given virtual address is non-canonical!\r\n");
    auto l0 = reinterpret_cast<uint64_t*>(idx_to_va(prefix, 511, 511, 511, 511));
    auto l1 = reinterpret_cast<uint64_t*>(idx_to_va(prefix, 511, 511, 511, l0idx));
    auto l2 = reinterpret_cast<uint64_t*>(idx_to_va(prefix, 511, 511, l0idx, l1idx));
@@ -116,8 +116,8 @@ static void parse_mmu_abort_iss(uint64_t iss, bool is_data_abort, bool lower_el)
 
    const char* lower_el_msg = lower_el ? " (from Lower EL)" : "";
    const char* abort_type_msg = is_data_abort ? "Data Abort" : "Instruction Abort";
-   libkernel::log("!! %s Exception%s !!\r\n", abort_type_msg, lower_el_msg);
-   if (is_far_valid) libkernel::log("FAR_ELx: 0x%016lx\r\n", far);
+   libkernel::log(LL::ERROR, "!! %s Exception%s !!\r\n", abort_type_msg, lower_el_msg);
+   if (is_far_valid) libkernel::log(LL::ERROR, "FAR_ELx: 0x%016lx\r\n", far);
    libkernel::log("Failed on memory %s\r\n", read_or_write);
 
    // Parse the DFSC field of the ISS and dump the reason
@@ -172,7 +172,7 @@ static void parse_mmu_abort_iss(uint64_t iss, bool is_data_abort, bool lower_el)
 
 [[noreturn]] static void handle_error(Frame* frame, uint64_t kind) {
    const char* kind_name = exception_kind_names[cxx::min(kind, 16UL)];
-   libkernel::log("Illegal exception captured: %s\r\n", kind_name);
+   libkernel::log(LL::ERROR, "Illegal exception captured: %s\r\n", kind_name);
 
    const auto esr_el1 = platform::arch::read_esr_el1();
    const auto ec = cxx::bits<31, 26>(esr_el1);
@@ -196,7 +196,7 @@ static void parse_mmu_abort_iss(uint64_t iss, bool is_data_abort, bool lower_el)
          parse_mmu_abort_iss(iss, true, false);
          break;
       default:
-         libkernel::log("Unhandled error code.\r\n");
+         libkernel::log(LL::ERROR, "Unhandled error code.\r\n");
          break;
    }
 
@@ -221,11 +221,11 @@ static bool handle_user_mem_fault(uint64_t iss) {
       auto range = region->range();
       if (far >= range.start && far < range.end) {
          if (!region->commit(far)) {
-            libkernel::log("Region [%s] from 0x%016X-0x%016X failed to commit\r\n", region->name(),
-                           region->range().start, region->range().end);
+            libkernel::log(LL::DEBUG, "Region [%s] from 0x%016X-0x%016X failed to commit\r\n",
+                           region->name(), region->range().start, region->range().end);
             return false;
          }
-         libkernel::log("Region [%s] commit 1 page at 0x%llX\r\n", region->name(), far);
+         libkernel::log(LL::DEBUG, "Region [%s] commit 1 page at 0x%llX\r\n", region->name(), far);
          return true;
       }
    }
@@ -250,7 +250,7 @@ static Result<void> handle_syscall(uint16_t raw_id, Frame* frame) {
    using ID = user::syscalls::ID;
 
    if (raw_id >= static_cast<uint16_t>(ID::TOTAL_SYSCALL_COUNT)) {
-      libkernel::log("Invalid syscall ID: %d\r\n", raw_id);
+      libkernel::log(LL::ERROR, "Invalid syscall ID: %d\r\n", raw_id);
       return E::INVALID;
    }
 

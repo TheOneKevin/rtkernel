@@ -215,12 +215,12 @@ Thread* core::thread::schedule() {
    }
 
    if (!next_thread) {
-      libkernel::log("No more threads to run, halting...\r\n");
+      libkernel::log(LL::ERROR, "No more threads to run, halting...\r\n");
       platform::arch::halt();
    }
 
-   libkernel::log("Scheduling thread %s (TID: %lld, PID: %d, State: %s)\r\n", next_thread->name,
-                  next_thread->user_tid, next_thread->user_pid,
+   libkernel::log(LL::DEBUG, "Scheduling thread %s (TID: %lld, PID: %d, State: %s)\r\n",
+                  next_thread->name, next_thread->user_tid, next_thread->user_pid,
                   thread_state_names[(int)next_thread->state]);
 
    return switch_to(next_thread);
@@ -244,7 +244,8 @@ Thread* core::thread::switch_to(Thread* other) {
          change_aspace_to(current_thread);
          break;
       default:
-         libkernel::log("Attempting to schedule an invalid thread: %s (TID: %lld, State: %s)\r\n",
+         libkernel::log(LL::ERROR,
+                        "Attempting to schedule an invalid thread: %s (TID: %lld, State: %s)\r\n",
                         current_thread->name, current_thread->user_tid,
                         thread_state_names[(int)current_thread->state]);
          panic("Invalid thread state");
@@ -252,7 +253,7 @@ Thread* core::thread::switch_to(Thread* other) {
    }
 
    current_thread->state = Thread::State::RUNNING;
-   libkernel::log("Switching to thread %s (TID: %lld, PID: %d, State: %s)\r\n",
+   libkernel::log(LL::DEBUG, "Switching to thread %s (TID: %lld, PID: %d, State: %s)\r\n",
                   current_thread->name, current_thread->user_tid, current_thread->user_pid,
                   thread_state_names[(int)current_thread->state]);
 

@@ -8,6 +8,11 @@
 
 #include "platform/platform.h"
 
+namespace libkernel {
+   // FIXME(kevin): Think of a better way to specify this.
+   LL kernel_log_types = static_cast<LL>(0b0001'1111);
+}
+
 //===----------------------------------------------------------------------===//
 // UART functions
 
@@ -36,6 +41,8 @@ static void stream(char c, char**) {
    }
 }
 
+// FIXME(kevin): Implement fflush(), then run it when platform::halt() is called.
+
 static void stream_err(char c, char**) { console_emit(c); }
 
 constexpr size_t cx_strlen(const char* c) {
@@ -47,7 +54,7 @@ constexpr size_t cx_strlen(const char* c) {
 constexpr void print_fn_name(std::source_location const& loc) {
    enum class State { BEGIN, FOUND_SPACE, END };
    auto name = loc.function_name();
-   char buf[cx_strlen(name)+1];
+   char buf[cx_strlen(name) + 1];
    State state = State::BEGIN;
    int j = 0;
    for (auto i = 0U; i < cx_strlen(name); i++) {
@@ -88,7 +95,7 @@ int libkernel::err(const char* format, ...) {
    return ret;
 }
 
-int libkernel::log_internal(std::source_location const& loc, const char* format, ...) {
+int libkernel::_log_internal(LL ty, std::source_location const& loc, const char* format, ...) {
    uint64_t time = platform::PeripheralMemoryMap.SysTimer.CHI.val();
    time <<= 32;
    time |= platform::PeripheralMemoryMap.SysTimer.CLO.val();
@@ -96,10 +103,12 @@ int libkernel::log_internal(std::source_location const& loc, const char* format,
    uint64_t ms = time / 100_ms;
    cxx::format<stream<1>>(nullptr, "\e[38;5;247m[%08lld.%03lld] ", seconds, ms);
    print_fn_name(loc);
+   if(ty == LL::ERROR) cxx::format<stream<1>>(nullptr, "\e[31m");
    va_list args;
    va_start(args, format);
    int ret = -1;
    ret = cxx::vformat<stream<1>>(nullptr, format, args);
    va_end(args);
+   if(ty == LL::ERROR) cxx::format<stream<1>>(nullptr, "\e[0m");
    return ret;
 }

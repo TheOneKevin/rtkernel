@@ -101,7 +101,7 @@ namespace core::thread {
        * @param rc The return value
        */
       void set_retcode(uint64_t rc) {
-         libkernel::log("[Thread %lld] ReturnCode = %lld\r\n", user_tid, rc);
+         libkernel::log(LL::DEBUG, "[Thread %lld] ReturnCode = %lld\r\n", user_tid, rc);
          saved_context.x[0] = rc;
       }
    };
@@ -129,7 +129,7 @@ namespace core::thread {
    void exit(Thread* thread);
 
    /**
-    * @brief Invoke the scheduler to decide which task to switch to next. 
+    * @brief Invoke the scheduler to decide which task to switch to next.
     *
     * @return The old thread.
     */

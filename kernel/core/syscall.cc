@@ -14,6 +14,7 @@ using namespace core::thread;
 static void hexdump(uint8_t* buf, int rows) {
    for (int row = 0; row < rows; row++) {
       libkernel::log(
+            LL::DEBUG,
             "%02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X | "
             "%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c\r\n",
             (int)buf[0], (int)buf[1], (int)buf[2], (int)buf[3], (int)buf[4], (int)buf[5],
@@ -35,8 +36,8 @@ static void hexdump(uint8_t* buf, int rows) {
 
 void core::syscalls::Create(int priority, uint64_t entry) {
    Thread* current = get_current_thread();
-   libkernel::log("[Thread %lld] Priority = %d, Entry = 0x%llX\r\n", current->user_tid, priority,
-                  entry);
+   libkernel::log(LL::SYSCALL, "[Thread %lld] Priority = %d, Entry = 0x%llX\r\n", current->user_tid,
+                  priority, entry);
    auto new_tid_r = thread::create("new thread", reinterpret_cast<void*>(entry), priority);
 
    if (new_tid_r.status() == E::INVALID_ARGUMENT) [[unlikely]] {
@@ -51,33 +52,33 @@ void core::syscalls::Create(int priority, uint64_t entry) {
 
 void core::syscalls::MyTid() {
    Thread* current = get_current_thread();
-   libkernel::log("[Thread %lld]\r\n", current->user_tid);
+   libkernel::log(LL::SYSCALL, "[Thread %lld]\r\n", current->user_tid);
    current->set_retcode(current->user_tid);
 }
 
 void core::syscalls::MyParentTid() {
    Thread* current = get_current_thread();
-   libkernel::log("[Thread %lld]\r\n", current->user_tid);
+   libkernel::log(LL::SYSCALL, "[Thread %lld]\r\n", current->user_tid);
    current->set_retcode(current->user_pid);
 }
 
 void core::syscalls::Yield() {
    Thread* current = get_current_thread();
-   libkernel::log("[Thread %lld]\r\n", current->user_tid);
+   libkernel::log(LL::SYSCALL, "[Thread %lld]\r\n", current->user_tid);
    add_back_to_ready_queue(schedule());
 }
 
 void core::syscalls::Exit() {
    Thread* current = get_current_thread();
-   libkernel::log("[Thread %lld]\r\n", current->user_tid);
+   libkernel::log(LL::SYSCALL, "[Thread %lld]\r\n", current->user_tid);
    exit(current);
    schedule();
 }
 
 void core::syscalls::Send(int tid, const char* msg, int msglen, char* reply, int replylen) {
    Thread* caller = get_current_thread();
-   libkernel::log("[Thread %lld] Tid = %lld, Msglen = %d, Replylen = %d\r\n", caller->user_tid,
-                  (int64_t)tid, msglen, replylen);
+   libkernel::log(LL::SYSCALL, "[Thread %lld] Tid = %lld, Msglen = %d, Replylen = %d\r\n",
+                  caller->user_tid, (int64_t)tid, msglen, replylen);
 
    // 1. Grab the thread and check if it exists
    if (tid < 0 || tid >= MaxThreadsNum) {
@@ -141,8 +142,8 @@ void core::syscalls::Send(int tid, const char* msg, int msglen, char* reply, int
 
 void core::syscalls::Receive(int* tid, char* msg, int msglen) {
    Thread* caller = get_current_thread();
-   libkernel::log("[Thread %lld] Msglen = %d, IsWaiting = %s\r\n", caller->user_tid, msglen,
-                  caller->mailbox.empty() ? "Yes" : "No");
+   libkernel::log(LL::SYSCALL, "[Thread %lld] Msglen = %d, IsWaiting = %s\r\n", caller->user_tid,
+                  msglen, caller->mailbox.empty() ? "Yes" : "No");
 
    // 1. If there's no sender in the mailbox, put this thread into WAITING
    if (caller->mailbox.empty()) {
@@ -177,8 +178,8 @@ void core::syscalls::Receive(int* tid, char* msg, int msglen) {
 
 void core::syscalls::Reply(int tid, void* reply, int replylen) {
    Thread* caller = get_current_thread();
-   libkernel::log("[Thread %lld] Tid = %lld, Replylen = %d\r\n", caller->user_tid, (int64_t)tid,
-                  replylen);
+   libkernel::log(LL::SYSCALL, "[Thread %lld] Tid = %lld, Replylen = %d\r\n", caller->user_tid,
+                  (int64_t)tid, replylen);
 
    // 1. Grab the TID and see if there's a reply at all
    if (tid < 0 || tid >= MaxThreadsNum) {

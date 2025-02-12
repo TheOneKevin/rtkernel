@@ -140,9 +140,9 @@ void Region::dump() const {
    char const* type = flags_.shared ? "Shared" : flags_.is_device ? "Device" : "Normal";
    char const* grows =
          flags_.lazy_commit ? (flags_.grows_down ? "Can grow down" : "Can grow") : "Fixed";
-   libkernel::log("Region [%s]\r\n", name_);
-   libkernel::log(" -> Range 0x%lX-0x%lX (0x%lX bytes)\r\n", base_, base_ + size_, size_);
-   libkernel::log(" -> Flags (RWX): %s, Type: %s, %s\r\n", flags, type, grows);
+   libkernel::log(LL::DEBUG, "Region [%s]\r\n", name_);
+   libkernel::log(LL::DEBUG, " -> Range 0x%lX-0x%lX (0x%lX bytes)\r\n", base_, base_ + size_, size_);
+   libkernel::log(LL::DEBUG, " -> Flags (RWX): %s, Type: %s, %s\r\n", flags, type, grows);
 }
 
 Result<void> Region::commit(uint64_t address) {
