@@ -14,6 +14,7 @@
 #include "user/syscalls.h"
 
 using platform::exception::Frame;
+using platform::exception::int_id_t;
 
 static const char* const exception_kind_names[] = {
       "Synchronous exception (current EL, SP0)", "IRQ exception (current EL, SP0)",
@@ -28,7 +29,7 @@ static const char* const exception_kind_names[] = {
       "Unknown exception class"};
 
 //===----------------------------------------------------------------------===//
-// Initializer code for exceptions
+// Public exception API
 //===----------------------------------------------------------------------===//
 
 extern "C" void* vector_table;
@@ -37,6 +38,17 @@ void platform::exception::init() {
    platform::arch::write_vbar_el1(reinterpret_cast<uintptr_t>(&vector_table));
    asm volatile("isb" ::: "memory");
    libkernel::log("Exception vector table set to 0x%016lx\r\n", &vector_table);
+}
+
+Result<int_id_t> platform::exception::get_int_id_for(user::syscalls::Event event) {
+   (void)event;
+   // FIXME(frank)
+   return E::INVALID;
+}
+
+void platform::exception::install_irq(int_id_t int_id) {
+   (void)int_id;
+   // FIXME(frank)
 }
 
 //===----------------------------------------------------------------------===//
@@ -154,34 +166,9 @@ static void parse_mmu_abort_iss(uint64_t iss, bool is_data_abort, bool lower_el)
    }
 }
 
-static bool handle_user_mem_fault(uint64_t iss) {
-   const auto dfsc = cxx::bits<5, 0>(iss);
-   const auto dfsc_hi = cxx::bits<5, 2>(dfsc);
-   const auto is_far_valid = (cxx::bits<10, 10>(iss) == 0);
-   const auto far = platform::arch::read_far_el1();
-
-   // We must have a valid FAR address
-   if (!is_far_valid) return false;
-   // Check if the DFSC code is a Translation fault @ 3rd level
-   if (dfsc_hi != 1 && dfsc_hi != 2) return false;
-   // Check the FAR address, see if the fault is anywhere near
-   for (auto region : core::thread::get_current_thread()->aspace) {
-      if (!region->flags().lazy_commit) continue;
-      auto range = region->range();
-      if (far >= range.start && far < range.end) {
-         if (!region->commit(far)) {
-            libkernel::log("Region [%s] from 0x%016X-0x%016X failed to commit\r\n", region->name(),
-                           region->range().start, region->range().end);
-            return false;
-         }
-         libkernel::log("Region [%s] commit 1 page at 0x%llX\r\n", region->name(), far);
-         return true;
-      }
-   }
-
-   // No region found to commit
-   return false;
-}
+//===----------------------------------------------------------------------===//
+// Specific exception handler functions, handle_*()
+//===----------------------------------------------------------------------===//
 
 [[noreturn]] static void handle_error(Frame* frame, uint64_t kind) {
    const char* kind_name = exception_kind_names[cxx::min(kind, 16UL)];
@@ -218,7 +205,47 @@ static bool handle_user_mem_fault(uint64_t iss) {
    platform::arch::halt();
 }
 
-static Result<void> syscall_handler(uint16_t raw_id, Frame* frame) {
+static bool handle_user_mem_fault(uint64_t iss) {
+   const auto dfsc = cxx::bits<5, 0>(iss);
+   const auto dfsc_hi = cxx::bits<5, 2>(dfsc);
+   const auto is_far_valid = (cxx::bits<10, 10>(iss) == 0);
+   const auto far = platform::arch::read_far_el1();
+
+   // We must have a valid FAR address
+   if (!is_far_valid) return false;
+   // Check if the DFSC code is a Translation fault @ 3rd level
+   if (dfsc_hi != 1 && dfsc_hi != 2) return false;
+   // Check the FAR address, see if the fault is anywhere near
+   for (auto region : core::thread::get_current_thread()->aspace) {
+      if (!region->flags().lazy_commit) continue;
+      auto range = region->range();
+      if (far >= range.start && far < range.end) {
+         if (!region->commit(far)) {
+            libkernel::log("Region [%s] from 0x%016X-0x%016X failed to commit\r\n", region->name(),
+                           region->range().start, region->range().end);
+            return false;
+         }
+         libkernel::log("Region [%s] commit 1 page at 0x%llX\r\n", region->name(), far);
+         return true;
+      }
+   }
+
+   // No region found to commit
+   return false;
+}
+
+static bool handle_event(/* ... */) {
+   // save_thread_state(...)
+   // ...
+   // core::event::handle(...)
+   // ...
+   // restore thread state(...)
+
+   // False if failed
+   return false;
+}
+
+static Result<void> handle_syscall(uint16_t raw_id, Frame* frame) {
    using namespace core::syscalls;
    using ID = user::syscalls::ID;
 
@@ -273,7 +300,7 @@ extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
    if (ec == 0b010101) [[likely]] {
       // Before dispatching the system call handlers, save the thread context
       core::thread::save_thread_state(frame);
-      if (syscall_handler(iss, frame)) {
+      if (handle_syscall(iss, frame)) {
          // After dispatching the system call handlers, restore the thread context
          core::thread::restore_thread_state(frame);
          return;
@@ -285,6 +312,14 @@ extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
 
    // Decode the exception based off the EC
    handle_error(frame, 8);
+}
+
+extern "C" void cpp_lower_irq_exc_handler(Frame* frame) {
+   // ...
+   if (handle_event(/* ... */)) return;
+
+   // ...
+   handle_error(frame, 9);
 }
 
 extern "C" [[noreturn]] void cpp_illegal_exc_handler(Frame* frame, uint64_t kind) {

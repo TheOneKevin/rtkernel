@@ -36,6 +36,11 @@ registers_size_offset = 0xf0
    mov x0, sp
 .endm
 
+handle_lower_el_irq_exception:
+   save_registers
+   bl cpp_lower_irq_exc_handler
+   b restore_registers_and_eret
+
 handle_lower_el_sync_exception:
    save_registers
    bl cpp_lower_sync_exc_handler

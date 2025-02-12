@@ -11,9 +11,10 @@
 
 #include <stdint.h>
 
+// FIXME(kevin): I will rename this file to "system.h"
 namespace user::syscalls {
 
-   enum class ID : uint16_t {
+   enum class ID : unsigned {
       THREAD_CREATE = 0,
       THREAD_MY_TID,
       THREAD_MY_PARENT_TID,
@@ -26,6 +27,12 @@ namespace user::syscalls {
 
       // Keep this at the very bottom always
       TOTAL_SYSCALL_COUNT
+   };
+
+   enum class Event : unsigned {
+
+      // Keep this at the very bottom always
+      TOTAL_EVENTS_COUNT
    };
 
    template <ID N, typename... Args>
