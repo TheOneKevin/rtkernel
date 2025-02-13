@@ -1,0 +1,5 @@
+add_user_program(k3init.elf FILES "${CMAKE_CURRENT_LIST_DIR}/init_main.cc")
+add_user_program(k3clockserver.elf FILES "${CMAKE_CURRENT_LIST_DIR}/clockserver_main.cc")
+add_user_program(k3clocknotifier.elf FILES "${CMAKE_CURRENT_LIST_DIR}/clocknotifier_main.cc")
+add_user_program(k3nameserver.elf FILES "${CMAKE_CURRENT_LIST_DIR}/nameserver_main.cc")
+add_user_program(k3client.elf FILES "${CMAKE_CURRENT_LIST_DIR}/client_main.cc")
