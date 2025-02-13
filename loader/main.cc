@@ -115,6 +115,7 @@ void loader_main(void* dtb) {
    initrd_end += 512 * 2;
    libkernel::log("End of INITRD is 0x%08llX\r\n", initrd_end);
 
+
    // 3. Now bootstrap the physical memory allocator & set up initial mappings
    libkernel::log("Bootstrapping PM allocator (this may take time)\r\n");
    loader::bootstrap_pmm(cxx::align_up(reinterpret_cast<uintptr_t>(initrd_end), 4_KiB));
