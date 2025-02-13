@@ -23,6 +23,11 @@ enum class LL : uint8_t {
    /// @brief Used to trace every kernel entry/exit event, and actions within.
    /// Your screen will certainly be very busy if enabled.
    DEBUG = 0b0001'0000,
+   /// @brief Used to display a warning, but we don't really care that much
+   /// about it -- used for debugging and to output SOFT failures.
+   VERBOSE_WARNING = 0b0010'0000,
+   /// @brief One level under DEBUG in terms of verbosity.
+   VERBOSE = 0b0100'0000,
 };
 
 namespace libkernel {
@@ -33,10 +38,15 @@ namespace libkernel {
 
 #ifdef ENABLE_LOGS
    static inline bool _log_type_enabled(LL ty) {
-      extern LL kernel_log_types;
+      extern LL kernel_log_mask;
       uint8_t x = static_cast<uint8_t>(ty);
-      uint8_t y = static_cast<uint8_t>(kernel_log_types);
+      uint8_t y = static_cast<uint8_t>(kernel_log_mask);
       return x & y;
+   }
+
+   static inline void set_log_mask(uint8_t mask) {
+      extern LL kernel_log_mask;
+      kernel_log_mask = static_cast<LL>(mask);
    }
 
    template <typename... Ts>
@@ -59,7 +69,10 @@ namespace libkernel {
    log(LL level, const char*, Ts&&... args) -> log<Ts...>;
 
 #else
-   [[maybe_unused]] static void log(const char* format, ...) { (void)format; }
+   [[maybe_unused]]
+   static void log(const char* format, ...) {
+      (void)format;
+   }
 #endif
 
 }; // namespace libkernel

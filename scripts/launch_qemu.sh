@@ -22,4 +22,5 @@ BUILD_DIR="$SCRIPT_DIR/../build"
 # Assemble the QEMU command
 $QEMU_BINARY $DEBUG_ARGS -M raspi4b -kernel "$BUILD_DIR/kernel8.img" \
 	-chardev stdio,id=char1,logfile="$BUILD_DIR/UART0.log",signal=on \
-	-serial chardev:char1 -no-reboot
+	-serial chardev:char1 -no-reboot \
+   -dtb bcm2711-rpi-4-b.dtb

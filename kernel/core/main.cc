@@ -14,7 +14,8 @@
 
 static loader::LoaderData gLoaderData;
 
-[[noreturn]] static void jump_to_el1(uint64_t entry, uint64_t sp) {
+[[noreturn]]
+static void jump_to_el1(uint64_t entry, uint64_t sp) {
    // Set the stack pointer for EL0
    platform::arch::write_sp_el0(sp);
    // Clear the lower 4 bits of SPSR_EL1 => Switch to EL0 on eret
@@ -29,12 +30,14 @@ static loader::LoaderData gLoaderData;
    __builtin_unreachable();
 }
 
-extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
+extern "C" [[noreturn]]
+void kernel_main(loader::LoaderData& args) {
    libkernel::log("Hello from the kernel!\r\n");
 
    // 1. Save the data passed in by the loader using the copy constructor
    assert(args.magic == loader::LoaderData::MAGIC_VALUE, "Loader data is corrupted");
    gLoaderData = loader::LoaderData{args};
+   libkernel::set_log_mask(gLoaderData.kernel_log_mask);
 
    // 2. We need to clean up the loader's mess
    libkernel::log("Freeing loader resources and reverting mappings...\r\n");
@@ -52,27 +55,25 @@ extern "C" [[noreturn]] void kernel_main(loader::LoaderData& args) {
    libkernel::log("Done!\r\n");
 
    // 4. Go through the INITRD and parse the TAR & ELF files
+   libkernel::log("Looking for %s in INITRD...\r\n", gLoaderData.init_image);
    auto rd = reinterpret_cast<void*>(gLoaderData.initrd_range.start + core::KernelOffset);
    const char* init_file_name = nullptr;
    void* init_file_ptr = nullptr;
    for (auto& file : tar::Parser{rd}) {
-      // FIXME(kevin): Do we hard code this?
-      if (!cxx::strcmp(file.header->name, "bin/init.elf")) {
+      if (!cxx::strcmp(file.header->name, gLoaderData.init_image)) {
          init_file_ptr = file.file;
          init_file_name = file.header->name;
          break;
       }
    }
-   assert(init_file_ptr, "Userspace init file could not be found.");
+   assert(init_file_ptr, "Cannot find init binary");
    libkernel::log("Found the userspace init binary\r\n");
 
    // 5. Create the init thread and jump to userspace
    auto thread_result = core::thread::create(init_file_name, init_file_ptr, 1);
    assert(thread_result, "Cannot create the init thread");
    core::thread::schedule();
-
    libkernel::log("Init thread %d created successfully\r\n", thread_result.unwrap());
-   libkernel::log("Hand-off to user process now...\r\n");
    auto entry = core::thread::get_current_thread()->entry_address;
    auto sp = core::thread::get_current_thread()->saved_context.sp_elx;
    jump_to_el1(entry, sp);

@@ -9,8 +9,7 @@
 #include "platform/platform.h"
 
 namespace libkernel {
-   // FIXME(kevin): Think of a better way to specify this.
-   LL kernel_log_types = static_cast<LL>(0b0001'1111);
+   LL kernel_log_mask;
 }
 
 //===----------------------------------------------------------------------===//

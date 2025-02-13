@@ -24,15 +24,16 @@ SPSR_EL1 = (5 << 0) // EL1 with SP_EL1
 
 /* ===--------------------------------------------------------------------=== */
 // Section .text.boot
+// NOTE: We **must** to keep x0 intact for loader_main and kernel_main
 /* ===--------------------------------------------------------------------=== */
 
 .section ".text.boot"
 .global _start
 _start:
    // If this is not Core 0, exit to wfe-loop
-   mrs x0, mpidr_el1
-   and x0, x0, #3
-   cbnz x0, exit
+   mrs x1, mpidr_el1
+   and x1, x1, #3
+   cbnz x1, exit
 
    // Are we already in EL1?
    mrs x1, CurrentEL
@@ -61,16 +62,16 @@ _start:
 
 el1_entry:
    // Configure processor
-   ldr x0, =(SCTLR_RESERVED | SCTLR_WFE_WFI)
-   msr sctlr_el1, x0
+   ldr x1, =(SCTLR_RESERVED | SCTLR_WFE_WFI)
+   msr sctlr_el1, x1
 
    // Disable EL0 trap on FP/SIMD/SVE instructions
    ldr x1, =(FPEN_TRAP | ZEN_TRAP)
    msr cpacr_el1, x1
 
    // Initialize SP (initial stack below text here)
-   ldr x2, =stack_top_
-   mov sp, x2
+   ldr x1, =stack_top_
+   mov sp, x1
     
    // Branch and link to main routine in C/C++
    bl loader_main
@@ -80,7 +81,6 @@ exit:
    b exit
 
 .global jump_to_kernel
-// We keep x0 intact because it will be passed onto kernel_main
 jump_to_kernel:
    mov sp, x2
    br x1

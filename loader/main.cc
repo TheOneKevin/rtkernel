@@ -25,15 +25,16 @@ using namespace loader;
  * @param entry The virt-addr of the kernel entry point
  * @param stack The virt-addr of the kernel stack pointer
  */
-extern "C" [[noreturn]] void jump_to_kernel(uint64_t arg0, uint64_t entry, uint64_t stack);
+extern "C" [[noreturn]]
+void jump_to_kernel(uint64_t arg0, uint64_t entry, uint64_t stack);
 
 namespace platform {
    platform::regs::MemoryMap PeripheralMemoryMap;
 }
 
-[[maybe_unused]] static void dump_elf_sections(elf::Parser const& krn) {
+static void dump_elf_sections(elf::Parser const& krn) {
    for (elf64_half_t i = 0; i < krn.img->e_shnum; i++) {
-      libkernel::out("Section %13s Offset 0x%08llX Address 0x%016llX\r\n",
+      libkernel::log(LL::DEBUG, "Section %13s Offset 0x%08llX Address 0x%016llX\r\n",
                      krn.get_section_name(&krn.shdr[i]), krn.shdr[i].sh_offset,
                      krn.shdr[i].sh_addr);
    }
@@ -70,25 +71,38 @@ static uint64_t load_kernel_elf(elf::Parser const& krn, PageList& out) {
    return krn.img->e_entry;
 }
 
-extern "C" [[noreturn]] void loader_main() {
-   // 1. Set up pre-kernel printing routines
+extern "C" [[noreturn]]
+void loader_main(void* dtb) {
+   // 1a. Set up pre-kernel printing routines
    platform::legacy::gpio_init();
    platform::legacy::uart_config_and_enable(1);
+   // 1b. Say hello!
    libkernel::log("Hello from the loader!\r\n");
    libkernel::log("Loader ranges from 0x%08llX to 0x%08llX.\r\n", &loader_begin_, &loader_end_);
-   libkernel::log("Now dumping INITRD contents...\r\n");
+   // 1c. Parse the device tree to extract the boot arguments from it
+   auto bootargs = loader::get_dtb_bootargs(dtb);
+   if (bootargs) {
+      libkernel::log(LL::DEBUG, "Boot Args: %s\r\n", bootargs);
+      loader::parse_bootargs(bootargs);
+      libkernel::set_log_mask(gLoaderData.kernel_log_mask);
+   } else {
+      libkernel::log(LL::WARNING, "No boot arguments found. Using defaults.\r\n");
+      loader::parse_bootargs(bootargs);
+   }
+
    // 2. Go through the initrd and find the kernel, as well as the end of the image
+   libkernel::log(LL::VERBOSE, "Now dumping INITRD contents...\r\n");
    uint8_t const* initrd_end = &loader_end_;
    void const* kernel_image = nullptr;
    for (auto& file : tar::Parser{&loader_end_}) {
       if (file.size == 0) continue;
-      libkernel::log(
-            "\r\n"
-            "     NAME = %s\r\n"
-            "     SIZE = %lld bytes\r\n"
-            " OCT_SIZE = %s\r\n"
-            "    MAGIC = %s\r\n",
-            file.header->name, file.size, file.header->size, file.header->magic);
+      libkernel::log(LL::VERBOSE,
+                     "\r\n"
+                     "     NAME = %s\r\n"
+                     "     SIZE = %lld bytes\r\n"
+                     " OCT_SIZE = %s\r\n"
+                     "    MAGIC = %s\r\n",
+                     file.header->name, file.size, file.header->size, file.header->magic);
       if (!cxx::strcmp("rtkernel.elf", file.header->name)) kernel_image = file.file;
       initrd_end = file.end;
       // FIXME(kevin): Check integrity of the file, then find the kernel ELF
@@ -96,11 +110,13 @@ extern "C" [[noreturn]] void loader_main() {
    }
    initrd_end += 512 * 2;
    libkernel::log("End of INITRD is 0x%08llX\r\n", initrd_end);
+
    // 3. Now bootstrap the physical memory allocator & set up initial mappings
-   libkernel::log("Bootstrapping PM allocator\r\n");
+   libkernel::log("Bootstrapping PM allocator (this will take some time)\r\n");
    loader::bootstrap_pmm(cxx::align_up(reinterpret_cast<uintptr_t>(initrd_end), 4_KiB));
    libkernel::log("Configuring for and setting up initial page mappings\r\n");
    loader::bootstrap_paging();
+
    // 4. Parse and load the kernel ELF file
    libkernel::log("Loading and mapping kernel ELF file\r\n");
    auto parsed_elf_wrapped = elf::Parser::parse(kernel_image);
@@ -110,7 +126,9 @@ extern "C" [[noreturn]] void loader_main() {
    }
    auto parsed_elf = parsed_elf_wrapped.unwrap();
    auto entry = load_kernel_elf(parsed_elf, KernelPages);
-   libkernel::log("Kernel entry point at 0x%016llX\r\n", entry);
+   dump_elf_sections(parsed_elf);
+   libkernel::log(LL::VERBOSE, "Kernel entry point at 0x%016llX\r\n", entry);
+
    // 5. Allocate the kernel stack page + guard page + zero page
    const auto stack_va = core::KernelStart - 4_KiB;
    const auto stack_pa = loader::alloc_page_phys(KernelPages);
@@ -132,8 +150,10 @@ extern "C" [[noreturn]] void loader_main() {
                               .pxn_table = 1},
                KernelPages);
    gLoaderData.zero_page_addr = loader::alloc_page_phys(KernelPages);
+
    // 6. Since no more pages are being allocated, we can free all the loader pages
    for (auto page : LoaderPages) page->flags = 0;
+
    // 7a. Enable paging now
    auto sctlr = platform::arch::read_sctlr_el1() |
                 // Enable I-Cache

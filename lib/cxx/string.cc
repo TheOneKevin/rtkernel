@@ -163,3 +163,39 @@ extern "C" void *memmove(void *dest, const void *src, size_t len) {
 
    return dest;
 }
+
+int cxx::atoi(const char *str) {
+   int result = 0;
+   int sign = 1;
+   bool started = false;
+   // Skip leading whitespace
+   while (*str == ' ' || *str == '\t' || *str == '\n' || *str == '\r') {
+      str++;
+   }
+   // Handle sign
+   if (*str == '-') {
+      sign = -1;
+      str++;
+   } else if (*str == '+') {
+      str++;
+   }
+   // Process digits
+   while (*str >= '0' && *str <= '9') {
+      started = true;
+      result = result * 10 + (*str - '0');
+      str++;
+   }
+   return started ? sign * result : 0;
+}
+
+char const *cxx::strchr(const char *str, char ch) {
+   // Search until we find the character or hit the null terminator
+   while (*str != '\0') {
+      if (*str == ch) return str;
+      str++;
+   }
+   // Handle case where we're searching for null terminator
+   if (ch == '\0') return (char *)str;
+   // Character not found
+   return nullptr;
+}

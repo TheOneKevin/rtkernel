@@ -22,6 +22,8 @@ namespace cxx {
    void strcat(char *dest, const char *src);
    void strncat(char *dest, const char *src, size_t len);
    char *strtok(char *str, const char *delim);
+   int atoi(const char *str);
+   char const *strchr(char const *str, char ch);
 
    static inline void *memset(void *ptr, int ch, size_t len) {
       return internal::memset(ptr, ch, len); // Patch the (private) C versions

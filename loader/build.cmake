@@ -25,9 +25,8 @@ set_source_files_properties(
 target_include_directories(
    rtloader PRIVATE
    "${CMAKE_CURRENT_SOURCE_DIR}/lib"
+   "${CMAKE_CURRENT_SOURCE_DIR}/loader/"
    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/include"
-   "${CMAKE_CURRENT_SOURCE_DIR}/loader/include"
-   "${CMAKE_CURRENT_SOURCE_DIR}/user/include"
 )
 
 # Set compile and linker flags

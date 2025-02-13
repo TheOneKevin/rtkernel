@@ -22,6 +22,19 @@ namespace loader {
    extern PageList LoaderPages;
 
    /**
+    * @brief Get the bootargs from the DTB (device tree blob).
+    * 
+    * @param dtb Pointer to the DTB address
+    * @return const char* Boot arguments
+    */
+   const char *get_dtb_bootargs(void *dtb);
+
+   /**
+    * @brief Parse the boot arguments into `gLoaderData`
+    */
+   void parse_bootargs(char const* args);
+
+   /**
     * @brief Bootstrap the PMM by setting up the PFNDB (Page Frame Number DB).
     *
     * @param initrd_end The physical end of the loader + initrd complex.
