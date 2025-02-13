@@ -51,11 +51,11 @@
          "osx": {
             "command": [
                "PATH=/opt/homebrew/opt/gnu-tar/libexec/gnubin:$PATH &&",
-               "make -C build -j8 --no-print-directory"
+               "make -C build -j16 --no-print-directory"
             ]
          },
          "linux": {
-            "command": "make -C build -j8 --no-print-directory"
+            "command": "make -C build -j16 --no-print-directory"
          },
          "options": {
             "cwd": "${workspaceFolder}"
