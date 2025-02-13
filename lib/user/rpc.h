@@ -9,9 +9,6 @@
 
 namespace user::rpc {
 
-   template <auto T>
-   struct ns {};
-
    class client {
    public:
       constexpr client(int64_t tid) : tid_{tid} {}
@@ -24,6 +21,7 @@ namespace user::rpc {
          // 1. Do validation on Function and args
          using Traits = function_traits<decltype(Function)>;
          using ArgsTuple = cxx::tuple<cxx::decay_t<Args>...>;
+         using ReturnTy = typename Traits::return_type;
          // 1a. Check argument count
          static_assert(sizeof...(Args) == Traits::arity, "Argument count mismatch");
          // 1b. Check argument types compatibility
@@ -35,7 +33,8 @@ namespace user::rpc {
          constexpr auto func_name = type_name<ns<Function>>();
          constexpr auto func_hash = _hash_sv_cv(func_name);
          MessageStream stream{};
-         pack(stream, func_hash);
+         pack<size_t>(stream, func_hash);
+         user::print("Invoking function %s # %llX\r\n", func_name.data(), func_hash);
 
          // 3. Pack the arguments into the message stream
          // FIXME(kevin): We do not support dynamic size pack/unpack yet
@@ -46,12 +45,16 @@ namespace user::rpc {
            cxx::make_index_sequence<cxx::tuple_size_v<cxx::remove_reference_t<ArgsTuple>>>{});
 
          // 4. Send it & wait for reply
-         MessageStream reply{pack_size<typename Traits::return_type>()};
-         auto size = syscalls::Send(tid_, stream.data(), stream.size(), reply.data(), reply.size());
+         constexpr auto reply_size = pack_size<ReturnTy>();
+         assert(reply_size != msg_size_t::dynamic_size,
+                "Dynamic message sizes are not supported yet.");
+         MessageStream reply{reply_size};
+         auto size = syscalls::Send( //
+               tid_, stream.data(), stream.size(), reply.data(), reply.capacity());
          assert(size >= 0, "Send failed");
 
          // 5. Return!
-         return unpack<typename Traits::return_type>(reply);
+         return unpack<ReturnTy>(reply);
       }
 
    private:
@@ -59,7 +62,7 @@ namespace user::rpc {
    };
 
    class server {
-      typedef void (*handler_t)(MessageStream&);
+      typedef int64_t (*handler_t)(syscalls::tid_t, MessageStream&);
 
    public:
       template <auto Function>
@@ -72,9 +75,11 @@ namespace user::rpc {
 
          // 2. Add the handler to the hashmap if it doesn't exist
          if (handlers_.find(func_hash) != nullptr) {
-            user::print("Handler for function %s # %lld already exists!\r\n", func_name, func_hash);
+            user::print("Handler for function %s # %llX already exists!\r\n", func_name.data(),
+                        func_hash);
             assert(false);
          }
+         user::print("Registering handler for function %s # %llX\r\n", func_name.data(), func_hash);
          handlers_.insert(func_hash, _handler_wrapper<Function>);
 
          // 3. Find the size of the function parameter buffer
@@ -83,7 +88,10 @@ namespace user::rpc {
          constexpr auto size = internal::msg_size_from_args<ArgsTuple>(
                cxx::make_index_sequence<cxx::tuple_size_v<ArgsTuple>>{});
          assert(size != msg_size_t::dynamic_size, "Cannot handle dynamic size parameters yet!");
-         max_param_size_ = cxx::max(max_param_size_, size_t(size));
+
+         // 4. Update the maximum parameter buffer size, keeping note that
+         // the function hash takes up an entire `size_t` bytes at the start.
+         max_param_size_ = cxx::max(max_param_size_, size_t(size) + sizeof(size_t));
       }
 
       void listen_once() {
@@ -105,10 +113,12 @@ namespace user::rpc {
          // 4. Find the handler and call it
          auto handler = handlers_.find(func_hash);
          if (handler == nullptr) {
-            user::print("Handler for function # %lld not found!\r\n", func_hash);
+            user::print("Handler for function %llX not found!\r\n", func_hash);
             assert(false);
          }
-         handler->value(message);
+         auto result = handler->value(sender_id, message);
+         assert(result >= 0, "Reply failed");
+         // FIXME(kevin): Check if the message replied was truncated
       }
 
    private:

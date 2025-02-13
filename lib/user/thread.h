@@ -4,7 +4,7 @@
 
 namespace user::thread {
 
-   int create(int priority, const char* thread_name);
+   [[nodiscard]] int create(int priority, const char* thread_name);
    [[noreturn]] static inline auto exit() { user::syscalls::Exit(); }
    static inline auto yield() { user::syscalls::Yield(); }
 

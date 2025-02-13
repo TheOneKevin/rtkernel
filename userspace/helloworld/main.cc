@@ -1,10 +1,11 @@
 #include <cxx/hash_map.h>
+#include <cxx/string.h>
 #include <cxx/type_traits.h>
 #include <mimalloc/mimalloc.h>
 #include <user/print.h>
 #include <user/rpc.h>
 
-#include "cxx/string.h"
+#include "interface.h"
 
 struct A {
    int x = 69;
@@ -13,8 +14,6 @@ struct A {
       return x + 1;
    }
 };
-
-int my_rpc_function(int x, int y) { return x + y; }
 
 [[maybe_unused]] static void print_string_view(cxx::string_view str) {
    // FIXME(kevin): We should figure out how to print string_view
@@ -26,6 +25,7 @@ int my_rpc_function(int x, int y) { return x + y; }
 }
 
 void main() {
+   // Test mimalloc
    user::print("Hello, World!\r\n");
    auto ptr = mi_malloc(64);
    user::print("Allocated pointer at %llX\r\n", ptr);
@@ -35,11 +35,7 @@ void main() {
    delete ptr2;
    mi_free(ptr);
 
-   user::rpc::client{0}.invoke<my_rpc_function>(10, 20);
-
-   user::rpc::server server{};
-   server.add_handler<my_rpc_function>();
-
+   // Test hash map insertion deletion etc...
    cxx::HashMap<const char*, int, 32> map;
    map.insert("hello", 1);
    map.insert("world", 2);
@@ -57,4 +53,14 @@ void main() {
    } else {
       user::print("Error: map[\"foo\"] was not removed\r\n");
    }
+
+   // Test cxx::tuple and cxx::array
+
+   // Start the server thread
+   auto server_tid = user::thread::create(0, "bin/server.elf");
+   assert(server_tid > 0);
+
+   // Test IPC call to server
+   auto result = user::rpc::client{server_tid}.invoke<my_rpc_function>(10, 20);
+   user::print("Result = %d\r\n", result);
 }

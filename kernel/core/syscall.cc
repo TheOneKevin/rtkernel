@@ -77,7 +77,7 @@ void core::syscalls::Exit() {
 
 void core::syscalls::Send(int tid, const char* msg, int msglen, char* reply, int replylen) {
    Thread* caller = get_current_thread();
-   if(caller->user_tid == 0) {
+   if (caller->user_tid == tid) {
       // Cannot send message to self
       caller->set_retcode(-1);
       return;
@@ -186,18 +186,17 @@ void core::syscalls::Reply(int tid, void* reply, int replylen) {
    libkernel::log(LL::SYSCALL, "[Thread %lld] Tid = %lld, Replylen = %d\r\n", caller->user_tid,
                   (int64_t)tid, replylen);
 
-   // 1. Grab the TID and see if there's a reply at all
+   // 1. Grab the TID and see if there's a reply at all. Do some validity
+   // checks on the TID and threads.
    if (tid < 0 || tid >= MaxThreadsNum) {
       caller->set_retcode(static_cast<uint64_t>(-1));
       return;
    }
-
    auto sender_r = get_thread_by_tid(tid);
    if (!sender_r) {
       caller->set_retcode(static_cast<uint64_t>(-1));
       return;
    }
-
    Thread* sender = sender_r.unwrap();
    if (sender->state == Thread::State::INVALID) {
       caller->set_retcode(static_cast<uint64_t>(-1));
@@ -215,9 +214,13 @@ void core::syscalls::Reply(int tid, void* reply, int replylen) {
    cxx::memcpy(sender->ipc.buf, reply, actual_size);
    hexdump((uint8_t*)reply, cxx::align_up(replylen, 16) / 16);
 
+   // 3. Set the return code for Send() and Reply()
+   sender->set_retcode(replylen);
+   caller->set_retcode(actual_size);
+
+   // 4. Switch to the sender thread and copy the reply into its address space
    sender->state = Thread::State::READY;
    sender->ipc.state = Ipc::State::INITIAL;
-   sender->set_retcode(actual_size);
    add_back_to_ready_queue(switch_to(sender));
    cxx::memcpy(sender->ipc.send.user_reply_buf, sender->ipc.buf, actual_size);
 }

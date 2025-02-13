@@ -33,8 +33,8 @@ extern "C" [[noreturn]] void _start(void) {
    __program_segment_end = core::UserHeapRange.start;
    // Now run the main function
    main();
+   // FIXME(kevin): Flush buffers when exiting
+
    // And when it exits, call the exit system call
    user::thread::exit();
-   // Noreturn
-   __builtin_unreachable();
 }

@@ -31,14 +31,14 @@ namespace user::rpc {
 
    class MessageStream {
    private:
-      friend client;
       friend server;
-      MessageStream(msg_size_t capacity = static_cast<msg_size_t>(128));
       MessageStream(uint8_t* buffer, size_t capacity)
-            : buffer_{buffer}, capacity_{capacity}, is_dynamic_{false} {}
-      ~MessageStream();
+            : buffer_{buffer}, size_{0}, capacity_{capacity}, is_dynamic_{false} {}
 
    public:
+      MessageStream(msg_size_t capacity = static_cast<msg_size_t>(128));
+      ~MessageStream();
+
       /**
        * @brief Allocate `size` bytes into the internal holding buffer,
        * returning a pointer to the allocated memory.
@@ -57,14 +57,20 @@ namespace user::rpc {
        */
       uint8_t* seek(size_t size);
 
+      /// @brief Get the pointer to the start of the buffer
       auto data() { return buffer_; }
+
+      /// @brief Get the current end of buffer pointer
       auto size() const { return size_; }
+
+      /// @brief Get the total (max) size of the buffer
+      auto capacity() const { return capacity_; }
 
    private:
       uint8_t* buffer_;
       size_t size_;
       size_t capacity_;
-      bool is_dynamic_;
+      const bool is_dynamic_;
    };
 
    template <typename T>
@@ -76,7 +82,7 @@ namespace user::rpc {
    void pack(MessageStream& stream, T value) {
       constexpr auto sz = pack_size<T>();
       static_assert(sz != msg_size_t::dynamic_size, "Cannot default-pack dynamic size types");
-      auto* buf = stream.allocate(static_cast<size_t>(sz));
+      auto* buf = reinterpret_cast<T*>(stream.allocate(static_cast<size_t>(sz)));
       *buf = value;
    }
 
@@ -84,7 +90,7 @@ namespace user::rpc {
    T unpack(MessageStream& stream) {
       constexpr auto sz = pack_size<T>();
       static_assert(sz != msg_size_t::dynamic_size, "Cannot default-unpack dynamic size types");
-      auto* buf = stream.seek(static_cast<size_t>(sz));
-      return *reinterpret_cast<T*>(buf);
+      auto* buf = reinterpret_cast<T*>(stream.seek(static_cast<size_t>(sz)));
+      return *buf;
    }
 } // namespace user::rpc
