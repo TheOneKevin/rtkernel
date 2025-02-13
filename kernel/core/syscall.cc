@@ -77,6 +77,11 @@ void core::syscalls::Exit() {
 
 void core::syscalls::Send(int tid, const char* msg, int msglen, char* reply, int replylen) {
    Thread* caller = get_current_thread();
+   if(caller->user_tid == 0) {
+      // Cannot send message to self
+      caller->set_retcode(-1);
+      return;
+   }
    libkernel::log(LL::SYSCALL, "[Thread %lld] Tid = %lld, Msglen = %d, Replylen = %d\r\n",
                   caller->user_tid, (int64_t)tid, msglen, replylen);
 

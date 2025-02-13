@@ -37,7 +37,7 @@ namespace user::syscalls {
 
    typedef int64_t tid_t;
 
-   [[maybe_unused]] static tid_t Create(int priority, uint64_t entry) {
+   [[nodiscard]] [[maybe_unused]] static tid_t Create(int priority, uint64_t entry) {
       auto res = internal::svc<static_cast<uint64_t>(ID::THREAD_CREATE)>(priority, entry);
       return static_cast<tid_t>(res);
    }
@@ -62,27 +62,27 @@ namespace user::syscalls {
       __builtin_unreachable();
    }
 
-   [[maybe_unused]] static void Send(tid_t tid, const char *msg, size_t msglen, char *reply,
-                                     size_t replylen) {
+   [[nodiscard]] [[maybe_unused]] static int64_t Send(tid_t tid, void const *msg, size_t msglen,
+                                                      void *reply, size_t replylen) {
       const auto a0 = tid;
       const auto a1 = reinterpret_cast<uint64_t>(msg);
       const auto a2 = msglen;
       const auto a3 = reinterpret_cast<uint64_t>(reply);
       const auto a4 = replylen;
-      internal::svc<static_cast<uint64_t>(ID::THREAD_SEND)>(a0, a1, a2, a3, a4);
+      return internal::svc<static_cast<uint64_t>(ID::THREAD_SEND)>(a0, a1, a2, a3, a4);
    }
 
-   [[maybe_unused]] static void Receive(tid_t *tid, char *msg, size_t msglen) {
+   [[nodiscard]] [[maybe_unused]] static int64_t Receive(tid_t *tid, void *msg, size_t msglen) {
       const auto a0 = reinterpret_cast<uint64_t>(tid);
       const auto a1 = reinterpret_cast<uint64_t>(msg);
       const auto a2 = msglen;
-      internal::svc<static_cast<uint64_t>(ID::THREAD_RECEIVE)>(a0, a1, a2);
+      return internal::svc<static_cast<uint64_t>(ID::THREAD_RECEIVE)>(a0, a1, a2);
    }
 
-   [[maybe_unused]] static void Reply(tid_t tid, void *reply, size_t replylen) {
+   [[nodiscard]] [[maybe_unused]] static int64_t Reply(tid_t tid, void *reply, size_t replylen) {
       const auto a0 = tid;
       const auto a1 = reinterpret_cast<uint64_t>(reply);
       const auto a2 = replylen;
-      internal::svc<static_cast<uint64_t>(ID::THREAD_REPLY)>(a0, a1, a2);
+      return internal::svc<static_cast<uint64_t>(ID::THREAD_REPLY)>(a0, a1, a2);
    }
 } // namespace user::syscalls

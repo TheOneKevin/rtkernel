@@ -4,6 +4,8 @@
 #include <cxx/utility.h>
 #include <stddef.h>
 
+#include "user/private/rpc_pack.h"
+
 namespace user::internal {
    template <size_t... Idxs>
    constexpr auto substring_as_array(cxx::string_view str, cxx::index_sequence<Idxs...>) {
@@ -81,4 +83,36 @@ namespace user::internal {
    template <auto V>
    concept is_function_pointer = cxx::is_function_v<decay_functor<V>> ||
                                  cxx::is_member_function_pointer_v<decay_functor<V>>;
+
+   // FNV-1a hash function taking a string_view and returning compile-time the hash
+   constexpr size_t _hash_sv_cv(cxx::string_view str) {
+      size_t hash_basis = 14695981039346656037ULL;
+      for (auto i = 0U; i < str.size(); i++) {
+         hash_basis ^= static_cast<unsigned char>(str[i]);
+         hash_basis *= 1099511628211ULL;
+      }
+      return hash_basis;
+   }
+
+   // Helper to get message pack size of tuple elements at compile time
+   template <typename Tuple, size_t... Is>
+   constexpr rpc::msg_size_t msg_size_from_args(cxx::index_sequence<Is...>) {
+      return (rpc::pack_size<cxx::tuple_element_t<Is, Tuple>>() + ...);
+   }
+
+   /**
+    * @brief Wrapper to call the actual handler, given by `Function`, when
+    * a message arrives in the message stream `message`. The parameters
+    * will be in the stream, and need to be unpacked, before forwarding
+    * them to the function.
+    */
+   template <auto Function>
+      requires user::internal::is_function_pointer<Function>
+   void _handler_wrapper(rpc::MessageStream& message) {
+      using Traits = function_traits<decltype(Function)>;
+      using ArgsTuple = Traits::args_tuple;
+      (void)message;
+      (void)ArgsTuple{};
+   }
+
 } // namespace user::internal

@@ -16,7 +16,7 @@ struct A {
 
 int my_rpc_function(int x, int y) { return x + y; }
 
-static void print_string_view(cxx::string_view str) {
+[[maybe_unused]] static void print_string_view(cxx::string_view str) {
    // FIXME(kevin): We should figure out how to print string_view
    char* c_str = new char[str.size() + 1];
    cxx::memcpy(c_str, str.data(), str.size());
@@ -35,11 +35,7 @@ void main() {
    delete ptr2;
    mi_free(ptr);
 
-   user::rpc::client client{0};
-   auto name = client.invoke<my_rpc_function>(10, 20);
-   user::print("Invoking: ");
-   print_string_view(name);
-   user::print("\r\n");
+   user::rpc::client{0}.invoke<my_rpc_function>(10, 20);
 
    user::rpc::server server{};
    server.add_handler<my_rpc_function>();
