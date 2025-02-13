@@ -6,9 +6,14 @@
 
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
+#include "core/thread.h"
+
 namespace core::syscalls {
+
+   using core::thread::tid_t;
 
    void Create(int priority, uint64_t entry);
    void MyTid();
@@ -16,8 +21,8 @@ namespace core::syscalls {
    void Yield();
    void Exit();
 
-   void Send(int tid, const char *msg, int msglen, char *reply, int replylen);
-   void Receive(int *tid, char *msg, int msglen);
-   void Reply(int tid, void *reply, int replylen);
+   void Send(tid_t tid, const void *msg, size_t msglen, void *reply, size_t replylen);
+   void Receive(tid_t *tid, void *msg, size_t msglen);
+   void Reply(tid_t tid, void *reply, size_t replylen);
 
 } // namespace core::syscalls

@@ -4,8 +4,55 @@
 
 namespace user::thread {
 
-   [[nodiscard]] int create(int priority, const char* thread_name);
-   [[noreturn]] static inline auto exit() { user::syscalls::Exit(); }
+   /**
+    * @brief
+    *
+    * @param priority
+    * @param thread_name
+    * @return int
+    */
+   [[nodiscard]]
+   int create(int priority, const char* thread_name);
+
+   /**
+    * @brief
+    *
+    * @return auto
+    */
+   [[noreturn]]
+   static inline auto exit() {
+      user::syscalls::Exit();
+   }
+
+   /**
+    * @brief
+    *
+    * @return auto
+    */
    static inline auto yield() { user::syscalls::Yield(); }
+
+   /**
+    * @brief Get the task ID of the current thread. This is faster than issuing
+    * a system call because our thread ID will be cached forever.
+    */
+   [[maybe_unused]]
+   static auto get_tid() {
+      static syscalls::tid_t tid = -1;
+      if (tid == -1) [[unlikely]]
+         tid = user::syscalls::MyTid();
+      return tid;
+   }
+
+   /**
+    * @brief Get the task ID of the parent thread. This is faster than issuing
+    * a system call because the parent ID will be cached forever.
+    */
+   [[maybe_unused]]
+   static auto get_parent_tid() {
+      static syscalls::tid_t tid = -1;
+      if (tid == -1) [[unlikely]]
+         tid = user::syscalls::MyParentTid();
+      return tid;
+   }
 
 } // namespace user::thread

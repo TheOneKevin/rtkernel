@@ -116,10 +116,16 @@ namespace user::rpc {
             user::print("Handler for function %llX not found!\r\n", func_hash);
             assert(false);
          }
+         sender_tid_ = sender_id;
          auto result = handler->value(sender_id, message);
+         sender_tid_ = -1;
          assert(result >= 0, "Reply failed");
          // FIXME(kevin): Check if the message replied was truncated
       }
+
+      /// @brief Grab the TID of the sender we are currently servicing
+      /// @return The TID of the sender and -1 if no message is being serviced
+      auto sender_tid() const { return sender_tid_; }
 
    private:
       cxx::HashMap<size_t, handler_t> handlers_;
@@ -127,7 +133,7 @@ namespace user::rpc {
       size_t max_param_size_{0};
       /// @brief Pre allocated buffer of size max_param_size_
       uint8_t* buf_{nullptr};
-      // FIXME(kevin): Add way to grab the client ID we are currently servicing
+      syscalls::tid_t sender_tid_{-1};
    };
 
 } // namespace user::rpc

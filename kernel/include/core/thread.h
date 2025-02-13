@@ -8,6 +8,7 @@
 
 namespace core::thread {
 
+   using tid_t = int64_t;
    constexpr int MaxPriorityNum = 32;
    constexpr int MaxThreadsNum = 64;
    constexpr auto MaxMessageLength = 256;
@@ -37,9 +38,9 @@ namespace core::thread {
          /// @brief Metadata to keep when thread is sending data (`state != AWAIT_SEND`)
          struct {
             /// @brief Sent message length
-            int msg_len;
+            size_t msg_len;
             /// @brief The user's reply buffer maximum size
-            int expected_reply_len;
+            size_t expected_reply_len;
             /// @brief Pointer to the user's reply buffer in the thread's ASPACE
             char* user_reply_buf;
             /// @brief The thread to send the message to
@@ -48,11 +49,11 @@ namespace core::thread {
          /// @brief Metadata to keep when thread is expecting to receive (`state == AWAIT_SEND`)
          struct {
             /// @brief The user's result TID buffer
-            int* user_tid_buf;
+            tid_t* user_tid_buf;
             /// @brief The user's buffer to copy sent messages into
             char* user_send_buf;
             /// @brief The maximum size of `user_send_buf`
-            int expected_send_len;
+            size_t expected_send_len;
          } receive;
       };
    };

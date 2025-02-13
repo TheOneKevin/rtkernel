@@ -110,7 +110,7 @@ namespace user::internal {
    // Helper to get message pack size of tuple elements at compile time
    template <typename Tuple, size_t... Is>
    constexpr rpc::msg_size_t msg_size_from_args(cxx::index_sequence<Is...>) {
-      return (rpc::pack_size<cxx::tuple_element_t<Is, Tuple>>() + ...);
+      return (rpc::pack_size<cxx::tuple_element_t<Is, Tuple>>() + ... + rpc::msg_size_t(0));
    }
 
    [[maybe_unused]]

@@ -11,8 +11,8 @@ using namespace core::thread;
 // Static helper functions
 //===----------------------------------------------------------------------===//
 
-static void hexdump(uint8_t* buf, int rows) {
-   for (int row = 0; row < rows; row++) {
+static void hexdump(uint8_t* buf, unsigned rows) {
+   for (unsigned row = 0; row < rows; row++) {
       libkernel::log(
             LL::DEBUG,
             "%02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X | "
@@ -75,7 +75,7 @@ void core::syscalls::Exit() {
    schedule();
 }
 
-void core::syscalls::Send(int tid, const char* msg, int msglen, char* reply, int replylen) {
+void core::syscalls::Send(tid_t tid, const void* msg, size_t msglen, void* reply, size_t replylen) {
    Thread* caller = get_current_thread();
    if (caller->user_tid == tid) {
       // Cannot send message to self
@@ -113,9 +113,9 @@ void core::syscalls::Send(int tid, const char* msg, int msglen, char* reply, int
    cxx::memcpy(caller->ipc.buf, msg, msglen);
    caller->ipc.send.msg_len = msglen;
    caller->ipc.send.expected_reply_len = replylen;
-   caller->ipc.send.user_reply_buf = reply;
+   caller->ipc.send.user_reply_buf = reinterpret_cast<char*>(reply);
    caller->ipc.send.receiver = recv;
-   hexdump(caller->ipc.buf, cxx::align_up(msglen, 16) / 16);
+   hexdump(caller->ipc.buf, cxx::align_up(msglen, 16UL) / 16);
 
    // 4. Check the receiver thread to see if it's waiting on us
    // a) If it is, then stuff the return code from the Receive syscall.
@@ -145,7 +145,7 @@ void core::syscalls::Send(int tid, const char* msg, int msglen, char* reply, int
    }
 }
 
-void core::syscalls::Receive(int* tid, char* msg, int msglen) {
+void core::syscalls::Receive(tid_t* tid, void* msg, size_t msglen) {
    Thread* caller = get_current_thread();
    libkernel::log(LL::SYSCALL, "[Thread %lld] Msglen = %d, IsWaiting = %s\r\n", caller->user_tid,
                   msglen, caller->mailbox.empty() ? "Yes" : "No");
@@ -155,7 +155,7 @@ void core::syscalls::Receive(int* tid, char* msg, int msglen) {
       caller->state = Thread::State::WAITING;
       caller->ipc.state = Ipc::State::AWAIT_SEND;
       caller->ipc.receive.user_tid_buf = tid;
-      caller->ipc.receive.user_send_buf = msg;
+      caller->ipc.receive.user_send_buf = reinterpret_cast<char*>(msg);
       caller->ipc.receive.expected_send_len = msglen;
       schedule();
       return;
@@ -181,7 +181,7 @@ void core::syscalls::Receive(int* tid, char* msg, int msglen) {
    sender->ipc.state = Ipc::State::AWAIT_REPLY;
 }
 
-void core::syscalls::Reply(int tid, void* reply, int replylen) {
+void core::syscalls::Reply(tid_t tid, void* reply, size_t replylen) {
    Thread* caller = get_current_thread();
    libkernel::log(LL::SYSCALL, "[Thread %lld] Tid = %lld, Replylen = %d\r\n", caller->user_tid,
                   (int64_t)tid, replylen);
@@ -212,7 +212,7 @@ void core::syscalls::Reply(int tid, void* reply, int replylen) {
    // 2. Stuff the reply into the sender thread
    int actual_size = cxx::min(replylen, sender->ipc.send.expected_reply_len);
    cxx::memcpy(sender->ipc.buf, reply, actual_size);
-   hexdump((uint8_t*)reply, cxx::align_up(replylen, 16) / 16);
+   hexdump((uint8_t*)reply, cxx::align_up(replylen, 16UL) / 16);
 
    // 3. Set the return code for Send() and Reply()
    sender->set_retcode(replylen);

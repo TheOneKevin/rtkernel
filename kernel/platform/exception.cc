@@ -271,14 +271,14 @@ static Result<void> handle_syscall(uint16_t raw_id, Frame* frame) {
          Exit();
          break;
       case ID::THREAD_SEND:
-         Send((int)frame->x[0], (const char*)frame->x[1], (int)frame->x[2], (char*)frame->x[3],
-              (int)frame->x[4]);
+         Send((tid_t)frame->x[0], (const void*)frame->x[1], (size_t)frame->x[2], (void*)frame->x[3],
+              (size_t)frame->x[4]);
          break;
       case ID::THREAD_RECEIVE:
-         Receive((int*)frame->x[0], (char*)frame->x[1], (int)frame->x[2]);
+         Receive((tid_t*)frame->x[0], (void*)frame->x[1], (size_t)frame->x[2]);
          break;
       case ID::THREAD_REPLY:
-         Reply((int)frame->x[0], (void*)frame->x[1], (int)frame->x[2]);
+         Reply((tid_t)frame->x[0], (void*)frame->x[1], (size_t)frame->x[2]);
          break;
       default:
          break;
