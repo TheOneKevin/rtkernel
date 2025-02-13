@@ -17,6 +17,8 @@ endif()
 set(CMAKE_ASM_COMPILER_ID Clang)
 
 # Do not let CMake add these stupid flags
+set(CMAKE_C_FLAGS "")
+set(CMAKE_CXX_FLAGS "")
 set(CMAKE_C_LINK_FLAGS "")
 set(CMAKE_CXX_LINK_FLAGS "")
 
@@ -35,31 +37,35 @@ set(STANDARD_LINKER_FLAGS
    -fno-pie -static -Xlinker --apply-dynamic-relocs
    # Force clang to use ld.lld-*
    -fuse-ld=lld
+   # Optimization options
+   ${FLTO} ${OPTLEVEL} -Wl,--gc-sections -Wl,--as-needed
 )
 
 # Force the linker to use Clang frontend, because flags are easier to set
 set(CMAKE_LINKER ${CMAKE_CXX_COMPILER})
 set(CMAKE_CXX_LINK_EXECUTABLE
-   "<CMAKE_LINKER> <LINK_FLAGS> <OBJECTS> -o <TARGET> <CMAKE_CXX_LINK_FLAGS>"
+   "<CMAKE_LINKER> <LINK_FLAGS> <LINK_LIBRARIES> <OBJECTS> -o <TARGET> <CMAKE_CXX_LINK_FLAGS>"
 )
 set(CONFIG_USE_PRIVATE_LIBGCC TRUE)
+
+# Set the compiler target separately since it can avoid cmake to add the flag
+# "-arch arm64" for macOS
+set(CMAKE_CXX_COMPILER_TARGET "aarch64-none-elf")
 
 # Construct compiler flags
 set(STANDARD_CXX_FLAGS
    # Compile with all the warnings
-   -Wall -Wextra -Werror
-   # Define the architecture
-   --target=aarch64-none-elf
+   -Wall -Wextra -Werror -Wno-vla-extension
    # Enable freestanding environment
    -ffreestanding -nostdinc++ -nostdlib++
    # Disable RTTI and C++ Exceptions
    -fno-rtti -fno-exceptions
    # Disable general architecture features
-   -fno-omit-frame-pointer -fno-stack-protector -mno-red-zone -mgeneral-regs-only
+   -fno-omit-frame-pointer -fno-stack-protector -mno-red-zone
    # Extra linking options
    -fno-pie -static
    # Emit and keep debug symbols
-   -g -gdwarf-4 -Og
+   -g -gdwarf-4 ${OPTLEVEL} ${FLTO}
 )
 
 # Configure assembler command to use llvm-mc-*

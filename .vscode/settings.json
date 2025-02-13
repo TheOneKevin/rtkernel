@@ -5,8 +5,10 @@
     ],
     "editor.indentSize": "tabSize",
     "editor.tabSize": 3,
+    "editor.detectIndentation": false,
     "files.associations": {
-        "*.S": "arm"
+        "*.S": "arm",
+        "*.h": "cpp",
     },
     "git.enableCommitSigning": false,
     // Disable Microsoft C++ extension autocomplete + code analysis
@@ -18,6 +20,9 @@
         "**/build/**": true
     },
     "C_Cpp.autoAddFileAssociations": false,
+    "C_Cpp.default.compileCommands": [
+      "${workspaceFolder}/build/compile_commands.json"
+    ],
     "C_Cpp.intelliSenseEngine": "default",
     "C_Cpp.errorSquiggles": "disabled",
     "C_Cpp.autocomplete": "disabled",
@@ -41,5 +46,9 @@
     "cmake.configureOnEdit": false,
     "cmake.configureOnOpen": false,
     // Do not let Task explorer discover non-VS tasks
-    "taskExplorer.exclude": ["scripts/**", "build/**"],
+   "taskExplorer.exclude": [
+      "scripts/**",
+      "build/**"
+   ],
+   "search.quickOpen.includeHistory": false,
 }

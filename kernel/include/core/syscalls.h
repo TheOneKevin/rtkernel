@@ -10,10 +10,14 @@
 
 namespace core::syscalls {
 
-   int64_t Create(int priority, uint64_t entry_function);
-   int64_t MyTid();
-   int64_t MyParentTid();
+   void Create(int priority, uint64_t entry);
+   void MyTid();
+   void MyParentTid();
    void Yield();
    void Exit();
+
+   void Send(int tid, const char *msg, int msglen, char *reply, int replylen);
+   void Receive(int *tid, char *msg, int msglen);
+   void Reply(int tid, void *reply, int replylen);
 
 } // namespace core::syscalls

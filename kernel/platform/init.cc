@@ -1,5 +1,3 @@
-#include "platform/exception.h"
-#include "platform/legacy_platform.h"
 #include "platform/platform.h"
 #include "platform/uart.h"
 
@@ -21,13 +19,4 @@ void platform::init_uart0() {
    PeripheralMemoryMap.UART0.CR->uart_en = 1;
    PeripheralMemoryMap.UART0.CR->rx_en = 1;
    PeripheralMemoryMap.UART0.CR->tx_en = 1;
-}
-
-void platform::init() {
-   // Initialize the UART output port
-   // init_uart0();
-   platform::legacy::gpio_init();
-   platform::legacy::uart_config_and_enable(1);
-   // Initialize the exception handling
-   platform::exception::init();
 }

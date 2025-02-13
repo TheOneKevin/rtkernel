@@ -3,20 +3,31 @@
 #include <cxx/util.h>
 #include <stdint.h>
 
+#if !defined(LOADER) || !defined(USERSPACE)
+#include "core/constants.h"
+#endif
+
 namespace platform::regs {
+#ifdef LOADER
+   constexpr uint64_t MmioBaseAddress = 0xfe000000;
+#elifdef USERSPACE
+   constexpr uint64_t MmioBaseAddress = 0xfe000000;
+#else
+   constexpr uint64_t MmioBaseAddress = 0xfe000000 + core::KernelOffset;
+#endif
 
    /**
     * @brief
     * An empty structure that represents an entire register for read/write.
     * A register must be 4 bytes, castable to T, located at Base + Offset.
-    * 
+    *
     * @tparam Base   The base address of the register.
     * @tparam Offset The offset of the register.
     * @tparam T      The type to cast the register to.
     */
-   template <uint32_t Base, uint32_t Offset, typename T>
+   template <uint64_t Base, uint64_t Offset, typename T>
    struct Register {
-      static constexpr auto Address = Base + Offset;
+      static constexpr auto Address = Base + Offset + MmioBaseAddress;
       static_assert(sizeof(T) == 4, "Register types must always be 4 bytes in size");
 
       /**
@@ -29,7 +40,7 @@ namespace platform::regs {
          //    it's actually a pointer to uint32_t via type punning
          auto punned_value = *reinterpret_cast<uint32_t*>(&other);
          // 2. Grab a pointer to the MMIO register
-         auto& reg_ptr = *reinterpret_cast<uint32_t volatile*>(Base + Offset);
+         auto& reg_ptr = *reinterpret_cast<uint32_t volatile*>(Address);
          // 3. Set the register value
          reg_ptr = punned_value;
       }

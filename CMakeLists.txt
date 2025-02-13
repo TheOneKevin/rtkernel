@@ -1,52 +1,87 @@
 cmake_minimum_required(VERSION 3.22)
 project(cs452-system)
 
-# Set the C++ standard
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# Export compile_commands.json for language server features
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-# Set to ON to enable logging
-option(LOG_ENABLE OFF)
+################################################################################
+# Define CMake options and set up toolchain
+################################################################################
 
+# Set the C++ standard and export compile_commands.json
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Include any helper functions we might declare
+include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/helpers.cmake)
+# Grab any compilation option variables
+include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/options.cmake)
 # Set up the compiler toolchain and compilation flags
 include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
 
-if(LOG_ENABLE)
-    add_compile_definitions(LOG_ENABLE)
-endif()
+# Include FetchContent but let us do things manually
+include(FetchContent)
+cmake_policy(SET CMP0169 OLD)
 
-# Define the bootloader target
-add_executable(rtloader "")
-set_target_properties(rtloader PROPERTIES SUFFIX ".elf")
-include(${CMAKE_CURRENT_SOURCE_DIR}/loader/build.cmake)
+################################################################################
+# Define some shared variables
+################################################################################
 
 # Gather the kernel library sources
 file(GLOB KERNEL_LIB_SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/*.cc"
-    "${CMAKE_CURRENT_SOURCE_DIR}/lib/kernel/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/libkernel/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/elf/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/tar/*.cc"
 )
 
-# Build the user programs
+# Gather the kernel library sources
+file(GLOB USER_LIB_SOURCES
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/elf/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/tar/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/user/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/user/private/*.cc"
+)
+
+################################################################################
+# Define our targets
+################################################################################
+
+add_executable(rtloader "")
+add_executable(rtkernel "")
+
+include(${CMAKE_CURRENT_SOURCE_DIR}/loader/build.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/build.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/userspace/build.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/lib/mimalloc/build.cmake)
 
-# Define the kernel target
-# add_executable(rtkernel ${KERNEL_LIB_SOURCES})
-# set_target_properties(rtkernel PROPERTIES SUFFIX ".elf")
-
-# FIXME(kevin): Once we have a ramdisk, change rtloader -> rtkernel
-target_include_directories(
-    rtloader PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/lib"
-    "${CMAKE_CURRENT_SOURCE_DIR}/include"
-)
-include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/build.cmake)
-include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/platform/build.cmake)
-
-# Create the image file
 add_custom_target(
-    kernel8.img ALL
-    COMMAND ${MY_OBJCOPY_EXEC_PATH} rtloader.elf -O binary kernel8.img
-    DEPENDS rtloader
-    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+   rtloader.img ALL
+   COMMAND ${MY_OBJCOPY_EXEC_PATH} rtloader.elf -O binary --set-section-flags=.bss=alloc,load rtloader.img
+   DEPENDS rtloader
+   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+   COMMENT "Dumping rtloader.elf into a binary image"
 )
+
+get_all_user_programs(INITRD_TARGETS)
+list(APPEND INITRD_TARGETS rtkernel)
+
+add_custom_target(
+   initrd.tar ALL
+   COMMAND tar -H ustar -cf initrd.tar rtkernel.elf bin/
+   DEPENDS "${INITRD_TARGETS}"
+   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+   COMMENT "Building the initial ramdisk"
+)
+
+add_custom_target(
+   kernel8.img ALL
+   COMMAND cat rtloader.img initrd.tar > kernel8.img
+   DEPENDS initrd.tar rtloader.img
+   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+   COMMENT "Building the final image"
+)
+
+opt_message("Ramdisk Targets:")
+foreach(file IN LISTS INITRD_TARGETS)
+   opt_message("+ ${file}")
+endforeach()
