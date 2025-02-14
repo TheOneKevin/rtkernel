@@ -112,7 +112,7 @@ void loader_main(void* dtb) {
    libkernel::log("End of INITRD is 0x%08llX\r\n", initrd_end);
 
    // 3. Now bootstrap the physical memory allocator & set up initial mappings
-   libkernel::log("Bootstrapping PM allocator (this will take some time)\r\n");
+   libkernel::log("Bootstrapping PM allocator (this may take time)\r\n");
    loader::bootstrap_pmm(cxx::align_up(reinterpret_cast<uintptr_t>(initrd_end), 4_KiB));
    libkernel::log("Configuring for and setting up initial page mappings\r\n");
    loader::bootstrap_paging();
