@@ -11,17 +11,18 @@ constexpr int MAX_PARAM_LEN = 64;
 //===----------------------------------------------------------------------===//
 
 static void cmd_handler(const char *key, const char *value) {
+   libkernel::log(LL::DEBUG, "Parsing k/v pair: ['%s'] = '%s'\r\n", key, value);
    if (cxx::strcmp(key, "init") == 0) {
       cxx::strncpy(gLoaderData.init_image, value, loader::MaxInitImageNameLength);
    } else if (cxx::strcmp(key, "logmask") == 0) {
       int val = cxx::atoi(value);
       if (val != (uint8_t)val) {
-         libkernel::log(LL::VERBOSE_WARNING, "Invalid value '%s' for key '%s'", value, key);
+         libkernel::log(LL::VERBOSE_WARNING, "Invalid value '%s' for key '%s'\r\n", value, key);
       } else {
          gLoaderData.kernel_log_mask = (uint8_t)val;
       }
    } else {
-      libkernel::log(LL::VERBOSE_WARNING, "Skipping unknown key: '%s'", key);
+      libkernel::log(LL::VERBOSE_WARNING, "Skipping unknown key: '%s'\r\n", key);
    }
 }
 
@@ -69,18 +70,19 @@ static void parse_kv_pair(const char *param) {
 //===----------------------------------------------------------------------===//
 
 void loader::parse_bootargs(char const *args) {
-   // 1. Set some reasonable defaults
-   gLoaderData.kernel_log_mask = 0b0000'0111;
-   cxx::strcpy(gLoaderData.init_image, "bin/k3init.elf");
-   if(!args) return;
-
-   // 2. Buffer for the current parameter (k, v) pair
+   if (!args) return;
+   
+   // 1. Buffer for the current parameter (k, v) pair
    char param_buf[MAX_PARAM_LEN * 2 + 2] = {0};
    size_t i = 0;
    bool in_param = false;
    while (*args) {
       // 2a. End of current parameter
       // 2b. Add character to current parameter
+      if (i >= sizeof(param_buf) - 1) {
+         libkernel::log(LL::VERBOSE_WARNING, "Parsing partially failed -- buffer overrun.\r\n");
+         return;
+      }
       if (*args == ' ' || *args == '\t') {
          if (in_param) {
             param_buf[i] = '\0';
@@ -104,4 +106,5 @@ void loader::parse_bootargs(char const *args) {
       param_buf[i] = '\0';
       parse_kv_pair(param_buf);
    }
+   libkernel::log(LL::DEBUG, "Bootargs parsing complete.\r\n");
 }

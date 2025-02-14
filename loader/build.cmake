@@ -40,4 +40,8 @@ target_compile_options(
    $<$<COMPILE_LANGUAGE:CXX>:${STANDARD_CXX_FLAGS}>
    -munaligned-access -mstrict-align -mgeneral-regs-only
 )
-target_compile_definitions(rtloader PRIVATE LOADER)
+target_compile_definitions(rtloader
+   PRIVATE LOADER
+   PRIVATE LOADER_LOGMASK=${LOADER_LOGMASK}
+   PRIVATE DEFAULT_BOOTARGS="${DEFAULT_BOOTARGS}"
+)

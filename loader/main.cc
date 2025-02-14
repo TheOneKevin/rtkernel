@@ -76,17 +76,21 @@ void loader_main(void* dtb) {
    // 1a. Set up pre-kernel printing routines
    platform::legacy::gpio_init();
    platform::legacy::uart_config_and_enable(1);
-   libkernel::set_log_mask(0xFF);
+   libkernel::set_log_mask(LOADER_LOGMASK);
    // 1b. Say hello!
    libkernel::log("Hello from the loader!\r\n");
    libkernel::log("Loader ranges from 0x%08llX to 0x%08llX.\r\n", &loader_begin_, &loader_end_);
+   libkernel::log("DTB is at 0x%08llX.\r\n", dtb);
    // 1c. Parse the device tree to extract the boot arguments from it
    auto bootargs = loader::get_dtb_bootargs(dtb);
+   libkernel::log(LL::VERBOSE, "Default bootargs are '" DEFAULT_BOOTARGS "'\r\n");
    if (bootargs) {
       libkernel::log(LL::DEBUG, "Boot Args: %s\r\n", bootargs);
    } else {
       libkernel::log(LL::WARNING, "No boot arguments found. Using defaults.\r\n");
    }
+   // 1d. Parse the default loader arguments (from CMake), then the supplied arguments
+   loader::parse_bootargs(DEFAULT_BOOTARGS);
    loader::parse_bootargs(bootargs);
    libkernel::set_log_mask(gLoaderData.kernel_log_mask);
 

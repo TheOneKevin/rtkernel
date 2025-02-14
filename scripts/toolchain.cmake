@@ -1,17 +1,3 @@
-# FIXME(kevin): Detect latest Clang + Objcopy versions too
-if(NOT DEFINED MY_OBJCOPY_EXEC_PATH)
-   message(FATAL_ERROR "Please set MY_OBJCOPY_EXEC_PATH to the path of llvm-objcopy.")
-endif()
-
-# Check that we are using LLVM/Clang instead of GCC
-if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-   message(FATAL_ERROR "CMake is not configured to use Clang.")
-elseif(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 15)
-   message(STATUS "Success! Found clang version ${CMAKE_CXX_COMPILER_VERSION}")
-else()
-   message(FATAL_ERROR "Cannot find Clang >= 14. Found ${CMAKE_CXX_COMPILER_VERSION}")
-endif()
-
 # Fake the assembler version, this has to be put before enable_language. We
 # want to fake it because otherwise CMake takes forever to configure.
 set(CMAKE_ASM_COMPILER_ID Clang)
@@ -30,7 +16,7 @@ set(STANDARD_LINKER_FLAGS
    # Link in a freestanding environment
    -nostdlib -ffreestanding
    # Emit and keep debug symbols
-   -g -gdwarf-4
+   ${DEBUG_FLAGS}
    # Define the architecture
    --target=aarch64-none-elf
    # Force static linkage
@@ -65,7 +51,7 @@ set(STANDARD_CXX_FLAGS
    # Extra linking options
    -fno-pie -static
    # Emit and keep debug symbols
-   -g -gdwarf-4 ${OPTLEVEL} ${FLTO}
+   ${DEBUG_FLAGS} ${OPTLEVEL} ${FLTO}
 )
 
 # Configure assembler command to use llvm-mc-*

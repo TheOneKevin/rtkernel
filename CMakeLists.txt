@@ -1,5 +1,4 @@
 cmake_minimum_required(VERSION 3.22)
-project(cs452-system)
 
 ################################################################################
 # Define CMake options and set up toolchain
@@ -14,12 +13,22 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/helpers.cmake)
 # Grab any compilation option variables
 include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/options.cmake)
-# Set up the compiler toolchain and compilation flags
-include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
 
 # Include FetchContent but let us do things manually
 include(FetchContent)
 cmake_policy(SET CMP0169 OLD)
+
+################################################################################
+# Setup the toolchain, order here matters!
+# 1. We first try to detect tools
+# 2. project() will set set default values
+# 4. We then validate all the tools are the correct versions
+################################################################################
+
+try_detect_tools()
+project(cs452-system)
+check_tool_versions()
+include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
 
 ################################################################################
 # Define some shared variables

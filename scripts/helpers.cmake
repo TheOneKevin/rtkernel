@@ -27,6 +27,116 @@ function(opt_message)
    message(STATUS "${BoldMagenta}${ARGV}${ColourReset}")
 endfunction()
 
+function(info_message)
+   message(STATUS "${Blue}${ARGV}${ColourReset}")
+endfunction()
+
+################################################################################
+# Detect Clang/LLVM version
+################################################################################
+
+function(_check_clang_version validator_result_var item)
+   execute_process(
+      COMMAND ${item} --version
+      OUTPUT_VARIABLE CLANG_VERSION_OUTPUT
+      RESULT_VARIABLE CLANG_VERSION_RESULT
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+   )
+   if(CLANG_VERSION_RESULT EQUAL 0 AND CLANG_VERSION_OUTPUT MATCHES "clang version 17")
+      set(${validator_result_var} TRUE PARENT_SCOPE)
+   else()
+      set(${validator_result_var} FALSE PARENT_SCOPE)
+   endif()
+endfunction()
+
+function(_check_llvm_version validator_result_var item)
+   execute_process(
+      COMMAND ${item} --version
+      OUTPUT_VARIABLE LLVM_VERSION_OUTPUT
+      RESULT_VARIABLE LLVM_VERSION_RESULT
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+   )
+   if(LLVM_VERSION_RESULT EQUAL 0 AND LLVM_VERSION_OUTPUT MATCHES "LLVM version 17")
+      set(${validator_result_var} TRUE PARENT_SCOPE)
+   else()
+      set(${validator_result_var} FALSE PARENT_SCOPE)
+   endif()
+endfunction()
+
+function(validate_tool common_name compiler validator)
+   set(result FALSE)
+   cmake_language(CALL ${validator} result ${compiler})
+   if(NOT result)
+      message(FATAL_ERROR "Cannot find ${common_name} at ${compiler}.")
+   else()
+      info_message("Found ${compiler}")
+   endif()
+endfunction()
+
+function(try_detect_tools)
+   set(CLANG_HINT_PATHS
+      /usr/bin/
+      /opt/homebrew/opt/llvm@17/bin/
+   )
+
+   # Find clang-17
+   find_program(CLANG_17
+      NAMES clang-17 clang
+      HINTS ${CLANG_HINT_PATHS}
+      VALIDATOR _check_clang_version
+      NO_DEFAULT_PATH
+   )
+   if(CLANG_17)
+      set(CMAKE_C_COMPILER ${CLANG_17} PARENT_SCOPE)
+   endif()
+
+   # Find clang++-17
+   find_program(CLANGXX_17
+      NAMES clang++-17 clang++
+      HINTS ${CLANG_HINT_PATHS}
+      VALIDATOR _check_clang_version
+      NO_DEFAULT_PATH
+   )
+   if(CLANGXX_17)
+      set(CMAKE_CXX_COMPILER ${CLANGXX_17} PARENT_SCOPE)
+   endif()
+
+   # Find llvm-mc-17
+   find_program(LLVM_MC_17
+      NAMES llvm-mc-17 llvm-mc
+      HINTS ${CLANG_HINT_PATHS}
+      VALIDATOR _check_llvm_version
+      NO_DEFAULT_PATH
+   )
+   if(LLVM_MC_17)
+      set(CMAKE_ASM_COMPILER ${LLVM_MC_17} PARENT_SCOPE)
+   endif()
+
+   # Find llvm-objcopy-17
+   find_program(LLVM_OBJCOPY_17
+      NAMES llvm-objcopy-17 llvm-objcopy
+      HINTS ${CLANG_HINT_PATHS}
+      VALIDATOR _check_llvm_version
+      NO_DEFAULT_PATH
+   )
+   if(LLVM_OBJCOPY_17)
+      set(MY_OBJCOPY_EXEC_PATH ${LLVM_OBJCOPY_17} PARENT_SCOPE)
+   endif()
+endfunction()
+
+function(check_tool_versions)
+   if(NOT DEFINED CMAKE_ASM_COMPILER)
+      message(FATAL_ERROR "Please set CMAKE_ASM_COMPILER to the path of llvm-mc.")
+   endif()
+   if(NOT DEFINED MY_OBJCOPY_EXEC_PATH)
+      message(FATAL_ERROR "Please set MY_OBJCOPY_EXEC_PATH to the path of llvm-objcopy.")
+   endif()
+   validate_tool("Clang 17" ${CMAKE_C_COMPILER} _check_clang_version)
+   validate_tool("Clang++ 17" ${CMAKE_CXX_COMPILER} _check_clang_version)
+   validate_tool("LLVM MC 17" ${CMAKE_ASM_COMPILER} _check_llvm_version)
+   validate_tool("LLVM Objcopy 17" ${MY_OBJCOPY_EXEC_PATH} _check_llvm_version)
+endfunction()
+
 ################################################################################
 # Add new userspace program function
 ################################################################################
