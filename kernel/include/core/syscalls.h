@@ -25,4 +25,6 @@ namespace core::syscalls {
    void Receive(tid_t *tid, void *msg, size_t msglen);
    void Reply(tid_t tid, void *reply, size_t replylen);
 
+   void AwaitEvent(int event_id);
+
 } // namespace core::syscalls

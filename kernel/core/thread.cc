@@ -262,10 +262,10 @@ Thread* core::thread::switch_to(Thread* other) {
          break;
    }
 
-   current_thread->state = Thread::State::RUNNING;
    libkernel::log(LL::DEBUG, "Switching to thread %s (TID: %lld, PID: %d, State: %s)\r\n",
                   current_thread->name, current_thread->user_tid, current_thread->user_pid,
                   thread_state_names[(int)current_thread->state]);
+   current_thread->state = Thread::State::RUNNING;
 
    return old_thread;
 }

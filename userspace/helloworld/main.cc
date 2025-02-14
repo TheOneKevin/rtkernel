@@ -4,6 +4,8 @@
 #include <mimalloc/mimalloc.h>
 #include <user/print.h>
 #include <user/rpc.h>
+#include <user/syscalls.h>
+#include <user/thread.h>
 
 #include "interface.h"
 
@@ -15,7 +17,8 @@ struct A {
    }
 };
 
-[[maybe_unused]] static void print_string_view(cxx::string_view str) {
+[[maybe_unused]]
+static void print_string_view(cxx::string_view str) {
    // FIXME(kevin): We should figure out how to print string_view
    char* c_str = new char[str.size() + 1];
    cxx::memcpy(c_str, str.data(), str.size());
@@ -57,10 +60,22 @@ void main() {
    // Test cxx::tuple and cxx::array
 
    // Start the server thread
-   auto server_tid = user::thread::create(0, "bin/server.elf");
+   auto server_tid = user::thread::create(0, "bin/helloserver.elf");
    assert(server_tid > 0);
 
    // Test IPC call to server
    auto result = user::rpc::client{server_tid}.invoke<my_rpc_function>(10, 20);
    user::print("Result = %d\r\n", result);
+
+   // Start the idle thread
+   int idle_tid = user::thread::create(3, "bin/helloidle.elf");
+   assert(idle_tid > 0);
+   user::rpc::client{idle_tid}.invoke<idle_task_ready>();
+
+   while (true) {
+      uint64_t syscall_time = user::syscalls::AwaitEvent((int)user::syscalls::Event::UPDATE_TIME);
+      uint64_t read_time = platform::PeripheralMemoryMap.SysTimer.CLO.val();
+      user::print("Syscall time: %llu, Read time: %llu, Diff: %llu\r\n", syscall_time, read_time,
+                  read_time - syscall_time);
+   }
 }
