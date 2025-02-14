@@ -9,7 +9,7 @@ option(ENABLE_LTO "Enable inter-module optimization" ON)
 option(ENABLE_DEBUG "When off, defines NDEBUG. When on, emits debug symbols." ON)
 set(OPTLEVEL "-O0" CACHE STRING "Set optimization level. Valid options: -O1/2/3/g/s")
 set(MY_OBJCOPY_EXEC_PATH "llvm-objcopy-17" CACHE STRING "Define custom LLVM Objcopy command if CMake cannot find one.")
-set(DEFAULT_BOOTARGS "init=/bin/init.elf logmask=1" CACHE STRING "Define default bootargs for the loader to parse.")
+set(DEFAULT_BOOTARGS "init=bin/helloinit.elf logmask=1" CACHE STRING "Define default bootargs for the loader to parse.")
 set(LOADER_LOGMASK "1" CACHE STRING "Define an 8-bit integer in base-10 representing the logmask for the loader before bootargs are parsed.")
 
 ################################################################################

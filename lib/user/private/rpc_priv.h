@@ -131,24 +131,6 @@ namespace user::internal {
       return Function(unpack<cxx::tuple_element_t<I, cxx::remove_reference_t<Tuple>>>(stream)...);
    }
 
-   [[maybe_unused]]
-   static void print_string_view(cxx::string_view str) {
-      // FIXME(kevin): We should figure out how to print string_view
-      char* c_str = new char[str.size() + 1];
-      cxx::memcpy(c_str, str.data(), str.size());
-      c_str[str.size()] = 0;
-      user::print("%s", c_str);
-      delete[] c_str;
-   }
-
-   /**
-    * @brief ...
-    */
-   template <auto Function, typename Tuple, size_t... I>
-   auto unpack_and_invoke(rpc::MessageStream& stream, Tuple&&, cxx::index_sequence<I...>) {
-      return Function(unpack<cxx::tuple_element_t<I, cxx::remove_reference_t<Tuple>>>(stream)...);
-   }
-
    /**
     * @brief Wrapper to call the actual handler, given by `Function`, when
     * a message arrives in the message stream `message`. The parameters

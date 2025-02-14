@@ -37,8 +37,7 @@ void kernel_main(loader::LoaderData& args) {
    // 1. Save the data passed in by the loader using the copy constructor
    assert(args.magic == loader::LoaderData::MAGIC_VALUE, "Loader data is corrupted");
    gLoaderData = loader::LoaderData{args};
-   // libkernel::set_log_mask(gLoaderData.kernel_log_mask);
-   libkernel::set_log_mask(0xFF);
+   libkernel::set_log_mask(gLoaderData.kernel_log_mask); 
 
    // 2. We need to clean up the loader's mess
    libkernel::log("Freeing loader resources and reverting mappings...\r\n");
