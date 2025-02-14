@@ -10,8 +10,9 @@ namespace platform::exception {
 
    /**
     * @brief Special type to encapsulate the 24-bit interrupt ID.
+    * Ref: BCM2711 Arm Peripherals, Figure 7. GIC IRQ routing & Table 102. VC peripheral IRQs
     */
-   enum class int_id_t: uint32_t {};
+   enum class IrqID : uint32_t { TIMER_C1 = 97, TIMER_C3 = 99 };
 
    /**
     * @brief ...
@@ -33,12 +34,12 @@ namespace platform::exception {
     * @brief Get the 24-bit interrupt ID given the kernel event. If the event
     * is invalid, then returns E::INVALID. Otherwise, returns the ID.
     */
-   Result<int_id_t> get_int_id_for(user::syscalls::Event event);
+   Result<IrqID> get_irq_id_for(user::syscalls::Event event);
 
    /**
     * @brief Enables listening to the interrupt given the 24-bit interrupt ID.
     * If the ID is not an IRQ-related event, then this does nothing.
     */
-   void install_irq(int_id_t int_id);
+   void install_irq(IrqID irq_id);
 
 } // namespace platform::exception

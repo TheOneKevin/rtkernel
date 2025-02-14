@@ -108,7 +108,7 @@ vt_serr_current_EL_SPx:   handle_illegal_exception 7
 .org vector_table+0x400
 vt_sync_lower_EL_aarch64: b handle_lower_el_sync_exception
 .org vector_table+0x480
-vt_irq_lower_EL_aarch64:  handle_illegal_exception 9
+vt_irq_lower_EL_aarch64:  b handle_lower_el_irq_exception
 .org vector_table+0x500
 vt_fiq_lower_EL_aarch64:  handle_illegal_exception 10
 .org vector_table+0x580

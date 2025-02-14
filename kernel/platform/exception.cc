@@ -6,15 +6,18 @@
 #include <libkernel/print.h>
 #include <stdint.h>
 
+#include "core/event.h"
 #include "core/syscalls.h"
 #include "core/thread.h"
 #include "core/vm.h"
 #include "libkernel/status.h"
 #include "platform/arch.h"
+#include "platform/platform.h"
 #include "user/syscalls.h"
 
 using platform::exception::Frame;
-using platform::exception::int_id_t;
+using platform::exception::IrqID;
+using namespace user::syscalls;
 
 static const char* const exception_kind_names[] = {
       "Synchronous exception (current EL, SP0)", "IRQ exception (current EL, SP0)",
@@ -35,20 +38,53 @@ static const char* const exception_kind_names[] = {
 extern "C" void* vector_table;
 
 void platform::exception::init() {
+   // Set up the exception vector table
    platform::arch::write_vbar_el1(reinterpret_cast<uintptr_t>(&vector_table));
    asm volatile("isb" ::: "memory");
    libkernel::log("Exception vector table set to 0x%016lx\r\n", &vector_table);
+
+   // Enable the interrupt for GIC
+   platform::PeripheralMemoryMap.GICD.CTLR.replace(1);
+   platform::PeripheralMemoryMap.GICC.CTLR.replace(1);
+
+   // Allow interrupts of all priorities to pass through the CPU interface
+   platform::PeripheralMemoryMap.GICC.PMR.replace(0xFF);
 }
 
-Result<int_id_t> platform::exception::get_int_id_for(user::syscalls::Event event) {
-   (void)event;
-   // FIXME(frank)
-   return E::INVALID;
+Result<IrqID> platform::exception::get_irq_id_for(Event event) {
+   switch (event) {
+      case Event::UPDATE_TIME:
+         return IrqID::TIMER_C1;
+      default:
+         return E::INVALID;
+   }
 }
 
-void platform::exception::install_irq(int_id_t int_id) {
-   (void)int_id;
-   // FIXME(frank)
+void platform::exception::install_irq(IrqID irq_id) {
+   uint32_t irq_id_val = static_cast<uint32_t>(irq_id);
+
+   switch (irq_id) {
+      // FIXME(frank): This is kind of hard-coded since we only have 2 IRQs, but it's fine for now.
+      // Different IRQs should use different registers
+      case IrqID::TIMER_C1: {
+         // Eable in GIC
+         uint32_t isenable_offset = irq_id_val % 32;
+         uint32_t isenable_val = platform::PeripheralMemoryMap.GICD.ISENABLER3.val();
+         // Write directly
+         isenable_val |= (0x01 << isenable_offset);
+         platform::PeripheralMemoryMap.GICD.ISENABLER3.replace(isenable_val);
+
+         // Set the target CPU to CPU0
+         uint32_t itargets_offset = (irq_id_val % 4) * 8;
+         uint32_t itargets_val = platform::PeripheralMemoryMap.GICD.ITARGETSR24.val();
+         // Clear and write
+         itargets_val &= ~(0xff << itargets_offset);
+         itargets_val |= (0x01 << itargets_offset);
+         platform::PeripheralMemoryMap.GICD.ITARGETSR24.replace(itargets_val);
+      }
+      default:
+         break;
+   }
 }
 
 //===----------------------------------------------------------------------===//
@@ -170,7 +206,8 @@ static void parse_mmu_abort_iss(uint64_t iss, bool is_data_abort, bool lower_el)
 // Specific exception handler functions, handle_*()
 //===----------------------------------------------------------------------===//
 
-[[noreturn]] static void handle_error(Frame* frame, uint64_t kind) {
+[[noreturn]]
+static void handle_error(Frame* frame, uint64_t kind) {
    const char* kind_name = exception_kind_names[cxx::min(kind, 16UL)];
    libkernel::log(LL::ERROR, "Illegal exception captured: %s\r\n", kind_name);
 
@@ -234,21 +271,7 @@ static bool handle_user_mem_fault(uint64_t iss) {
    return false;
 }
 
-static bool handle_event(/* ... */) {
-   // save_thread_state(...)
-   // ...
-   // core::event::handle(...)
-   // ...
-   // restore thread state(...)
-
-   // False if failed
-   return false;
-}
-
 static Result<void> handle_syscall(uint16_t raw_id, Frame* frame) {
-   using namespace core::syscalls;
-   using ID = user::syscalls::ID;
-
    if (raw_id >= static_cast<uint16_t>(ID::TOTAL_SYSCALL_COUNT)) {
       libkernel::log(LL::ERROR, "Invalid syscall ID: %d\r\n", raw_id);
       return E::INVALID;
@@ -256,34 +279,51 @@ static Result<void> handle_syscall(uint16_t raw_id, Frame* frame) {
 
    switch (static_cast<ID>(raw_id)) {
       case ID::THREAD_CREATE:
-         Create(frame->x[0], frame->x[1]);
+         core::syscalls::Create(frame->x[0], frame->x[1]);
          break;
       case ID::THREAD_MY_TID:
-         MyTid();
+         core::syscalls::MyTid();
          break;
       case ID::THREAD_MY_PARENT_TID:
-         MyParentTid();
+         core::syscalls::MyParentTid();
          break;
       case ID::THREAD_YIELD:
-         Yield();
+         core::syscalls::Yield();
          break;
       case ID::THREAD_EXIT:
-         Exit();
+         core::syscalls::Exit();
          break;
       case ID::THREAD_SEND:
-         Send((tid_t)frame->x[0], (const void*)frame->x[1], (size_t)frame->x[2], (void*)frame->x[3],
-              (size_t)frame->x[4]);
+         core::syscalls::Send((tid_t)frame->x[0], (const void*)frame->x[1], (size_t)frame->x[2],
+                              (void*)frame->x[3], (size_t)frame->x[4]);
          break;
       case ID::THREAD_RECEIVE:
-         Receive((tid_t*)frame->x[0], (void*)frame->x[1], (size_t)frame->x[2]);
+         core::syscalls::Receive((tid_t*)frame->x[0], (void*)frame->x[1], (size_t)frame->x[2]);
          break;
       case ID::THREAD_REPLY:
-         Reply((tid_t)frame->x[0], (void*)frame->x[1], (size_t)frame->x[2]);
+         core::syscalls::Reply((tid_t)frame->x[0], (void*)frame->x[1], (size_t)frame->x[2]);
+         break;
+      case ID::AWAIT_EVENT:
+         core::syscalls::AwaitEvent((int)frame->x[0]);
          break;
       default:
          break;
    }
    return E::OK;
+}
+
+static Result<void> handle_event(IrqID irq_id) {
+   Event event = Event::TOTAL_EVENTS_COUNT;
+
+   switch (irq_id) {
+      case IrqID::TIMER_C1:
+         event = Event::UPDATE_TIME;
+         break;
+      default:
+         break;
+   }
+
+   return core::event::handle(event);
 }
 
 //===----------------------------------------------------------------------===//
@@ -315,13 +355,22 @@ extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
 }
 
 extern "C" void cpp_lower_irq_exc_handler(Frame* frame) {
-   // ...
-   if (handle_event(/* ... */)) return;
+   // This will change GIC from pending to active
+   uint64_t iar_val = platform::PeripheralMemoryMap.GICC.IAR.val();
+   uint32_t irq_id = cxx::bits<9, 0>(iar_val);
 
-   // ...
+   core::thread::save_thread_state(frame);
+   if (handle_event(static_cast<IrqID>(irq_id))) {
+      // End of interrupt, change GIC from active (active + pending) to inactive (pending)
+      platform::PeripheralMemoryMap.GICC.EOIR.replace(irq_id);
+      core::thread::restore_thread_state(frame);
+      return;
+   }
+
    handle_error(frame, 9);
 }
 
-extern "C" [[noreturn]] void cpp_illegal_exc_handler(Frame* frame, uint64_t kind) {
+extern "C" [[noreturn]]
+void cpp_illegal_exc_handler(Frame* frame, uint64_t kind) {
    handle_error(frame, kind);
 }

@@ -1,9 +1,11 @@
 #include <cxx/new.h>
 #include <cxx/units.h>
 
+#include "core/event.h"
 #include "core/slab.h"
 #include "core/syscalls.h"
 #include "core/thread.h"
+#include "user/syscalls.h"
 
 using namespace core::thread;
 
@@ -223,4 +225,17 @@ void core::syscalls::Reply(tid_t tid, void* reply, size_t replylen) {
    sender->ipc.state = Ipc::State::INITIAL;
    add_back_to_ready_queue(switch_to(sender));
    cxx::memcpy(sender->ipc.send.user_reply_buf, sender->ipc.buf, actual_size);
+}
+
+void core::syscalls::AwaitEvent(int event_id) {
+   Thread* current = get_current_thread();
+   libkernel::log(LL::SYSCALL, "[Thread %lld] Event ID = %d\r\n", current->user_tid, event_id);
+
+   auto event = static_cast<user::syscalls::Event>(event_id);
+   if (core::event::install(current, event)) {
+      current->state = Thread::State::WAITING;
+      schedule();
+   } else {
+      current->set_retcode(static_cast<uint64_t>(-1));
+   }
 }

@@ -12,6 +12,13 @@ namespace user::internal {
    }
 
    template <uint64_t ID>
+   inline uint64_t svc1(uint64_t a0) {
+      volatile register uint64_t x0 asm("x0") = a0;
+      asm volatile("svc %1" : "+r"(x0) : "i"(ID), "r"(x0));
+      return x0;
+   }
+
+   template <uint64_t ID>
    inline uint64_t svc2(uint64_t a0, uint64_t a1) {
       volatile register uint64_t x0 asm("x0") = a0;
       volatile register uint64_t x1 asm("x1") = a1;

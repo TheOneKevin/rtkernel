@@ -25,11 +25,14 @@ namespace user::syscalls {
       THREAD_RECEIVE,
       THREAD_REPLY,
 
+      AWAIT_EVENT,
+
       // Keep this at the very bottom always
       TOTAL_SYSCALL_COUNT
    };
 
    enum class Event : unsigned {
+      UPDATE_TIME = 0,
 
       // Keep this at the very bottom always
       TOTAL_EVENTS_COUNT
@@ -92,4 +95,11 @@ namespace user::syscalls {
       const auto a2 = replylen;
       return internal::svc3<static_cast<uint64_t>(ID::THREAD_REPLY)>(a0, a1, a2);
    }
+
+   [[nodiscard("Return value must be checked for errors"), maybe_unused]]
+   static int64_t AwaitEvent(int event_id) {
+      const auto a0 = event_id;
+      return internal::svc1<static_cast<uint64_t>(ID::AWAIT_EVENT)>(a0);
+   }
+
 } // namespace user::syscalls
