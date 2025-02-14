@@ -62,12 +62,12 @@ namespace user::rpc {
    };
 
    class server {
-      typedef int64_t (*handler_t)(syscalls::tid_t, MessageStream&);
+      typedef int64_t (*handler_t)(syscalls::tid_t, bool, MessageStream&);
 
    public:
       template <auto Function>
          requires user::internal::is_function_pointer<Function>
-      void add_handler() {
+      void add_handler(bool deferred = false) {
          using namespace user::internal;
          // 1. Grab the function name and hash it
          constexpr auto func_name = type_name<ns<Function>>();
@@ -76,11 +76,12 @@ namespace user::rpc {
          // 2. Add the handler to the hashmap if it doesn't exist
          if (handlers_.find(func_hash) != nullptr) {
             user::log("Handler for function %s # %llX already exists!\r\n", func_name.data(),
-                        func_hash);
+                      func_hash);
             assert(false);
          }
          user::log("Registering handler for function %s # %llX\r\n", func_name.data(), func_hash);
-         handlers_.insert(func_hash, _handler_wrapper<Function>);
+         handlers_.insert(func_hash,
+                          cxx::pair<handler_t, bool>(_handler_wrapper<Function>, deferred));
 
          // 3. Find the size of the function parameter buffer
          using Traits = function_traits<decltype(Function)>;
@@ -117,7 +118,7 @@ namespace user::rpc {
             assert(false);
          }
          sender_tid_ = sender_id;
-         auto result = handler->value(sender_id, message);
+         auto result = handler->value.first(sender_id, handler->value.second, message);
          sender_tid_ = -1;
          assert(result >= 0, "Reply failed");
          // FIXME(kevin): Check if the message replied was truncated
@@ -128,7 +129,7 @@ namespace user::rpc {
       auto sender_tid() const { return sender_tid_; }
 
    private:
-      cxx::HashMap<size_t, handler_t> handlers_;
+      cxx::HashMap<size_t, cxx::pair<handler_t, bool>> handlers_;
       /// @brief Max size of the static parameter buffer for receiving messages
       size_t max_param_size_{0};
       /// @brief Pre allocated buffer of size max_param_size_

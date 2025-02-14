@@ -17,6 +17,21 @@ namespace user::rpc {
    template <auto T>
    struct ns {};
 
+   /**
+    * @brief 
+    * 
+    * @tparam ReturnTy 
+    * @param tid 
+    * @param result 
+    * @return int64_t 
+    */
+   template <typename ReturnTy>
+   int64_t defer_reply(syscalls::tid_t tid, ReturnTy&& result) {
+      MessageStream reply{pack_size<ReturnTy>()};
+      pack<ReturnTy>(reply, result);
+      return user::syscalls::Reply(tid, reply.data(), reply.size());
+   }
+
 } // namespace user::rpc
 
 namespace user::internal {
@@ -129,17 +144,22 @@ namespace user::internal {
     */
    template <auto Function>
       requires user::internal::is_function_pointer<Function>
-   int64_t _handler_wrapper(syscalls::tid_t tid, rpc::MessageStream& message) {
+   int64_t _handler_wrapper(syscalls::tid_t tid, bool defer, rpc::MessageStream& message) {
       using Traits = function_traits<decltype(Function)>;
       using ArgsTuple = Traits::args_tuple;
       using ReturnTy = typename Traits::return_type;
       constexpr auto fn_name = type_name<rpc::ns<Function>>();
       user::log("Server invoked: %s\r\n", cxx::string{fn_name}.c_str());
-      rpc::MessageStream reply{rpc::pack_size<ReturnTy>()};
-      rpc::pack<ReturnTy>(reply, unpack_and_invoke<Function>(
-                                       message, ArgsTuple{},
-                                       cxx::make_index_sequence<cxx::tuple_size_v<ArgsTuple>>{}));
-      return user::syscalls::Reply(tid, reply.data(), reply.size());
+      if (defer) {
+         unpack_and_invoke<Function>(message, ArgsTuple{},
+                                     cxx::make_index_sequence<cxx::tuple_size_v<ArgsTuple>>{});
+         return 0;
+      } else {
+         return rpc::defer_reply<ReturnTy>(
+               tid, cxx::forward<ReturnTy>(unpack_and_invoke<Function>(
+                          message, ArgsTuple{},
+                          cxx::make_index_sequence<cxx::tuple_size_v<ArgsTuple>>{})));
+      }
    }
 
 } // namespace user::internal
