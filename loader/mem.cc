@@ -46,8 +46,7 @@ void loader::bootstrap_pmm(uintptr_t initrd_end_addr) {
    // 2. Next, we calculate the number of pages we need to store the pfn_db.
    //    This is roughly going to be ~4 MiB of memory total.
    const auto n_phys_pages = phys_mem_end / 4_KiB;
-   const auto n_pages_paddr = 0x1'0000'0000UL / 4_KiB;
-   const auto sizeof_pfndb = cxx::align_up(n_pages_paddr * sizeof(core::mem::Page), 4_KiB);
+   const auto sizeof_pfndb = cxx::align_up(n_phys_pages * sizeof(core::mem::Page), 4_KiB);
    const auto pfndb_start_addr = initrd_end_addr;
    const auto pfndb_end_addr = cxx::align_up(pfndb_start_addr + sizeof_pfndb, 4_KiB);
    libkernel::log("PMM reserved range: 0x%08llX - 0x%08llX\r\n", loader_start_addr, pfndb_end_addr);
@@ -208,11 +207,15 @@ void loader::bootstrap_paging() {
    const PageDescriptor ro_desc{.valid = 1, .attr_index = 1, .ap = 0b10, .phys_addr = 0};
    const PageDescriptor device_desc{.valid = 1, .attr_index = 0, .ap = 0b00, .phys_addr = 0};
    map_range(gLoaderData.loader_range, 0, normal_desc, LoaderPages);
-   map_range(DeviceRange, 0, device_desc, LoaderPages);
+   for(auto addr : DevicePages) {
+      auto desc = device_desc;
+      desc.phys_addr = addr / 4_KiB;
+      loader::map(addr, desc, LoaderPages);
+      loader::map(addr + KernelOffset, desc, KernelPages);
+   }
    map_range(gLoaderData.loader_range, KernelOffset, normal_desc, KernelPages);
    map_range(gLoaderData.initrd_range, KernelOffset, ro_desc, KernelPages);
    map_range(gLoaderData.pfndb_range, KernelOffset, normal_desc, KernelPages);
-   map_range(DeviceRange, KernelOffset, device_desc, KernelPages);
    // 5. Write to TTBR0 and TTBR1
    write_ttbr0_el1(l0table_lo_phys);
    write_ttbr1_el1(l0table_hi_phys);

@@ -156,33 +156,43 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
       Result<core::mem::Region*> result{E::INVALID};
       result = aspace.add_region("stack", UserStackRange.start,
                                  UserStackRange.end - UserStackRange.start,
-                                 core::mem::Region::Flags{.readable = 1,
-                                                          .writable = 1,
-                                                          .executable = 0,
-                                                          .shared = 0,
-                                                          .lazy_commit = 1,
-                                                          .grows_down = 1});
+                                 core::mem::Region::Flags{
+                                       .readable = 1,
+                                       .writable = 1,
+                                       .executable = 0,
+                                       .shared = 0,
+                                       .lazy_commit = 1,
+                                       .grows_down = 1,
+                                 });
       if (!result) return destroy_and_return(result.status(), thread);
-      result =
-            aspace.add_region("heap", UserHeapRange.start, UserHeapRange.end - UserHeapRange.start,
-                              core::mem::Region::Flags{.readable = 1,
-                                                       .writable = 1,
-                                                       .executable = 0,
-                                                       .shared = 0,
-                                                       .lazy_commit = 1,
-                                                       .grows_down = 0});
+      result = aspace.add_region("heap", UserHeapRange.x, UserHeapRange.end - UserHeapRange.start,
+                                 core::mem::Region::Flags{
+                                       .readable = 1,
+                                       .writable = 1,
+                                       .executable = 0,
+                                       .shared = 0,
+                                       .lazy_commit = 1,
+                                       .grows_down = 0,
+                                 });
       if (!result) return destroy_and_return(result.status(), thread);
       result = aspace.add_region("initrd", UserInitrdAddress, core::mem::get_initrd_vmo(),
-                                 core::mem::Region::Flags{.readable = 1,
-                                                          .writable = 0,
-                                                          .executable = 0,
-                                                          .shared = 1,
-                                                          .lazy_commit = 0,
-                                                          .grows_down = 0});
+                                 core::mem::Region::Flags{
+                                       .readable = 1,
+                                       .writable = 0,
+                                       .executable = 0,
+                                       .shared = 1,
+                                       .lazy_commit = 0,
+                                       .grows_down = 0,
+                                 });
       if (!result) return destroy_and_return(result.status(), thread);
-      result = aspace.add_region(
-            "device", DeviceRange.start, core::mem::get_device_vmo(),
-            core::mem::Region::Flags{.readable = 1, .writable = 1, .shared = 1, .is_device = 1});
+      result = aspace.add_region("device", DeviceRange.start, DeviceRange.end - DeviceRange.start,
+                                 core::mem::Region::Flags{
+                                       .readable = 1,
+                                       .writable = 1,
+                                       .shared = 1,
+                                       .lazy_commit = 1,
+                                       .is_device = 1,
+                                 });
       if (!result) return destroy_and_return(result.status(), thread);
    }
 

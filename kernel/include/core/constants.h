@@ -7,8 +7,20 @@ namespace core {
    /// @brief Structure for a range of 64-bit addresses
    using Range = cxx::pair<uint64_t>;
 
-   /// @brief Device address range (physical)
-   constexpr Range DeviceRange(0xfe00'0000ULL, 0xfec00'000ULL);
+   /// @brief Device pages for the kernel to map because I don't feel
+   /// like adding large pages for them right away.
+   constexpr uint64_t DevicePages[] = {
+         // System timer
+         0xfe00'3000,
+         // UART0-3
+         0xfe20'1000,
+         // GICD
+         0xff84'1000,
+         // GICC
+         0xff84'2000,
+   };
+
+   constexpr Range DeviceRange{0xfe00'0000ULL, 0xff000'000ULL};
 
    /// @brief Kernel offset, right now just put at the HI memory start
    constexpr auto KernelOffset = 0xffff'0000'00000000ULL;

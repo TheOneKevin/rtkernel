@@ -30,15 +30,10 @@ namespace core::mem {
    using PageList = cxx::IntrusiveList<core::mem::Page>;
 
    /// @brief The VMO for the initrd
-   [[maybe_unused]] static PageList* get_initrd_vmo() {
+   [[maybe_unused]]
+   static PageList* get_initrd_vmo() {
       extern PageList InitrdVmo;
       return &InitrdVmo;
-   }
-
-   /// @brief The VMO for device memory
-   [[maybe_unused]] static PageList* get_device_vmo() {
-      extern PageList DeviceVmo;
-      return &DeviceVmo;
    }
 
    /// @brief Converts a list of table indices to their virtual address
@@ -91,11 +86,18 @@ namespace core::mem {
       Result<void> commit(uint64_t address);
 
    private:
+      /// @brief Private ctor that only AddressSpace can use
       Region(uint64_t base, uint64_t size, Flags flags, char const* name)
             : pages_{}, base_{base}, size_{size}, flags_{flags} {
          cxx::strncpy(this->name_, name, 64);
          this->name_[63] = 0;
       }
+
+      /// @brief Helper to grab the PD for the region given a physical address
+      /// with the permission flags pre-populated
+      platform::mmu::PageDescriptor get_page_descriptor(uint64_t phys);
+
+   private:
       cxx::IntrusiveList<Page>* pages_;
       uint64_t base_;
       uint64_t size_;
@@ -162,17 +164,20 @@ namespace core::mem {
    Result<void> map(uint64_t va, platform::mmu::PageDescriptor pa, PageList& out);
    platform::mmu::PageDescriptor traverse(uint64_t va);
 
-   [[maybe_unused]] static Page* phys_to_pfn(uint64_t phys) {
+   [[maybe_unused]]
+   static Page* phys_to_pfn(uint64_t phys) {
       extern Page* pfndb_arr_start;
       return &pfndb_arr_start[phys / 4_KiB];
    }
 
-   [[maybe_unused]] static void free_page(Page* page) {
+   [[maybe_unused]]
+   static void free_page(Page* page) {
       extern PageList pfndb_freelist;
       pfndb_freelist.push_back(page);
    }
 
-   [[maybe_unused]] static void free_pages(PageList pages) {
+   [[maybe_unused]]
+   static void free_pages(PageList pages) {
       extern PageList pfndb_freelist;
       pfndb_freelist.append(cxx::move(pages));
    }
