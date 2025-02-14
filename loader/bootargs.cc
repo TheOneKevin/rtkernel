@@ -71,7 +71,7 @@ static void parse_kv_pair(const char *param) {
 void loader::parse_bootargs(char const *args) {
    // 1. Set some reasonable defaults
    gLoaderData.kernel_log_mask = 0b0000'0111;
-   cxx::strcpy(gLoaderData.init_image, "bin/init.elf");
+   cxx::strcpy(gLoaderData.init_image, "bin/k3init.elf");
    if(!args) return;
 
    // 2. Buffer for the current parameter (k, v) pair
