@@ -113,16 +113,6 @@ namespace user::internal {
       return (rpc::pack_size<cxx::tuple_element_t<Is, Tuple>>() + ... + rpc::msg_size_t(0));
    }
 
-   [[maybe_unused]]
-   static void print_string_view(cxx::string_view str) {
-      // FIXME(kevin): We should figure out how to print string_view
-      char* c_str = new char[str.size() + 1];
-      cxx::memcpy(c_str, str.data(), str.size());
-      c_str[str.size()] = 0;
-      user::print("%s", c_str);
-      delete[] c_str;
-   }
-
    /**
     * @brief ...
     */
@@ -144,9 +134,7 @@ namespace user::internal {
       using ArgsTuple = Traits::args_tuple;
       using ReturnTy = typename Traits::return_type;
       constexpr auto fn_name = type_name<rpc::ns<Function>>();
-      user::print("Server invoked: ");
-      print_string_view(fn_name);
-      user::print("\r\n");
+      user::log("Server invoked: %s\r\n", cxx::string{fn_name}.c_str());
       rpc::MessageStream reply{rpc::pack_size<ReturnTy>()};
       rpc::pack<ReturnTy>(reply, unpack_and_invoke<Function>(
                                        message, ArgsTuple{},

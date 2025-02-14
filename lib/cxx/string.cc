@@ -2,16 +2,6 @@
 
 using namespace cxx;
 
-int cxx::strlen(const char *str) {
-   int len = 0;
-   while (*str) {
-      len++;
-      str++;
-   }
-
-   return len;
-}
-
 int cxx::strcmp(const char *str1, const char *str2) {
    while (*str1 && *str2) {
       if (*str1 != *str2) {
