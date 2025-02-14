@@ -7,7 +7,7 @@ static tid_t nameserver_tid = -1;
 static user::rpc::server server{};
 static cxx::HashMap<tid_t, ClientParams> client_params{};
 
-ClientParams get_parameters() {
+ClientParams GetParameters() {
    auto sender = server.sender_tid();
    auto params = client_params.find(sender);
    if (params)
@@ -24,6 +24,8 @@ void main() {
    // 2. Create the clock server
    tid_t clockserver_tid = user::thread::create(2, "bin/k3clockserver.elf");
    assert(clockserver_tid > 0, "Failed to create clock server");
+   tid_t idle_tid = user::thread::create(2, "bin/k3idle.elf");
+   assert(idle_tid > 0, "Failed to create idle thread");
 
    // 3. Launch four client tasks
    auto id1 = user::thread::create(3, "bin/k3client.elf");
@@ -47,6 +49,6 @@ void main() {
          id4, ClientParams{.nameserver_tid = nameserver_tid, .delay_ticks = 71, .delay_times = 3});
 
    // 4. Register all the listeners for the init server
-   server.add_handler<get_parameters>();
+   server.add_handler<GetParameters>();
    for (int i = 0; i < 4; i++) server.listen_once();
 }

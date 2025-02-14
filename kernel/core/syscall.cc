@@ -105,6 +105,9 @@ void core::syscalls::Send(tid_t tid, const void* msg, size_t msglen, void* reply
       return;
    }
 
+   // Remove the received from the queue
+   remove_from_ready_queue(recv);
+
    // 2. Bounds sanity check
    if (msglen < 0 || msglen > MaxMessageLength || replylen < 0 || replylen > MaxMessageLength) {
       caller->set_retcode(static_cast<uint64_t>(-2));
