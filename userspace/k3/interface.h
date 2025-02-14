@@ -4,11 +4,17 @@
 
 using user::syscalls::tid_t;
 
+struct ClientParams {
+   tid_t ns_tid;
+   int t;
+   int n;
+};
+
 //===----------------------------------------------------------------------===//
 // From init_main.cc
 //===----------------------------------------------------------------------===//
 
-tid_t get_nameserver();
+ClientParams get_parameters();
 
 //===----------------------------------------------------------------------===//
 // From nameserver_main.cc

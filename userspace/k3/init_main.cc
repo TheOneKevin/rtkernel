@@ -1,10 +1,16 @@
+#include <cxx/hash_map.h>
 #include <user/rpc.h>
 
 #include "interface.h"
 
 static tid_t nameserver_tid;
+static cxx::HashMap<tid_t, ClientParams> client_params{};
+static user::rpc::server server{};
 
-tid_t get_nameserver() { return nameserver_tid; }
+ClientParams get_parameters() {
+   auto sender = server.sender_tid();
+   return client_params.find(sender)->value;
+}
 
 void main() {
    // 1. Create the nameserver
@@ -18,7 +24,6 @@ void main() {
    }
 
    // 3. Register all the listeners for the init server
-   user::rpc::server server{};
-   server.add_handler<get_nameserver>();
-   while (true) server.listen_once();
+   server.add_handler<get_parameters>();
+   for (int i = 0; i < 4; i++) server.listen_once();
 }

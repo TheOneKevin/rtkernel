@@ -49,13 +49,13 @@ int _mi_prim_alloc(void* hint_addr, size_t size, size_t try_alignment, bool comm
    // FIXME(kevin): We can accomodate the alignment too
    auto old_brk = __program_segment_end;
    __program_segment_end += size;
-   user::print("BRK moved %llX -> %llX, Commit? = %d\r\n", old_brk, __program_segment_end, commit);
+   user::log("BRK moved %llX -> %llX, Commit? = %d\r\n", old_brk, __program_segment_end, commit);
    *addr = reinterpret_cast<void*>(old_brk);
    return 0;
 }
 
 int _mi_prim_commit(void* addr, size_t size, bool* is_zero) {
-   user::print("COMMIT %llX, SIZE %lld\r\n", addr, size);
+   user::log("COMMIT %llX, SIZE %lld\r\n", addr, size);
    auto addr_val = reinterpret_cast<uint64_t>(addr);
    auto addr_start = cxx::align_down(addr_val, 4_KiB);
    auto addr_end = cxx::align_up(addr_val + size, 4_KiB);

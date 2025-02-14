@@ -34,7 +34,7 @@ namespace user::rpc {
          constexpr auto func_hash = _hash_sv_cv(func_name);
          MessageStream stream{};
          pack<size_t>(stream, func_hash);
-         user::print("Invoking function %s # %llX\r\n", func_name.data(), func_hash);
+         user::log("Invoking function %s # %llX\r\n", func_name.data(), func_hash);
 
          // 3. Pack the arguments into the message stream
          // FIXME(kevin): We do not support dynamic size pack/unpack yet
@@ -75,11 +75,11 @@ namespace user::rpc {
 
          // 2. Add the handler to the hashmap if it doesn't exist
          if (handlers_.find(func_hash) != nullptr) {
-            user::print("Handler for function %s # %llX already exists!\r\n", func_name.data(),
+            user::log("Handler for function %s # %llX already exists!\r\n", func_name.data(),
                         func_hash);
             assert(false);
          }
-         user::print("Registering handler for function %s # %llX\r\n", func_name.data(), func_hash);
+         user::log("Registering handler for function %s # %llX\r\n", func_name.data(), func_hash);
          handlers_.insert(func_hash, _handler_wrapper<Function>);
 
          // 3. Find the size of the function parameter buffer
@@ -113,7 +113,7 @@ namespace user::rpc {
          // 4. Find the handler and call it
          auto handler = handlers_.find(func_hash);
          if (handler == nullptr) {
-            user::print("Handler for function %llX not found!\r\n", func_hash);
+            user::log("Handler for function %llX not found!\r\n", func_hash);
             assert(false);
          }
          sender_tid_ = sender_id;
