@@ -24,19 +24,20 @@ static void console_emit(char c) {
 //===----------------------------------------------------------------------===//
 // Helper functions
 
-static char stream_buffer_org[2][512];
-static char* stream_buffer[] = {&stream_buffer_org[0][0], &stream_buffer_org[1][0]};
+constexpr int PrintBufferSize = 512;
+static char stream_buffers[2][PrintBufferSize];
+static char* stream_buffer_ptrs[] = {&stream_buffers[0][0], &stream_buffers[1][0]};
 
 template <int i>
    requires(i == 0 || i == 1)
 static void stream(char c, char**) {
-   *stream_buffer[i]++ = c;
-   if (c == '\n' || (stream_buffer[i] - &stream_buffer_org[i][0]) > 512) {
-      *stream_buffer[i] = 0;
-      stream_buffer[i] = &stream_buffer_org[i][0];
-      while ((*stream_buffer[i]) && ((stream_buffer[i] - &stream_buffer_org[i][0]) < 512))
-         console_emit(*stream_buffer[i]++);
-      stream_buffer[i] = &stream_buffer_org[i][0];
+   auto& ptr = stream_buffer_ptrs[i];
+   auto& buf = stream_buffers[i];
+   *ptr++ = c;
+   if (c == '\n' || (ptr - buf) >= PrintBufferSize) {
+      *ptr = 0;
+      ptr = buf;
+      for (unsigned j = 0; j < PrintBufferSize && buf[j]; j++) console_emit(buf[j]);
    }
 }
 
@@ -102,12 +103,12 @@ int libkernel::_log_internal(LL ty, std::source_location const& loc, const char*
    uint64_t ms = time / 100_ms;
    cxx::format<stream<1>>(nullptr, "\e[38;5;247m[%08lld.%03lld] ", seconds, ms);
    print_fn_name(loc);
-   if(ty == LL::ERROR) cxx::format<stream<1>>(nullptr, "\e[31m");
+   if (ty == LL::ERROR) cxx::format<stream<1>>(nullptr, "\e[31m");
    va_list args;
    va_start(args, format);
    int ret = -1;
    ret = cxx::vformat<stream<1>>(nullptr, format, args);
    va_end(args);
-   if(ty == LL::ERROR) cxx::format<stream<1>>(nullptr, "\e[0m");
+   if (ty == LL::ERROR) cxx::format<stream<1>>(nullptr, "\e[0m");
    return ret;
 }

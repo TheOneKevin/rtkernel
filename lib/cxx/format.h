@@ -197,7 +197,7 @@ namespace cxx {
          const auto flags = parser.consume_flags();
          switch (parser.getc()) {
             case 's': {
-               const auto* const str = va_arg(args, char*);
+               const auto* const str = va_arg(args, char const*);
                auto w = cxx::max((int)flags.width - (int)strlen(str), 0);
                while (!flags.left && (w-- > 0)) written += f<g>(' ', &buf);
                for (int i = 0; str[i] != '\0'; i++) written += f<g>(str[i], &buf);
