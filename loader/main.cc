@@ -76,6 +76,7 @@ void loader_main(void* dtb) {
    // 1a. Set up pre-kernel printing routines
    platform::legacy::gpio_init();
    platform::legacy::uart_config_and_enable(1);
+   libkernel::set_log_mask(0xFF);
    // 1b. Say hello!
    libkernel::log("Hello from the loader!\r\n");
    libkernel::log("Loader ranges from 0x%08llX to 0x%08llX.\r\n", &loader_begin_, &loader_end_);
@@ -83,12 +84,11 @@ void loader_main(void* dtb) {
    auto bootargs = loader::get_dtb_bootargs(dtb);
    if (bootargs) {
       libkernel::log(LL::DEBUG, "Boot Args: %s\r\n", bootargs);
-      loader::parse_bootargs(bootargs);
-      libkernel::set_log_mask(gLoaderData.kernel_log_mask);
    } else {
       libkernel::log(LL::WARNING, "No boot arguments found. Using defaults.\r\n");
-      loader::parse_bootargs(bootargs);
    }
+   loader::parse_bootargs(bootargs);
+   libkernel::set_log_mask(gLoaderData.kernel_log_mask);
 
    // 2. Go through the initrd and find the kernel, as well as the end of the image
    libkernel::log(LL::VERBOSE, "Now dumping INITRD contents...\r\n");
