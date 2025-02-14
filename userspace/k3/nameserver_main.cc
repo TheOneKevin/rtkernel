@@ -6,7 +6,7 @@
 static user::rpc::server server{};
 static cxx::HashMap<const char*, tid_t, 32> name_to_tid;
 
-int register_as(TaskName name) {
+int RegisterAs(TaskName name) {
    if (name_to_tid.find(name.name)) {
       return -1;
    }
@@ -15,14 +15,14 @@ int register_as(TaskName name) {
    return 0;
 }
 
-tid_t who_is(TaskName name) {
+tid_t WhoIs(TaskName name) {
    auto task = name_to_tid.find(name.name);
    if (!task) return -1;
    return task->value;
 }
 
 void main() {
-   server.add_handler<register_as>();
-   server.add_handler<who_is>();
+   server.add_handler<RegisterAs>();
+   server.add_handler<WhoIs>();
    while (true) server.listen_once();
 }

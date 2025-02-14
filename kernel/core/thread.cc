@@ -272,8 +272,13 @@ Thread* core::thread::switch_to(Thread* other) {
 
 void core::thread::add_back_to_ready_queue(Thread* thread) {
    assert(thread, "Attempting to add a null thread back to the ready queue");
+   libkernel::log(LL::DEBUG, "Add %s (%lld) back to queue\r\n", thread->name, thread->user_tid);
    thread->state = Thread::State::READY;
    thread_ready_queue[thread->priority].push_back(thread);
+}
+
+void core::thread::remove_from_ready_queue(Thread* thread) {
+   thread_ready_queue[thread->priority].remove(thread);
 }
 
 Result<Thread*> core::thread::get_thread_by_tid(int64_t tid) {

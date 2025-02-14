@@ -154,6 +154,13 @@ namespace core::thread {
    void add_back_to_ready_queue(Thread* thread);
 
    /**
+    * @brief 
+    * 
+    * @param thread 
+    */
+   void remove_from_ready_queue(Thread* thread);
+
+   /**
     * @brief Get the thread pointer by tid.
     *
     * @param tid
