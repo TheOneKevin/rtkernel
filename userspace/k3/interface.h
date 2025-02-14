@@ -5,16 +5,16 @@
 using user::syscalls::tid_t;
 
 struct ClientParams {
-   tid_t ns_tid;
-   int t;
-   int n;
+   tid_t nameserver_tid;
+   int delay_ticks;
+   int delay_times;
 };
 
 //===----------------------------------------------------------------------===//
 // From init_main.cc
 //===----------------------------------------------------------------------===//
 
-ClientParams get_parameters();
+ClientParams GetParameters();
 
 //===----------------------------------------------------------------------===//
 // From nameserver_main.cc
@@ -24,5 +24,14 @@ struct TaskName {
    char name[32];
 };
 
-int register_as(TaskName name);
-tid_t who_is(TaskName name);
+int RegisterAs(TaskName name);
+tid_t WhoIs(TaskName name);
+
+//===----------------------------------------------------------------------===//
+// From clockserver_main.cc
+//===----------------------------------------------------------------------===//
+
+int Time(tid_t tid);
+int Delay(tid_t tid, int ticks);
+int DelayUntil(tid_t tid, int ticks);
+int UpdateTime(int new_time);

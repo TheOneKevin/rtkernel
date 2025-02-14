@@ -57,6 +57,7 @@ namespace user {
       return ret;
    }
 
+#ifdef ENABLE_LOGS
    template <typename... Ts>
    struct log {
       log(const char* format, Ts&&... ts,
@@ -70,5 +71,11 @@ namespace user {
 
    template <typename... Ts>
    log(const char*, Ts&&... args) -> log<Ts...>;
+#else
+   [[maybe_unused]]
+   static void log(const char* format, ...) {
+      (void)format;
+   }
+#endif
 
 } // namespace user

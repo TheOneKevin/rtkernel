@@ -4,13 +4,21 @@
 #include "user/rpc.h"
 
 void main() {
-   auto parent = user::thread::get_parent_tid();
-   auto nameserver = user::rpc::client{parent}.invoke<get_nameserver>();
-   assert(nameserver > 0, "Failed to get nameserver");
-   user::print("Got nameserver: %ld\r\n", nameserver);
-   auto res = user::rpc::client{nameserver}.invoke<register_as>(TaskName{.name = "k3client"});
-   assert(res == 0, "Failed to register as k3client");
-   auto tid = user::rpc::client{nameserver}.invoke<who_is>(TaskName{.name = "k3client"});
-   user::print("Nameserver reported %ld\r\n", tid);
-   assert(tid == user::thread::get_tid(), "Failed to find k3client");
+   auto init_task = user::thread::get_parent_tid();
+   auto params = user::rpc::client{init_task}.invoke<GetParameters>();
+
+   // 1. Grab the nameserver and find the clock server
+   user::rpc::client name_server{params.nameserver_tid};
+   tid_t clock_server_tid = -1;
+   while (clock_server_tid < 0) {
+      clock_server_tid = name_server.invoke<WhoIs>(TaskName{"clock_server"});
+   }
+   user::rpc::client cs{clock_server_tid};
+
+   // 2. Invoke the delay from the clock server
+   for (int i = 1; i <= params.delay_times; i++) {
+      cs.invoke<Delay>(clock_server_tid, params.delay_ticks);
+      user::print("Client TID=%lld Iteration %d/%d Delay=%d\r\n", user::thread::get_tid(), i,
+                  params.delay_times, params.delay_ticks);
+   }
 }
