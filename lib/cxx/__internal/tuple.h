@@ -44,19 +44,19 @@ namespace cxx {
 
       template <size_t I>
       auto& get() & {
-         if constexpr (I == sizeof...(Rest)) {
+         if constexpr (I == 0) {
             return static_cast<FirstLeaf&>(*this).value;
          } else {
-            return static_cast<RestTuple&>(*this).template get<I>();
+            return static_cast<RestTuple&>(*this).template get<I-1>();
          }
       }
 
       template <size_t I>
       const auto& get() const& {
-         if constexpr (I == sizeof...(Rest)) {
+         if constexpr (I == 0) {
             return static_cast<const FirstLeaf&>(*this).value;
          } else {
-            return static_cast<const RestTuple&>(*this).template get<I>();
+            return static_cast<const RestTuple&>(*this).template get<I-1>();
          }
       }
    };
