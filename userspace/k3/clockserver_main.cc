@@ -55,6 +55,9 @@ int UpdateTime(int new_time) {
 }
 
 void main() {
+   tid_t clock_notifier_tid = thread::create(2, "bin/k3clocknotifier.elf");
+   assert(clock_notifier_tid > 0, "Failed to create clock notifier");
+
    // Ask the init thread for the name server's ID, then register self
    auto params = rpc::client{thread::get_parent_tid()}.invoke<GetParameters>();
    rpc::client{params.nameserver_tid}.invoke<RegisterAs>(TaskName{"clock_server"});

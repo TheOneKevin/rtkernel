@@ -236,7 +236,6 @@ void core::syscalls::AwaitEvent(int event_id) {
 
    auto event = static_cast<user::syscalls::Event>(event_id);
    if (core::event::install(current, event)) {
-      current->state = Thread::State::WAITING;
       schedule();
    } else {
       current->set_retcode(static_cast<uint64_t>(-1));
