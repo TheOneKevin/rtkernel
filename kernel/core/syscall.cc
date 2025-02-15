@@ -1,5 +1,6 @@
 #include <cxx/new.h>
 #include <cxx/units.h>
+#include <tar/tar.h>
 
 #include "core/event.h"
 #include "core/slab.h"
@@ -40,7 +41,10 @@ void core::syscalls::Create(int priority, uint64_t entry) {
    Thread* current = get_current_thread();
    libkernel::log(LL::SYSCALL, "[Thread %lld] Priority = %d, Entry = 0x%llX\r\n", current->user_tid,
                   priority, entry);
-   auto new_tid_r = thread::create("new thread", reinterpret_cast<void*>(entry), priority);
+   auto tar_header = reinterpret_cast<tar::PosixHeader const*>(entry);
+   auto name = tar_header->name;
+   auto file_ptr = reinterpret_cast<uint8_t*>(entry) + 512;
+   auto new_tid_r = thread::create(name, file_ptr, priority);
 
    if (new_tid_r.status() == E::INVALID_ARGUMENT) [[unlikely]] {
       current->set_retcode(static_cast<uint64_t>(-1));

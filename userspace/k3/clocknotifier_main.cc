@@ -1,6 +1,6 @@
+#include <user/rpc.h>
 #include <user/syscalls.h>
 #include <user/thread.h>
-#include <user/rpc.h>
 
 #include "interface.h"
 

@@ -229,7 +229,7 @@ Thread* core::thread::schedule() {
       platform::arch::halt();
    }
 
-   libkernel::log(LL::DEBUG, "Scheduling thread %s (TID: %lld, PID: %d, State: %s)\r\n",
+   libkernel::log(LL::VERBOSE, "Scheduling thread %s (TID: %lld, PID: %d, State: %s)\r\n",
                   next_thread->name, next_thread->user_tid, next_thread->user_pid,
                   thread_state_names[(int)next_thread->state]);
 
@@ -262,7 +262,7 @@ Thread* core::thread::switch_to(Thread* other) {
          break;
    }
 
-   libkernel::log(LL::DEBUG, "Switching to thread %s (TID: %lld, PID: %d, State: %s)\r\n",
+   libkernel::log(LL::VERBOSE, "Switching to thread %s (TID: %lld, PID: %d, State: %s)\r\n",
                   current_thread->name, current_thread->user_tid, current_thread->user_pid,
                   thread_state_names[(int)current_thread->state]);
    current_thread->state = Thread::State::RUNNING;

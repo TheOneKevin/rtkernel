@@ -17,17 +17,19 @@ ClientParams GetParameters() {
 }
 
 void main() {
-   // 1. Create the name server
+   // Init thread now is able to handle the get parameters request
+   server.add_handler<GetParameters>();
+
+   // Create the name server
    nameserver_tid = user::thread::create(1, "bin/k3nameserver.elf");
    assert(nameserver_tid > 0, "Failed to create name server");
 
-   // 2. Create the clock server
+   // Create the clock server and listen for the response
    tid_t clockserver_tid = user::thread::create(2, "bin/k3clockserver.elf");
    assert(clockserver_tid > 0, "Failed to create clock server");
-   tid_t idle_tid = user::thread::create(2, "bin/k3idle.elf");
-   assert(idle_tid > 0, "Failed to create idle thread");
+   server.listen_once();
 
-   // 3. Launch four client tasks
+   // Launch four client tasks and listen for their responses
    auto id1 = user::thread::create(3, "bin/k3client.elf");
    assert(id1 >= 0, "Failed to create the client task");
    client_params.insert(
@@ -48,7 +50,10 @@ void main() {
    client_params.insert(
          id4, ClientParams{.nameserver_tid = nameserver_tid, .delay_ticks = 71, .delay_times = 3});
 
-   // 4. Register all the listeners for the init server
-   server.add_handler<GetParameters>();
    for (int i = 0; i < 4; i++) server.listen_once();
+
+   // Create idle thread
+   tid_t idle_tid = user::thread::create(10, "bin/k3idle.elf");
+   assert(idle_tid > 0, "Failed to create idle thread");
+   server.listen_once();
 }

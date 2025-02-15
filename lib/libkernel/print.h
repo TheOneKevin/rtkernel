@@ -36,7 +36,6 @@ namespace libkernel {
    int err(const char* format, ...);
    int _log_internal(LL, std::source_location const&, const char*, ...);
 
-#ifdef ENABLE_LOGS
    static inline bool _log_type_enabled(LL ty) {
       extern LL kernel_log_mask;
       uint8_t x = static_cast<uint8_t>(ty);
@@ -48,6 +47,8 @@ namespace libkernel {
       extern LL kernel_log_mask;
       kernel_log_mask = static_cast<LL>(mask);
    }
+
+#ifdef ENABLE_LOGS
 
    template <typename... Ts>
    struct log {
@@ -70,9 +71,10 @@ namespace libkernel {
 
 #else
    [[maybe_unused]]
-   static void log(const char* format, ...) {
-      (void)format;
-   }
+   static void log(const char*, ...) {}
+
+   [[maybe_unused]]
+   static void log(LL, const char*, ...) {}
 #endif
 
 }; // namespace libkernel
