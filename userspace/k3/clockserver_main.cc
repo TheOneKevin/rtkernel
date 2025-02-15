@@ -1,10 +1,10 @@
 #include <cxx/linked_list.h>
 #include <cxx/units.h>
+#include <user/print.h>
 #include <user/rpc.h>
+#include <user/thread.h>
 
 #include "interface.h"
-#include "user/print.h"
-#include "user/thread.h"
 
 using namespace user;
 
@@ -19,18 +19,25 @@ static uint64_t start_time_us = 0;
 static uint64_t cur_time_us = 0;
 static cxx::IntrusiveList<TasksToDelay> task_queue;
 
-int Time(tid_t) { return cur_time_us - start_time_us; }
+int Time(tid_t) {
+   if (!initialized) return -1;
+   return cur_time_us - start_time_us;
+}
 
 int Delay(tid_t, int ticks) {
-   auto task =
-         new TasksToDelay{.id = server.sender_tid(), .wakeup_time = cur_time_us + ticks * 10_ms};
+   auto task = new TasksToDelay{
+         .id = server.sender_tid(),
+         .wakeup_time = cur_time_us + ticks * (uint64_t)TickLength,
+   };
    task_queue.push_back(task);
    return 0;
 }
 
 int DelayUntil(tid_t, int absolute_time) {
-   auto task = new TasksToDelay{.id = server.sender_tid(),
-                                .wakeup_time = (uint64_t)(absolute_time * 10_ms)};
+   auto task = new TasksToDelay{
+         .id = server.sender_tid(),
+         .wakeup_time = (uint64_t)(absolute_time * (uint64_t)TickLength),
+   };
    task_queue.push_back(task);
    return 0;
 }
@@ -39,6 +46,9 @@ int UpdateTime(int new_time) {
    if (!initialized) {
       start_time_us = new_time;
       initialized = true;
+      for (auto task : task_queue) {
+         task->wakeup_time += start_time_us;
+      }
    }
    cur_time_us = new_time;
 
@@ -51,6 +61,7 @@ int UpdateTime(int new_time) {
          auto status = rpc::defer_reply<int>(task->id, (int)cur_time_us);
          assert(status >= 0, "Wake up thread failed");
          task_queue.remove(task);
+         delete task;
       }
    }
    return 0;

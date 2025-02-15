@@ -10,7 +10,7 @@ void main() {
 
    while (true) {
       int update_time_event = (int)user::syscalls::Event::UPDATE_TIME;
-      int new_time = user::syscalls::AwaitEvent(update_time_event);
-      client.invoke<UpdateTime>(new_time);
+      auto new_time = user::syscalls::AwaitEvent(update_time_event);
+      client.invoke<UpdateTime>((int)new_time);
    }
 }

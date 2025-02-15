@@ -1,8 +1,11 @@
 #pragma once
 
+#include <cxx/units.h>
 #include <user/syscalls.h>
+#include <core/constants.h>
 
 using user::syscalls::tid_t;
+constexpr int64_t TickLength = (int64_t)core::KernelTickInterval;
 
 struct ClientParams {
    tid_t nameserver_tid;

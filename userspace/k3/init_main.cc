@@ -2,6 +2,7 @@
 #include <user/rpc.h>
 
 #include "interface.h"
+#include "user/thread.h"
 
 static tid_t nameserver_tid = -1;
 static user::rpc::server server{};
@@ -29,28 +30,33 @@ void main() {
    assert(clockserver_tid > 0, "Failed to create clock server");
    server.listen_once();
 
-   // Launch four client tasks and listen for their responses
+   // Launch Client 1
    auto id1 = user::thread::create(3, "bin/k3client.elf");
    assert(id1 >= 0, "Failed to create the client task");
    client_params.insert(
          id1, ClientParams{.nameserver_tid = nameserver_tid, .delay_ticks = 10, .delay_times = 20});
-
+   server.listen_once();
+   
+   // Launch Client 2
    auto id2 = user::thread::create(4, "bin/k3client.elf");
    assert(id2 >= 0, "Failed to create the client task");
    client_params.insert(
          id2, ClientParams{.nameserver_tid = nameserver_tid, .delay_ticks = 23, .delay_times = 9});
+   server.listen_once();
 
+   // Launch Client 3
    auto id3 = user::thread::create(5, "bin/k3client.elf");
    assert(id3 >= 0, "Failed to create the client task");
    client_params.insert(
          id3, ClientParams{.nameserver_tid = nameserver_tid, .delay_ticks = 33, .delay_times = 6});
+   server.listen_once();
 
+   // Launch Client 4
    auto id4 = user::thread::create(6, "bin/k3client.elf");
    assert(id4 >= 0, "Failed to create the client task");
    client_params.insert(
          id4, ClientParams{.nameserver_tid = nameserver_tid, .delay_ticks = 71, .delay_times = 3});
-
-   for (int i = 0; i < 4; i++) server.listen_once();
+   server.listen_once();
 
    // Create idle thread
    tid_t idle_tid = user::thread::create(10, "bin/k3idle.elf");
