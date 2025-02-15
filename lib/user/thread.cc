@@ -4,6 +4,7 @@
 #include <tar/tar.h>
 
 #include "core/constants.h"
+#include "user/print.h"
 #include "user/syscalls.h"
 
 int user::thread::create(int priority, const char* thread_name) {
