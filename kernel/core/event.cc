@@ -56,7 +56,7 @@ Result<void> core::event::install(Thread* thread, Event event) {
          // Update timer. The size of a clock tick 10ms in CS452/652
          // We don't need to worry about C1 overflow because the result is the same to
          // the last 32 bits of the sum, and CLO only store the last 32 bits
-         platform::PeripheralMemoryMap.SysTimer.C1.replace(current_time + 10_ms);
+         platform::PeripheralMemoryMap.SysTimer.C1.replace(current_time + KernelTickInterval);
          // Clear timer interrupt for C1
          platform::PeripheralMemoryMap.SysTimer.CS.replace(0x1 << 1);
       }

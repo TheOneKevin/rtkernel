@@ -28,7 +28,16 @@ namespace core::thread {
     */
    struct Ipc final {
       /// @brief Finite state machine states describing IPC lifecycle
-      enum class State { INITIAL, AWAIT_SEND, AWAIT_RECEIVE, AWAIT_REPLY };
+      enum class State {
+         /// @brief This thread is not in an SRR cycle
+         INITIAL,
+         /// @brief This thread is waiting for `Send()`
+         AWAIT_SEND,
+         /// @brief This thread is waiting for `Receive()`
+         AWAIT_RECEIVE,
+         /// @brief This thread is waiting for `Reply()`
+         AWAIT_REPLY,
+      };
 
       /// @brief The current state of the IPC, see the `Ipc::State` enum
       State state = State::INITIAL;
@@ -154,9 +163,9 @@ namespace core::thread {
    void add_back_to_ready_queue(Thread* thread);
 
    /**
-    * @brief 
-    * 
-    * @param thread 
+    * @brief
+    *
+    * @param thread
     */
    void remove_from_ready_queue(Thread* thread);
 
@@ -183,7 +192,8 @@ namespace core::thread {
     *
     * @param frame The frame to save.
     */
-   [[maybe_unused]] static inline void save_thread_state(platform::exception::Frame* frame) {
+   [[maybe_unused]]
+   static inline void save_thread_state(platform::exception::Frame* frame) {
       extern Thread* current_thread;
       cxx::memcpy(&(current_thread->saved_context), frame, sizeof(platform::exception::Frame));
    }
@@ -193,7 +203,8 @@ namespace core::thread {
     *
     * @param where The the per-task frame should be restored into.
     */
-   [[maybe_unused]] static inline void restore_thread_state(platform::exception::Frame* where) {
+   [[maybe_unused]]
+   static inline void restore_thread_state(platform::exception::Frame* where) {
       extern Thread* current_thread;
       cxx::memcpy(where, &(current_thread->saved_context), sizeof(platform::exception::Frame));
    }

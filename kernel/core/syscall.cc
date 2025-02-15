@@ -14,6 +14,11 @@ using namespace core::thread;
 // Static helper functions
 //===----------------------------------------------------------------------===//
 
+static constexpr uint8_t clean(uint8_t c) {
+   if(c >= 32 && c <= 126) return c;
+   return '.';
+}
+
 static void hexdump(uint8_t* buf, unsigned rows) {
    for (unsigned row = 0; row < rows; row++) {
       libkernel::log(
@@ -22,13 +27,10 @@ static void hexdump(uint8_t* buf, unsigned rows) {
             "%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c\r\n",
             (int)buf[0], (int)buf[1], (int)buf[2], (int)buf[3], (int)buf[4], (int)buf[5],
             (int)buf[6], (int)buf[7], (int)buf[8], (int)buf[9], (int)buf[10], (int)buf[11],
-            (int)buf[12], (int)buf[13], (int)buf[14], (int)buf[15], buf[0] == 0 ? '.' : buf[0],
-            buf[1] == 0 ? '.' : buf[1], buf[2] == 0 ? '.' : buf[2], buf[3] == 0 ? '.' : buf[3],
-            buf[4] == 0 ? '.' : buf[4], buf[5] == 0 ? '.' : buf[5], buf[6] == 0 ? '.' : buf[6],
-            buf[7] == 0 ? '.' : buf[7], buf[8] == 0 ? '.' : buf[8], buf[9] == 0 ? '.' : buf[9],
-            buf[10] == 0 ? '.' : buf[10], buf[11] == 0 ? '.' : buf[11],
-            buf[12] == 0 ? '.' : buf[12], buf[13] == 0 ? '.' : buf[13],
-            buf[14] == 0 ? '.' : buf[14], buf[15] == 0 ? '.' : buf[15]);
+            (int)buf[12], (int)buf[13], (int)buf[14], (int)buf[15], clean(buf[0]), clean(buf[1]),
+            clean(buf[2]), clean(buf[3]), clean(buf[4]), clean(buf[5]), clean(buf[6]),
+            clean(buf[7]), clean(buf[8]), clean(buf[9]), clean(buf[10]), clean(buf[11]),
+            clean(buf[12]), clean(buf[13]), clean(buf[14]), clean(buf[15]));
       buf += 16;
    }
 }
@@ -131,22 +133,20 @@ void core::syscalls::Send(tid_t tid, const void* msg, size_t msglen, void* reply
    //    Switch to the receiver and dump the message into the userspace buffer.
    //    Then wait for the receiver to reply.
    // b) Otherwise, put the sender in receiver's mailbox and wait.
-   if (recv->state == Thread::State::WAITING) {
+   if (recv->state == Thread::State::WAITING && recv->ipc.state == Ipc::State::AWAIT_SEND) {
       caller->state = Thread::State::WAITING;
       caller->ipc.state = Ipc::State::AWAIT_REPLY;
-      assert(recv->ipc.state == Ipc::State::AWAIT_SEND, "Receiver thread is not waiting for send");
-
+      // assert(recv->ipc.state == Ipc::State::AWAIT_SEND, "Receiver thread is not waiting for
+      // send");
       int actual_size = cxx::min(msglen, recv->ipc.receive.expected_send_len);
       recv->state = Thread::State::READY;
       recv->set_retcode(actual_size);
       thread::switch_to(recv);
       cxx::memcpy(recv->ipc.receive.user_send_buf, caller->ipc.buf, actual_size);
       *(recv->ipc.receive.user_tid_buf) = caller->user_tid;
-
    } else {
       caller->state = Thread::State::WAITING;
       caller->ipc.state = Ipc::State::AWAIT_RECEIVE;
-
       auto node_buf = slab::alloc<NodeTid>();
       assert(node_buf, "Failed to allocate NodeTid");
       recv->mailbox.push_back(new (node_buf.unwrap()) NodeTid{caller->user_tid});

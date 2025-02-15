@@ -29,6 +29,7 @@ namespace platform::exception {
     * @brief ...
     */
    void init();
+   void setup_gic();
 
    /**
     * @brief Get the 24-bit interrupt ID given the kernel event. If the event
@@ -41,5 +42,15 @@ namespace platform::exception {
     * If the ID is not an IRQ-related event, then this does nothing.
     */
    void install_irq(IrqID irq_id);
+
+   /**
+    * @brief Handles a generic error when an exception fails. Serves as a
+    * fallthrough error handler.
+    *
+    * @param frame The exception frame.
+    * @param kind The exception "kind" code.
+    */
+   [[noreturn]]
+   void handle_error(Frame* frame, uint64_t kind);
 
 } // namespace platform::exception
