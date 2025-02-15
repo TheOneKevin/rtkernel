@@ -79,26 +79,29 @@ function(try_detect_tools)
       /opt/homebrew/opt/llvm@17/bin/
    )
 
-   # Find clang-17
-   find_program(CLANG_17
-      NAMES clang-17 clang
-      HINTS ${CLANG_HINT_PATHS}
-      VALIDATOR _check_clang_version
-      NO_DEFAULT_PATH
-   )
-   if(CLANG_17)
-      set(CMAKE_C_COMPILER ${CLANG_17} PARENT_SCOPE)
-   endif()
+   # Find clang only when we disable override
+   if(NOT ENABLE_CLANG_OVERRIDE)
+      # Find clang-17
+      find_program(CLANG_17
+         NAMES clang-17 clang
+         HINTS ${CLANG_HINT_PATHS}
+         VALIDATOR _check_clang_version
+         NO_DEFAULT_PATH
+      )
+      if(CLANG_17)
+         set(CMAKE_C_COMPILER ${CLANG_17} PARENT_SCOPE)
+      endif()
 
-   # Find clang++-17
-   find_program(CLANGXX_17
-      NAMES clang++-17 clang++
-      HINTS ${CLANG_HINT_PATHS}
-      VALIDATOR _check_clang_version
-      NO_DEFAULT_PATH
-   )
-   if(CLANGXX_17)
-      set(CMAKE_CXX_COMPILER ${CLANGXX_17} PARENT_SCOPE)
+      # Find clang++-17
+      find_program(CLANGXX_17
+         NAMES clang++-17 clang++
+         HINTS ${CLANG_HINT_PATHS}
+         VALIDATOR _check_clang_version
+         NO_DEFAULT_PATH
+      )
+      if(CLANGXX_17)
+         set(CMAKE_CXX_COMPILER ${CLANGXX_17} PARENT_SCOPE)
+      endif()
    endif()
 
    # Find llvm-mc-17
@@ -128,11 +131,13 @@ function(check_tool_versions)
    if(NOT DEFINED CMAKE_ASM_COMPILER)
       message(FATAL_ERROR "Please set CMAKE_ASM_COMPILER to the path of llvm-mc.")
    endif()
-   if(NOT DEFINED MY_OBJCOPY_EXEC_PATH)
+   if(MY_OBJCOPY_EXEC_PATH STREQUAL "")
       message(FATAL_ERROR "Please set MY_OBJCOPY_EXEC_PATH to the path of llvm-objcopy.")
    endif()
-   validate_tool("Clang 17" ${CMAKE_C_COMPILER} _check_clang_version)
-   validate_tool("Clang++ 17" ${CMAKE_CXX_COMPILER} _check_clang_version)
+   if(NOT ENABLE_CLANG_OVERRIDE)
+      validate_tool("Clang 17" ${CMAKE_C_COMPILER} _check_clang_version)
+      validate_tool("Clang++ 17" ${CMAKE_CXX_COMPILER} _check_clang_version)
+   endif()
    validate_tool("LLVM MC 17" ${CMAKE_ASM_COMPILER} _check_llvm_version)
    validate_tool("LLVM Objcopy 17" ${MY_OBJCOPY_EXEC_PATH} _check_llvm_version)
 endfunction()

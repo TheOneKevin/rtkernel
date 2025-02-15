@@ -16,7 +16,9 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/options.cmake)
 
 # Include FetchContent but let us do things manually
 include(FetchContent)
-cmake_policy(SET CMP0169 OLD)
+if (${CMAKE_VERSION} VERSION_GREATER "3.30")
+   cmake_policy(SET CMP0169 OLD)
+endif()
 
 ################################################################################
 # Setup the toolchain, order here matters!
