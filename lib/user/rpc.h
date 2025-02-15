@@ -3,6 +3,7 @@
 #include <cxx/hash_map.h>
 #include <user/print.h>
 
+#include "cxx/__internal/tuple.h"
 #include "user/private/rpc_pack.h"
 #include "user/private/rpc_priv.h"
 #include "user/syscalls.h"
@@ -16,16 +17,18 @@ namespace user::rpc {
       template <auto Function, typename... Args>
          requires user::internal::is_function_pointer<Function>
       decltype(auto) invoke(Args&&... args) {
+         using namespace cxx;
          using namespace user::internal;
 
          // 1. Do validation on Function and args
          using Traits = function_traits<decltype(Function)>;
-         using ArgsTuple = cxx::tuple<cxx::decay_t<Args>...>;
+         using ArgsTuple = tuple<decay_t<Args>...>;
          using ReturnTy = typename Traits::return_type;
+         using FnArgsTuple = typename Traits::args_tuple;
          // 1a. Check argument count
          static_assert(sizeof...(Args) == Traits::arity, "Argument count mismatch");
          // 1b. Check argument types compatibility
-         static_assert(are_args_compatible<ArgsTuple, typename Traits::args_tuple>(),
+         static_assert(are_args_compatible<ArgsTuple, FnArgsTuple>(),
                        "Incompatible argument types");
 
          // 2. Get function name (available as compile-time constant)
@@ -38,11 +41,12 @@ namespace user::rpc {
 
          // 3. Pack the arguments into the message stream
          // FIXME(kevin): We do not support dynamic size pack/unpack yet
-         ArgsTuple tuple = cxx::make_tuple(args...);
-         [&]<typename Tuple, size_t... I>(Tuple&& tuple, cxx::index_sequence<I...>) {
-            (pack(stream, cxx::get<I>(tuple)), ...);
-         }(cxx::forward<ArgsTuple>(tuple),
-           cxx::make_index_sequence<cxx::tuple_size_v<cxx::remove_reference_t<ArgsTuple>>>{});
+         using FTyRef = remove_reference_t<FnArgsTuple>;
+         constexpr auto Arity = tuple_size_v<FTyRef>;
+         FnArgsTuple tuple = make_tuple(args...);
+         [&]<typename Tuple, size_t... I>(Tuple&& t, index_sequence<I...>) {
+            (pack<tuple_element_t<I, FTyRef>>(stream, get<I>(t)), ...);
+         }(forward<FnArgsTuple>(tuple), make_index_sequence<Arity>{});
 
          // 4. Send it & wait for reply
          constexpr auto reply_size = pack_size<ReturnTy>();
