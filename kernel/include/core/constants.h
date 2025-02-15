@@ -1,6 +1,7 @@
 #pragma once
 
-#include <cxx/util.h>
+#include <cxx/units.h>
+#include <cxx/utility.h>
 #include <stdint.h>
 
 namespace core {
@@ -37,4 +38,7 @@ namespace core {
 
    /// @brief Userspace INITRD address
    constexpr uint64_t UserInitrdAddress = 0x0000fffe'0000'0000ULL;
+
+   /// @brief Length of a kernel tick (in uS)
+   constexpr uint64_t KernelTickInterval = 100_ms;
 } // namespace core
