@@ -13,7 +13,7 @@ namespace user {
          extern char stream_buffer[PrintBufferSize];
          extern char* out_buf_ptr;
          *out_buf_ptr++ = c;
-         if (c == '\n' || (out_buf_ptr - stream_buffer) >= PrintBufferSize) {
+         if (c == '\n' || c == '\r' || (out_buf_ptr - stream_buffer) >= PrintBufferSize) {
             *out_buf_ptr = 0;
             out_buf_ptr = stream_buffer;
             for (unsigned i = 0; i < PrintBufferSize && stream_buffer[i]; i++) {
@@ -57,7 +57,7 @@ namespace user {
       return ret;
    }
 
-#ifdef ENABLE_LOGS
+#ifdef ENABLE_USER_LOGS
    template <typename... Ts>
    struct log {
       log(const char* format, Ts&&... ts,

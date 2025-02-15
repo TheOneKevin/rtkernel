@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <user/assert.h>
+#include <user/private/type_name.h>
 
 namespace user::rpc {
 
@@ -84,6 +85,7 @@ namespace user::rpc {
       static_assert(sz != msg_size_t::dynamic_size, "Cannot default-pack dynamic size types");
       auto* buf = reinterpret_cast<T*>(stream.allocate(static_cast<size_t>(sz)));
       *buf = value;
+      user::log("Packing %s 0x%02x\r\n", cxx::string{type_name<T>()}.c_str(), *((char*) &value));
    }
 
    template <typename T>
