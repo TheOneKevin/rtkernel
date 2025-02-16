@@ -6,17 +6,14 @@
 #include <libkernel/print.h>
 #include <stdint.h>
 
-#include "core/event.h"
 #include "core/syscalls.h"
 #include "core/thread.h"
 #include "core/vm.h"
 #include "libkernel/status.h"
 #include "platform/arch.h"
-#include "platform/platform.h"
 #include "user/syscalls.h"
 
 using platform::exception::Frame;
-using platform::exception::IrqID;
 using namespace user::syscalls;
 
 static const char* const exception_kind_names[] = {

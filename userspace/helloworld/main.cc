@@ -65,10 +65,22 @@ void main() {
    assert(idle_tid > 0);
    user::rpc::client{idle_tid}.invoke<idle_task_ready>();
 
+   // while (true) {
+   //    uint64_t syscall_time = user::syscalls::AwaitEvent((int)user::syscalls::Event::UPDATE_TIME);
+   //    uint64_t read_time = platform::PeripheralMemoryMap.SysTimer.CLO.val();
+   //    user::print("Syscall time: %llu, Read time: %llu, Diff: %llu\r\n", syscall_time, read_time,
+   //                read_time - syscall_time);
+   // }
+
+   uint64_t max = 0;
    while (true) {
-      uint64_t syscall_time = user::syscalls::AwaitEvent((int)user::syscalls::Event::UPDATE_TIME);
-      uint64_t read_time = platform::PeripheralMemoryMap.SysTimer.CLO.val();
-      user::print("Syscall time: %llu, Read time: %llu, Diff: %llu\r\n", syscall_time, read_time,
-                  read_time - syscall_time);
+      uint64_t before_time = platform::PeripheralMemoryMap.SysTimer.CLO.val();
+      uint64_t await_time = user::syscalls::AwaitEvent((int)user::syscalls::Event::UPDATE_TIME);
+      uint64_t diff = await_time - before_time;
+
+      if (diff > max) {
+         max = diff;
+         user::print("Max diff: %llu\r", max / 1_ms);
+      }
    }
 }
