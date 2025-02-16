@@ -13,12 +13,8 @@ int main() {
    server.add_handler<idle_task_ready>();
    server.listen_once();
 
-   // Test for interrupt
-   uint64_t count = 0;
    while (true) {
-      if (count % 500000 == 0) {
-         user::print("i");
-      }
-      count++;
+      // user::print("Idle task is running...\r");
+      asm("wfi");
    }
 }

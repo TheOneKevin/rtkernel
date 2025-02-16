@@ -1,6 +1,7 @@
 #include <cxx/hash_map.h>
 #include <cxx/string.h>
 #include <cxx/type_traits.h>
+#include <cxx/utility.h>
 #include <mimalloc/mimalloc.h>
 #include <user/print.h>
 #include <user/rpc.h>
@@ -16,16 +17,6 @@ struct A {
       return x + 1;
    }
 };
-
-[[maybe_unused]]
-static void print_string_view(cxx::string_view str) {
-   // FIXME(kevin): We should figure out how to print string_view
-   char* c_str = new char[str.size() + 1];
-   cxx::memcpy(c_str, str.data(), str.size());
-   c_str[str.size()] = 0;
-   user::print("%s", c_str);
-   delete[] c_str;
-}
 
 void main() {
    // Test mimalloc
@@ -58,6 +49,8 @@ void main() {
    }
 
    // Test cxx::tuple and cxx::array
+   auto tup = cxx::make_tuple(10, 20, 30);
+   user::print("Tuple = {%d, %d, %d}\r\n", cxx::get<0>(tup), cxx::get<1>(tup), cxx::get<2>(tup));
 
    // Start the server thread
    auto server_tid = user::thread::create(0, "bin/helloserver.elf");
@@ -72,10 +65,22 @@ void main() {
    assert(idle_tid > 0);
    user::rpc::client{idle_tid}.invoke<idle_task_ready>();
 
+   // while (true) {
+   //    uint64_t syscall_time = user::syscalls::AwaitEvent((int)user::syscalls::Event::UPDATE_TIME);
+   //    uint64_t read_time = platform::PeripheralMemoryMap.SysTimer.CLO.val();
+   //    user::print("Syscall time: %llu, Read time: %llu, Diff: %llu\r\n", syscall_time, read_time,
+   //                read_time - syscall_time);
+   // }
+
+   uint64_t max = 0;
    while (true) {
-      uint64_t syscall_time = user::syscalls::AwaitEvent((int)user::syscalls::Event::UPDATE_TIME);
-      uint64_t read_time = platform::PeripheralMemoryMap.SysTimer.CLO.val();
-      user::print("Syscall time: %llu, Read time: %llu, Diff: %llu\r\n", syscall_time, read_time,
-                  read_time - syscall_time);
+      uint64_t before_time = platform::PeripheralMemoryMap.SysTimer.CLO.val();
+      uint64_t await_time = user::syscalls::AwaitEvent((int)user::syscalls::Event::UPDATE_TIME);
+      uint64_t diff = await_time - before_time;
+
+      if (diff > max) {
+         max = diff;
+         user::print("Max diff: %llu\r", max / 1_ms);
+      }
    }
 }

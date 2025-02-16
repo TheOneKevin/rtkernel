@@ -4,6 +4,7 @@
 #include <cxx/utility.h>
 #include <stddef.h>
 
+#include "user/private/type_name.h"
 #include "user/private/rpc_pack.h"
 #include "user/syscalls.h"
 
@@ -35,34 +36,6 @@ namespace user::rpc {
 } // namespace user::rpc
 
 namespace user::internal {
-   template <size_t... Idxs>
-   constexpr auto substring_as_array(cxx::string_view str, cxx::index_sequence<Idxs...>) {
-      return cxx::array{str[Idxs]...};
-   }
-
-   template <typename T>
-   constexpr auto type_name_array() {
-      constexpr auto prefix = cxx::string_view{"[T = "};
-      constexpr auto suffix = cxx::string_view{"]"};
-      constexpr auto function = cxx::string_view{__PRETTY_FUNCTION__};
-      constexpr auto start = function.find(prefix) + prefix.size();
-      constexpr auto end = function.rfind(suffix);
-      static_assert(start < end);
-      constexpr auto name = function.substr(start, (end - start));
-      return substring_as_array(name, cxx::make_index_sequence<name.size()>{});
-   }
-
-   template <typename T>
-   struct type_name_holder {
-      static inline constexpr auto value = type_name_array<T>();
-   };
-
-   template <typename T>
-   constexpr auto type_name() -> cxx::string_view {
-      constexpr auto& value = type_name_holder<T>::value;
-      return cxx::string_view{value.data(), value.size()};
-   }
-
    // Type trait to check if types are compatible (can be converted)
    template <typename From, typename To>
    using is_compatible = cxx::is_convertible<cxx::remove_cvref_t<From>, cxx::remove_cvref_t<To>>;

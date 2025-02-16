@@ -28,7 +28,12 @@ set(STANDARD_LINKER_FLAGS
 )
 
 # Force the linker to use Clang frontend, because flags are easier to set
-set(CMAKE_LINKER ${CMAKE_CXX_COMPILER})
+if(MY_LINKER_OVERRIDE STREQUAL "")
+   set(CMAKE_LINKER ${CMAKE_CXX_COMPILER})
+else()
+   set(CMAKE_LINKER ${MY_LINKER_OVERRIDE})
+endif()
+info_message("Using linker ${CMAKE_LINKER}")
 set(CMAKE_CXX_LINK_EXECUTABLE
    "<CMAKE_LINKER> <LINK_FLAGS> <LINK_LIBRARIES> <OBJECTS> -o <TARGET> <CMAKE_CXX_LINK_FLAGS>"
 )
