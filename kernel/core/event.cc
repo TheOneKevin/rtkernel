@@ -64,6 +64,7 @@ Result<void> core::event::install(Thread* thread, Event event) {
          break;
    }
 
+   thread->remove_from_scheduler();
    handler.active = true;
    handler.mailbox.push_back(thread);
 
@@ -103,11 +104,8 @@ Result<void> core::event::handle(Event event) {
       Thread* thread = handler.mailbox.pop_front();
       thread->state = Thread::State::READY;
       thread->set_retcode(ret_val);
-      add_back_to_ready_queue(thread);
+      thread->add_to_scheduler();
    }
-
-   // Schedule the next thread
-   add_back_to_ready_queue(schedule());
 
    return E::OK;
 }

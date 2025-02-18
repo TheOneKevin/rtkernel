@@ -211,7 +211,7 @@ static bool handle_user_mem_fault(uint64_t iss) {
    // Check if the DFSC code is a Translation fault @ 3rd level
    if (dfsc_hi != 1 && dfsc_hi != 2) return false;
    // Check the FAR address, see if the fault is anywhere near
-   for (auto region : core::thread::get_current_thread()->aspace) {
+   for (auto region : core::thread::cur_thread()->aspace) {
       if (!region->flags().lazy_commit) continue;
       auto range = region->range();
       if (far >= range.start && far < range.end) {
@@ -267,6 +267,7 @@ static Result<void> handle_syscall(uint16_t raw_id, Frame* frame) {
       default:
          break;
    }
+   core::thread::schedule();
    return E::OK;
 }
 

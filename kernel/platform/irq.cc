@@ -70,6 +70,7 @@ extern "C" void cpp_lower_irq_exc_handler(Frame* frame) {
    if (handle_event(static_cast<IrqID>(irq_id))) {
       // End of interrupt, change GIC from active (active + pending) to inactive (pending)
       platform::PeripheralMemoryMap.GICC.EOIR.replace(irq_id);
+      core::thread::schedule();
       core::thread::restore_thread_state(frame);
       return;
    }

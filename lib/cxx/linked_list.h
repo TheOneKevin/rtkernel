@@ -3,6 +3,7 @@
 #include <cxx/concepts.h>
 #include <cxx/util.h>
 #include <stddef.h>
+#include <cxx/type_traits.h>
 
 namespace cxx {
 
@@ -40,7 +41,6 @@ namespace cxx {
 
    private:
       template <typename V, int i>
-         requires IsIntrusiveNode<V, i>
       friend class IntrusiveList;
 
    public:
@@ -74,7 +74,6 @@ namespace cxx {
     * @tparam i The index of the list. Must be less than T::NumberOfLists.
     */
    template <typename T, int i = 0>
-      requires IsIntrusiveNode<T, i>
    class IntrusiveList {
    private:
       T* root;

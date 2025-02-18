@@ -5,14 +5,13 @@
 #include <cxx/string.h>
 #include <cxx/units.h>
 #include <elf/elf.h>
+#include <libkernel/assert.h>
+#include <libkernel/status.h>
 
 #include "core/constants.h"
 #include "core/loader.h"
 #include "core/slab.h"
 #include "core/vm.h"
-#include "elf/sysv_elf_abi.h"
-#include "libkernel/assert.h"
-#include "libkernel/status.h"
 #include "platform/arch.h"
 #include "platform/exception.h"
 #include "platform/mmu.h"
@@ -21,23 +20,23 @@ using namespace core::thread;
 using loader::Range;
 
 namespace core::thread {
-   Thread* current_thread = nullptr;
+   Thread* __current_thread = nullptr;
 } // namespace core::thread
 
 static Thread* thread_pool = nullptr;
 static cxx::IntrusiveList<Thread> thread_freelist;
 static cxx::IntrusiveList<Thread> thread_ready_queue[MaxPriorityNum];
 
-Thread::Thread(mem::Page* l0, uint64_t priority)
+Thread::Thread(mem::Page* l0, uint64_t priority, elf::Parser& parser)
       : cxx::IntrusiveListNode<Thread>{},
         user_tid{-1},
         user_pid{-1},
         priority{priority},
-        state{State::NEW},
+        state{State::CREATING},
         entry_address{0},
         saved_context{},
         aspace{l0},
-        image_ptr{nullptr} {}
+        image{parser} {}
 
 //===----------------------------------------------------------------------===//
 // Static helper functions
@@ -51,25 +50,15 @@ static inline Result<int64_t> destroy_and_return(E err, Thread* thread) {
    return err;
 }
 
-static void change_aspace_to(Thread* thread) {
-   platform::arch::write_ttbr0_el1(thread->aspace.l0_address());
-   platform::arch::write_tpidr_el0(thread->tls_address);
-   platform::arch::flush_tlb();
-}
-
 static void finalize_thread_create(Thread* thread) {
-   auto image_r = elf::Parser::parse(thread->image_ptr);
-   assert(image_r, "Cannot parse the init ELF file, is it corrupted?");
-   elf::Parser image = image_r.unwrap();
-
-   // 4. Change aspace to the new thread
-   change_aspace_to(thread);
-   // 5. Activate the address space mappings
+   // 1. Activate the address space mappings, note that we're already in this
+   // thread's address space when this is called!
    thread->aspace.activate();
-   // 6. Populate the ELF contents of the address space
-   for (auto& ph : image.get_pheaders()) {
+   // 3. Populate the ELF contents of the address space
+   auto img = reinterpret_cast<uint8_t const*>(thread->image.img);
+   for (auto& ph : thread->image.get_pheaders()) {
       if (ph.p_type != PT_LOAD) continue;
-      const auto p_start = reinterpret_cast<uint8_t const*>(image.img) + ph.p_offset;
+      const auto p_start = img + ph.p_offset;
       const auto v_start = reinterpret_cast<void*>(ph.p_vaddr);
       cxx::memset(v_start, 0, ph.p_memsz);
       cxx::memcpy(v_start, p_start, ph.p_filesz);
@@ -97,35 +86,42 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
 
    // 1. Parse the ELF image
    auto image_r = elf::Parser::parse(image_ptr);
-   assert(image_r, "Cannot parse the init ELF file, is it corrupted?");
+   if (!image_r) return image_r.status();
    elf::Parser image = image_r.unwrap();
 
-   // 2a. Allocate the thread struct, and grab the address space struct out of it
+   // 2. Allocate the thread struct, and grab the address space struct out of it
    Thread* thread;
    {
+      // 2a. Allocate the L0 page table
       mem::PageList l0list{};
       auto res = slab::alloc(4_KiB, 4_KiB);
       if (!res) return res.status();
+
+      // 2b. Grab the physical address from virtual
       auto l0 = reinterpret_cast<platform::mmu::TableDescriptor*>(res.unwrap());
       auto pfn = core::mem::traverse(reinterpret_cast<uint64_t>(l0)).phys_addr;
       auto l0table_page = core::mem::phys_to_pfn(pfn * 4_KiB);
+
+      // 2c. Clear the table and set up the recursive mapping
       cxx::memset(l0, 0, 4_KiB);
       l0[511] = platform::mmu::UnifyDescriptors(
             platform::mmu::TableDescriptor{.valid = 1, .table_phys_addr = pfn});
+
+      // 2d. Grab a free thread from the thread slab array
       thread = thread_freelist.pop_front();
       if (!thread) return E::OUT_OF_MEMORY;
-      new ((void*)thread) Thread(l0table_page, priority);
+      new ((void*)thread) Thread(l0table_page, priority, image);
    }
    auto& aspace = thread->aspace;
 
-   // 2b. Populate the new thread structure
+   // 3. Populate the new thread structure
    int64_t new_tid = thread - thread_pool;
    cxx::strncpy(thread->name, name, 64);
    thread->name[63] = '\0';
    thread->user_tid = new_tid;
-   thread->user_pid = current_thread != nullptr ? current_thread->user_tid : -1;
+   thread->user_pid = cur_thread() != nullptr ? cur_thread()->user_tid : -1;
 
-   // 2c. Populate the new address space regions with the ELF sections
+   // 4. Populate the new address space regions with the ELF sections
    uint64_t elf_end_addr = 0;
    for (auto& ph : image.get_pheaders()) {
       // Set the thread's TLS pointer
@@ -147,11 +143,11 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
    }
    assert(elf_end_addr < UserHeapRange.start);
 
-   // 2d. Add the following sections to the task address space, allocating as needed
-   //   - Stack, grows down, r/w
-   //   - Heap, grows up, r/w
-   //   - Device, shared memory, r/w
-   //   - Initrd, shared memory, r
+   // 5. Add the following sections to the task address space, allocating as needed
+   //  - Stack, grows down, r/w
+   //  - Heap, grows up, r/w
+   //  - Device, shared memory, r/w
+   //  - Initrd, shared memory, r
    {
       Result<core::mem::Region*> result{E::INVALID};
       result = aspace.add_region("stack", UserStackRange.start,
@@ -196,92 +192,149 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
       if (!result) return destroy_and_return(result.status(), thread);
    }
 
-   // 2e. Stuff the task's register states
+   // 6. Stuff the task's register states
    thread->entry_address = image.img->e_entry;
    thread->saved_context.elr_elx = image.img->e_entry;
    thread->saved_context.sp_elx = UserStackRange.end;
-   thread->image_ptr = image_ptr;
+   thread->image = image;
 
-   // 3. Add the thread to the ready queue and wait for being sheduled
-   thread_ready_queue[priority].push_back(thread);
+   // 7. Add the thread to the ready queue and wait for being sheduled
+   thread->add_to_scheduler();
+   thread->state = Thread::State::CREATING;
+
+   // 8. The remaining creation steps will be in finalize_thread_create()
    return new_tid;
 }
 
-void core::thread::exit(Thread* thread) {
-   thread_ready_queue[thread->priority].remove(thread);
-   thread->state = Thread::State::INVALID;
-   thread_freelist.push_back(thread);
+void core::thread::Thread::destory() {
+   remove_from_scheduler();
+   state = Thread::State::INVALID;
+   thread_freelist.push_back(this);
+   if (cur_thread() == this) [[likely]]
+      __current_thread = nullptr;
 }
 
-Thread* core::thread::schedule() {
-   // FIXME(frank): Is current_thread involved for this scheduling?
-   // Find the first thread from the highest-priority non-empty queue
+size_t core::thread::Thread::receive_one_mailbox() {
+   auto tid = ipc.receive.user_tid_buf;
+   auto msglen = ipc.receive.expected_send_len;
+   auto msg = ipc.receive.user_send_buf;
+   assert(!mailbox.empty());
+   auto sender = mailbox.pop_back();
+   const auto actual_size = cxx::min(msglen, sender->ipc.send.msg_len);
+   assert(sender->state == Thread::State::IPC_WAIT);
+   assert(sender->ipc.state == Ipc::State::AWAIT_RECEIVE);
+   cxx::memcpy(msg, sender->ipc.buf, actual_size);
+   *tid = sender->user_tid;
+   sender->ipc.state = Ipc::State::AWAIT_REPLY;
+   return actual_size;
+}
+
+void core::thread::schedule() {
+   // 1. Run the scheduling algorithm to determine the next thread
    Thread* next_thread = nullptr;
    for (int i = 0; i < MaxPriorityNum; ++i) {
-      // Skip empty queues
-      if (thread_ready_queue[i].empty()) continue;
-      next_thread = thread_ready_queue[i].pop_front();
-      break;
+      if (!thread_ready_queue[i].empty()) {
+         next_thread = thread_ready_queue[i].pop_front();
+         break;
+      }
    }
 
-   if (!next_thread) {
+   // 2. Make sure the thread to be scheduled exists and is valid
+   if (!next_thread && !cur_thread()) {
       libkernel::log(LL::ERROR, "No more threads to run, halting...\r\n");
       platform::arch::halt();
+   } else if (!next_thread && cur_thread()) {
+      assert(cur_thread()->state == Thread::State::RUNNING);
+      next_thread = cur_thread();
+      if (next_thread->state == Thread::State::RUNNING) {
+         next_thread->state = Thread::State::READY;
+      }
    }
-
+   assert(next_thread->state != Thread::State::INVALID, "Attempt to schedule invalid thread");
+   if (cur_thread()) {
+      libkernel::log(LL::VERBOSE, "Was thread %s (TID: %lld)\r\n", cur_thread()->name,
+                     cur_thread()->user_tid);
+   }
    libkernel::log(LL::VERBOSE, "Scheduling thread %s (TID: %lld, PID: %d, State: %s)\r\n",
                   next_thread->name, next_thread->user_tid, next_thread->user_pid,
                   thread_state_names[(int)next_thread->state]);
 
-   return switch_to(next_thread);
-}
+   // 3. Change to this thread's address space
+   Thread* old = nullptr;
+   if (next_thread != cur_thread()) [[likely]] {
+      old = switch_to(next_thread);
+   }
 
-Thread* core::thread::switch_to(Thread* other) {
-   if (!other) [[unlikely]]
-      panic("Attempting to switch to a null thread");
-
-   Thread* old_thread = current_thread;
-   current_thread = other;
-   if (old_thread) thread_ready_queue[old_thread->priority].remove(old_thread);
-
-   switch (current_thread->state) {
-      case Thread::State::NEW:
-         // If the other thread is NEW (just created), we need to populate the address space
-         // with the ELF image to finalize the thread creation
-         finalize_thread_create(current_thread);
+   // 4. Take action depending on the thread's state
+   switch (cur_thread()->state) {
+      case Thread::State::CREATING:
+         finalize_thread_create(cur_thread());
+         cur_thread()->state = Thread::State::READY;
          break;
       case Thread::State::READY:
-         change_aspace_to(current_thread);
+         break;
+      case Thread::State::IPC_DEFERRED:
+         // 1. Has the receiver replied to us?
+         // 2. Has the sender sent us something?
+         if (cur_thread()->ipc.state == Ipc::State::REPLIED) {
+            libkernel::log(LL::DEBUG, "Thread [%lld] state is REPLIED\r\n", cur_thread()->user_tid);
+            auto sender = cur_thread();
+            cxx::memcpy(sender->ipc.send.user_reply_buf, sender->ipc.buf, sender->ipc.send.msg_len);
+            sender->state = Thread::State::IPC_WAIT;
+            sender->ipc.state = Ipc::State::AWAIT_REPLY;
+         } else if (cur_thread()->ipc.state == Ipc::State::SENT) {
+            libkernel::log(LL::DEBUG, "Thread [%lld] state is SENT\r\n", cur_thread()->user_tid);
+            const auto rc = cur_thread()->receive_one_mailbox();
+            cur_thread()->set_retcode(rc);
+         }
          break;
       default:
-         libkernel::log(LL::ERROR,
-                        "Attempting to schedule an invalid thread: %s (TID: %lld, State: %s)\r\n",
-                        current_thread->name, current_thread->user_tid,
-                        thread_state_names[(int)current_thread->state]);
+         libkernel::log(LL::ERROR, "Thread state is invalid: %s (TID: %lld, State: %s)\r\n",
+                        cur_thread()->name, cur_thread()->user_tid,
+                        thread_state_names[(int)cur_thread()->state]);
          panic("Invalid thread state");
          break;
    }
+   cur_thread()->state = Thread::State::RUNNING;
+   if (old) {
+      old->add_to_scheduler();
+   }
+}
 
+Thread* core::thread::switch_to(Thread* other) {
+   if (!other) [[unlikely]] {
+      panic("Attempting to switch to a null thread");
+   }
+   Thread* old_thread = cur_thread();
+   __current_thread = other;
    libkernel::log(LL::VERBOSE, "Switching to thread %s (TID: %lld, PID: %d, State: %s)\r\n",
-                  current_thread->name, current_thread->user_tid, current_thread->user_pid,
-                  thread_state_names[(int)current_thread->state]);
-   current_thread->state = Thread::State::RUNNING;
-
+                  cur_thread()->name, cur_thread()->user_tid, cur_thread()->user_pid,
+                  thread_state_names[(int)cur_thread()->state]);
+   platform::arch::write_ttbr0_el1(other->aspace.l0_address());
+   platform::arch::write_tpidr_el0(other->tls_address);
+   platform::arch::flush_tlb();
    return old_thread;
 }
 
-void core::thread::add_back_to_ready_queue(Thread* thread) {
-   assert(thread, "Attempting to add a null thread back to the ready queue");
-   libkernel::log(LL::DEBUG, "Add %s (%lld) back to queue\r\n", thread->name, thread->user_tid);
-   thread->state = Thread::State::READY;
-   thread_ready_queue[thread->priority].push_back(thread);
+void core::thread::Thread::add_to_scheduler() {
+   libkernel::log(LL::DEBUG, "Add %s (%lld) back to queue\r\n", name, user_tid);
+   if(state == Thread::State::RUNNING) {
+      state = Thread::State::READY;
+   }
+   thread_ready_queue[priority].push_back(this);
 }
 
-void core::thread::remove_from_ready_queue(Thread* thread) {
-   thread_ready_queue[thread->priority].remove(thread);
+void core::thread::Thread::remove_from_scheduler() {
+   libkernel::log(LL::DEBUG, "Remove %s (%lld) from the queue\r\n", name, user_tid);
+   thread_ready_queue[priority].remove(this);
+   if (this == cur_thread()) {
+      __current_thread = nullptr;
+   }
 }
 
 Result<Thread*> core::thread::get_thread_by_tid(int64_t tid) {
    if (tid < 0 || tid >= MaxThreadsNum) return E::INVALID;
-   return &thread_pool[tid];
+   auto res = &thread_pool[tid];
+   if (res->state == Thread::State::INVALID) return E::INVALID;
+   return res;
 }
