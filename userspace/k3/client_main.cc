@@ -18,7 +18,7 @@ void main() {
    // 2. Invoke the delay from the clock server
    for (int i = 1; i <= params.delay_times; i++) {
       cs.invoke<Delay>(clock_server_tid, params.delay_ticks);
-      user::print("Client TID=%lld Iteration %d/%d Delay=%d\r\n", user::thread::get_tid(), i,
-                  params.delay_times, params.delay_ticks);
+      user::print("Client #%d TID=%lld Iteration %d/%d Delay=%d\r\n", params.i,
+                  user::thread::get_tid(), i, params.delay_times, params.delay_ticks);
    }
 }
