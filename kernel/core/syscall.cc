@@ -11,6 +11,11 @@ using namespace core::thread;
 using TState = core::thread::Thread::State;
 using IState = core::thread::Ipc::State;
 
+#define LOG_TRIVIAL_SYSCALL() libkernel::log(LL::SYSCALL, "%s\r\n", cur_thread()->dump())
+
+#define LOG_SYSCALL(fmt, args...) \
+   libkernel::log(LL::SYSCALL, "%s: " fmt "\r\n", cur_thread()->dump(), args)
+
 //===----------------------------------------------------------------------===//
 // Static helper functions
 //===----------------------------------------------------------------------===//
@@ -41,9 +46,9 @@ static void hexdump(uint8_t* buf, unsigned rows) {
 //===----------------------------------------------------------------------===//
 
 void core::syscalls::Create(int priority, uint64_t entry) {
+   LOG_SYSCALL("Priority = %d, Entry = 0x%llX", priority, entry);
+
    auto cur = cur_thread();
-   libkernel::log(LL::SYSCALL, "[Thread %lld] Priority = %d, Entry = 0x%llX\r\n", cur->user_tid,
-                  priority, entry);
    auto tar_header = reinterpret_cast<tar::PosixHeader const*>(entry);
    auto name = tar_header->name;
    auto file_ptr = reinterpret_cast<uint8_t*>(entry) + 512;
@@ -59,36 +64,36 @@ void core::syscalls::Create(int priority, uint64_t entry) {
 }
 
 void core::syscalls::MyTid() {
-   libkernel::log(LL::SYSCALL, "[Thread %lld]\r\n", cur_thread()->user_tid);
+   LOG_TRIVIAL_SYSCALL();
    cur_thread()->set_retcode(cur_thread()->user_tid);
 }
 
 void core::syscalls::MyParentTid() {
-   libkernel::log(LL::SYSCALL, "[Thread %lld]\r\n", cur_thread()->user_tid);
+   LOG_TRIVIAL_SYSCALL();
    cur_thread()->set_retcode(cur_thread()->user_pid);
 }
 
 void core::syscalls::Yield() {
-   libkernel::log(LL::SYSCALL, "[Thread %lld]\r\n", cur_thread()->user_tid);
+   LOG_TRIVIAL_SYSCALL();
    auto cur = cur_thread();
    cur->remove_from_scheduler();
    cur->add_to_scheduler();
 }
 
 void core::syscalls::Exit() {
-   libkernel::log(LL::SYSCALL, "[Thread %lld]\r\n", cur_thread()->user_tid);
+   LOG_TRIVIAL_SYSCALL();
    cur_thread()->destory();
 }
 
 void core::syscalls::Send(tid_t tid, const void* msg, size_t msglen, void* reply, size_t replylen) {
+   LOG_SYSCALL("Tid = %lld, Msglen = %d, Replylen = %d", tid, msglen, replylen);
+
    // 1a. Cannot send message to self
    auto caller = cur_thread();
    if (caller->user_tid == tid) {
       caller->set_retcode(-1);
       return;
    }
-   libkernel::log(LL::SYSCALL, "[Thread %lld] Tid = %lld, Msglen = %d, Replylen = %d\r\n",
-                  caller->user_tid, (int64_t)tid, msglen, replylen);
 
    // 1b. Grab the thread and check if it exists
    auto recv_r = get_thread_by_tid(tid);
@@ -98,7 +103,7 @@ void core::syscalls::Send(tid_t tid, const void* msg, size_t msglen, void* reply
    }
    auto recv = recv_r.unwrap();
 
-   // 1d. Bounds sanity check
+   // 1c. Bounds sanity check
    if (msglen < 0 || msglen > MaxMessageLength || replylen < 0 || replylen > MaxMessageLength) {
       caller->set_retcode(static_cast<uint64_t>(-2));
       return;
@@ -118,7 +123,6 @@ void core::syscalls::Send(tid_t tid, const void* msg, size_t msglen, void* reply
    caller->ipc.state = IState::AWAIT_RECEIVE;
    recv->mailbox.push_back(caller);
    if (recv->ipc.state == IState::AWAIT_SEND) {
-      libkernel::log(LL::DEBUG, "Setting [TID=%lld] state to IPC_DEFERRED\r\n", recv->user_tid);
       assert(recv->state == TState::IPC_WAIT);
       recv->add_to_scheduler();
       recv->ipc.state = IState::SENT;
@@ -128,8 +132,7 @@ void core::syscalls::Send(tid_t tid, const void* msg, size_t msglen, void* reply
 
 void core::syscalls::Receive(tid_t* tid, void* msg, size_t msglen) {
    auto caller = cur_thread();
-   libkernel::log(LL::SYSCALL, "[Thread %lld] Msglen = %d, IsWaiting = %s\r\n", caller->user_tid,
-                  msglen, caller->mailbox.empty() ? "Yes" : "No");
+   LOG_SYSCALL("Msglen = %d, IsWaiting = %s", msglen, caller->mailbox.empty() ? "Yes" : "No");
 
    // 1. Set up the IPC parameters in the receiver thread
    caller->ipc.receive.user_tid_buf = tid;
@@ -151,8 +154,7 @@ void core::syscalls::Receive(tid_t* tid, void* msg, size_t msglen) {
 
 void core::syscalls::Reply(tid_t tid, void* reply, size_t replylen) {
    auto caller = cur_thread();
-   libkernel::log(LL::SYSCALL, "[Thread %lld] Tid = %lld, Replylen = %d\r\n", caller->user_tid,
-                  (int64_t)tid, replylen);
+   LOG_SYSCALL("Tid = %lld, Replylen = %d", tid, replylen);
 
    // 1. Grab the target (i.e., the sender of the SRR cycle)
    auto sender_r = get_thread_by_tid(tid);
@@ -185,7 +187,7 @@ void core::syscalls::Reply(tid_t tid, void* reply, size_t replylen) {
 }
 
 void core::syscalls::AwaitEvent(int event_id) {
-   libkernel::log(LL::SYSCALL, "[Thread %lld] Event ID = %d\r\n", cur_thread()->user_tid, event_id);
+   LOG_SYSCALL("Event ID = %d", event_id);
    const auto event = static_cast<user::syscalls::Event>(event_id);
    if (!core::event::install(cur_thread(), event)) {
       cur_thread()->set_retcode(static_cast<uint64_t>(-1));

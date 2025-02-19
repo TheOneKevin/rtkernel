@@ -120,7 +120,7 @@ namespace core::thread {
        * @param rc The return value
        */
       void set_retcode(uint64_t rc) {
-         libkernel::log(LL::DEBUG, "[Thread %lld] ReturnCode = %lld\r\n", user_tid, rc);
+         libkernel::log(LL::DEBUG, "%lld for %s\r\n", rc, dump());
          saved_context.x[0] = rc;
       }
 
@@ -147,6 +147,11 @@ namespace core::thread {
        * message into the receiving buffer. Returns the message length.
        */
       size_t receive_one_mailbox();
+
+      /**
+       * @brief Dump the thread name and state as a printable string.
+       */
+      char const* dump(bool print_state = false) const;
    };
 
    /**

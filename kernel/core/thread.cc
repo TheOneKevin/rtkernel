@@ -2,6 +2,7 @@
 
 #include <cxx/linked_list.h>
 #include <cxx/new.h>
+#include <cxx/sprintf.h>
 #include <cxx/string.h>
 #include <cxx/units.h>
 #include <elf/elf.h>
@@ -26,23 +27,16 @@ namespace core::thread {
 static Thread* thread_pool = nullptr;
 static cxx::IntrusiveList<Thread> thread_freelist;
 static cxx::IntrusiveList<Thread> thread_ready_queue[MaxPriorityNum];
-
-Thread::Thread(mem::Page* l0, uint64_t priority, elf::Parser& parser)
-      : cxx::IntrusiveListNode<Thread>{},
-        user_tid{-1},
-        user_pid{-1},
-        priority{priority},
-        state{State::CREATING},
-        entry_address{0},
-        saved_context{},
-        aspace{l0},
-        image{parser} {}
+constexpr char const* ThreadStateStr[] = {
+      "INVALID", "CREATING", "READY", "RUNNING", "IPC_WAIT", "IPC_DEFERRED", "EVENT_WAIT",
+};
+constexpr char const* IpcStateStr[] = {
+      "INITIAL", "AWAIT_SEND", "AWAIT_RECEIVE", "AWAIT_REPLY", "REPLIED", "SENT",
+};
 
 //===----------------------------------------------------------------------===//
 // Static helper functions
 //===----------------------------------------------------------------------===//
-
-static const char* thread_state_names[] = {"INVALID", "NEW", "READY", "RUNNING", "WAITING"};
 
 static inline Result<int64_t> destroy_and_return(E err, Thread* thread) {
    // FIXME(frank): Do we need anything other than putting the thread back to freelist?
@@ -66,14 +60,80 @@ static void finalize_thread_create(Thread* thread) {
 }
 
 //===----------------------------------------------------------------------===//
-// Public API
+// Class Thread:: methods
+//===----------------------------------------------------------------------===//
+
+Thread::Thread(mem::Page* l0, uint64_t priority, elf::Parser& parser)
+      : cxx::IntrusiveListNode<Thread>{},
+        user_tid{-1},
+        user_pid{-1},
+        priority{priority},
+        state{State::CREATING},
+        entry_address{0},
+        saved_context{},
+        aspace{l0},
+        image{parser} {}
+
+void core::thread::Thread::destory() {
+   remove_from_scheduler();
+   state = Thread::State::INVALID;
+   thread_freelist.push_back(this);
+   if (cur_thread() == this) [[likely]]
+      __current_thread = nullptr;
+}
+
+size_t core::thread::Thread::receive_one_mailbox() {
+   auto tid = ipc.receive.user_tid_buf;
+   auto msglen = ipc.receive.expected_send_len;
+   auto msg = ipc.receive.user_send_buf;
+   assert(!mailbox.empty());
+   auto sender = mailbox.pop_back();
+   const auto actual_size = cxx::min(msglen, sender->ipc.send.msg_len);
+   assert(sender->state == Thread::State::IPC_WAIT);
+   assert(sender->ipc.state == Ipc::State::AWAIT_RECEIVE);
+   cxx::memcpy(msg, sender->ipc.buf, actual_size);
+   *tid = sender->user_tid;
+   sender->ipc.state = Ipc::State::AWAIT_REPLY;
+   return actual_size;
+}
+
+void core::thread::Thread::add_to_scheduler() {
+   libkernel::log(LL::DEBUG, "%s\r\n", dump(true));
+   if (state == Thread::State::RUNNING) {
+      state = Thread::State::READY;
+   }
+   thread_ready_queue[priority].push_back(this);
+}
+
+void core::thread::Thread::remove_from_scheduler() {
+   libkernel::log(LL::DEBUG, "%s\r\n", dump(true));
+   thread_ready_queue[priority].remove(this);
+   if (this == cur_thread()) {
+      __current_thread = nullptr;
+   }
+}
+
+const char* core::thread::Thread::dump(bool print_state) const {
+   static char buf[128];
+   int eos = 0;
+   if (print_state) {
+      eos = cxx::sprintf(buf, "[\"%s\", %lld, %s/%s]", name, user_tid,
+                         ThreadStateStr[(int)state], IpcStateStr[(int)ipc.state]);
+   } else {
+      eos = cxx::sprintf(buf, "[\"%s\", %lld]", name, user_tid);
+   }
+   buf[eos] = 0;
+   return buf;
+}
+
+//===----------------------------------------------------------------------===//
+// Public thread:: API
 //===----------------------------------------------------------------------===//
 
 void core::thread::init() {
    auto thread_pool_r = slab::alloc<Thread[MaxThreadsNum]>();
    assert(thread_pool_r, "Failed to allocate thread pool");
    thread_pool = reinterpret_cast<Thread*>(thread_pool_r.unwrap());
-
    for (int i = 0; i < MaxPriorityNum; ++i) {
       thread_freelist.push_back(thread_pool + i);
       thread_pool[i].state = Thread::State::INVALID;
@@ -206,29 +266,6 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
    return new_tid;
 }
 
-void core::thread::Thread::destory() {
-   remove_from_scheduler();
-   state = Thread::State::INVALID;
-   thread_freelist.push_back(this);
-   if (cur_thread() == this) [[likely]]
-      __current_thread = nullptr;
-}
-
-size_t core::thread::Thread::receive_one_mailbox() {
-   auto tid = ipc.receive.user_tid_buf;
-   auto msglen = ipc.receive.expected_send_len;
-   auto msg = ipc.receive.user_send_buf;
-   assert(!mailbox.empty());
-   auto sender = mailbox.pop_back();
-   const auto actual_size = cxx::min(msglen, sender->ipc.send.msg_len);
-   assert(sender->state == Thread::State::IPC_WAIT);
-   assert(sender->ipc.state == Ipc::State::AWAIT_RECEIVE);
-   cxx::memcpy(msg, sender->ipc.buf, actual_size);
-   *tid = sender->user_tid;
-   sender->ipc.state = Ipc::State::AWAIT_REPLY;
-   return actual_size;
-}
-
 void core::thread::schedule() {
    // 1. Run the scheduling algorithm to determine the next thread
    Thread* next_thread = nullptr;
@@ -251,13 +288,7 @@ void core::thread::schedule() {
       }
    }
    assert(next_thread->state != Thread::State::INVALID, "Attempt to schedule invalid thread");
-   if (cur_thread()) {
-      libkernel::log(LL::VERBOSE, "Was thread %s (TID: %lld)\r\n", cur_thread()->name,
-                     cur_thread()->user_tid);
-   }
-   libkernel::log(LL::VERBOSE, "Scheduling thread %s (TID: %lld, PID: %d, State: %s)\r\n",
-                  next_thread->name, next_thread->user_tid, next_thread->user_pid,
-                  thread_state_names[(int)next_thread->state]);
+   libkernel::log(LL::VERBOSE, "Next: %s\r\n", next_thread->dump(false));
 
    // 3. Change to this thread's address space
    Thread* old = nullptr;
@@ -277,21 +308,17 @@ void core::thread::schedule() {
          // 1. Has the receiver replied to us?
          // 2. Has the sender sent us something?
          if (cur_thread()->ipc.state == Ipc::State::REPLIED) {
-            libkernel::log(LL::DEBUG, "Thread [%lld] state is REPLIED\r\n", cur_thread()->user_tid);
             auto sender = cur_thread();
             cxx::memcpy(sender->ipc.send.user_reply_buf, sender->ipc.buf, sender->ipc.send.msg_len);
             sender->state = Thread::State::IPC_WAIT;
             sender->ipc.state = Ipc::State::AWAIT_REPLY;
          } else if (cur_thread()->ipc.state == Ipc::State::SENT) {
-            libkernel::log(LL::DEBUG, "Thread [%lld] state is SENT\r\n", cur_thread()->user_tid);
             const auto rc = cur_thread()->receive_one_mailbox();
             cur_thread()->set_retcode(rc);
          }
          break;
       default:
-         libkernel::log(LL::ERROR, "Thread state is invalid: %s (TID: %lld, State: %s)\r\n",
-                        cur_thread()->name, cur_thread()->user_tid,
-                        thread_state_names[(int)cur_thread()->state]);
+         libkernel::log(LL::ERROR, "Thread state is invalid: %s\r\n", cur_thread()->dump(true));
          panic("Invalid thread state");
          break;
    }
@@ -306,30 +333,13 @@ Thread* core::thread::switch_to(Thread* other) {
       panic("Attempting to switch to a null thread");
    }
    Thread* old_thread = cur_thread();
+   libkernel::log(LL::VERBOSE, "From: %s\r\n", old_thread ? old_thread->dump(true) : "NULL");
+   libkernel::log(LL::VERBOSE, "To: %s\r\n", other->dump(true));
    __current_thread = other;
-   libkernel::log(LL::VERBOSE, "Switching to thread %s (TID: %lld, PID: %d, State: %s)\r\n",
-                  cur_thread()->name, cur_thread()->user_tid, cur_thread()->user_pid,
-                  thread_state_names[(int)cur_thread()->state]);
    platform::arch::write_ttbr0_el1(other->aspace.l0_address());
    platform::arch::write_tpidr_el0(other->tls_address);
    platform::arch::flush_tlb();
    return old_thread;
-}
-
-void core::thread::Thread::add_to_scheduler() {
-   libkernel::log(LL::DEBUG, "Add %s (%lld) back to queue\r\n", name, user_tid);
-   if(state == Thread::State::RUNNING) {
-      state = Thread::State::READY;
-   }
-   thread_ready_queue[priority].push_back(this);
-}
-
-void core::thread::Thread::remove_from_scheduler() {
-   libkernel::log(LL::DEBUG, "Remove %s (%lld) from the queue\r\n", name, user_tid);
-   thread_ready_queue[priority].remove(this);
-   if (this == cur_thread()) {
-      __current_thread = nullptr;
-   }
 }
 
 Result<Thread*> core::thread::get_thread_by_tid(int64_t tid) {
