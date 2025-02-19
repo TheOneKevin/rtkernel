@@ -117,8 +117,8 @@ const char* core::thread::Thread::dump(bool print_state) const {
    static char buf[128];
    int eos = 0;
    if (print_state) {
-      eos = cxx::sprintf(buf, "[\"%s\", %lld, %s/%s]", name, user_tid,
-                         ThreadStateStr[(int)state], IpcStateStr[(int)ipc.state]);
+      eos = cxx::sprintf(buf, "[\"%s\", %lld, %s/%s]", name, user_tid, ThreadStateStr[(int)state],
+                         IpcStateStr[(int)ipc.state]);
    } else {
       eos = cxx::sprintf(buf, "[\"%s\", %lld]", name, user_tid);
    }
@@ -267,12 +267,46 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
 }
 
 void core::thread::schedule() {
-   // 1. Run the scheduling algorithm to determine the next thread
+   // 1. Run the scheduling algorithm to determine the next thread.
+   //    Search for the next thread to run using the following steps.
    Thread* next_thread = nullptr;
-   for (int i = 0; i < MaxPriorityNum; ++i) {
+
+   // 1a. Grab the current thread's priority. Use the highest priority
+   //     if there are no current thread (cur thread must be running too).
+   const auto cur_thread_running = cur_thread() && cur_thread()->state == Thread::State::RUNNING;
+   const int prio_idx = cur_thread_running ? cur_thread()->priority : 0;
+   
+   // 1b. Search all priorities higher than this thread for a runnable thread
+   for (int i = 0; i < prio_idx; ++i) {
       if (!thread_ready_queue[i].empty()) {
          next_thread = thread_ready_queue[i].pop_front();
          break;
+      }
+   }
+
+   // 1c. Have we found a thread? If not AND we have a non-blocked current
+   //     thread, then schedule round-robin in this priority level.
+   //     !! IMPORTANT NOTE !!
+   //     !! If this priority is empty, we re-schedule the current thread.
+   //     !! IMPORTANT NOTE !!
+   if (!next_thread && cur_thread_running) {
+      if (thread_ready_queue[prio_idx].empty()) {
+         next_thread = cur_thread();
+         next_thread->state = Thread::State::READY;
+      } else {
+         next_thread = thread_ready_queue[prio_idx].pop_front();
+      }
+   }
+
+   // 1d. If we still haven't found a thread, we move to a lower priority
+   //     and find a thread. If after this, there are still no threads,
+   //     then the ready queues are empty.
+   if (!next_thread) {
+      for (int i = prio_idx; i < MaxPriorityNum; ++i) {
+         if (!thread_ready_queue[i].empty()) {
+            next_thread = thread_ready_queue[i].pop_front();
+            break;
+         }
       }
    }
 
@@ -315,6 +349,9 @@ void core::thread::schedule() {
          } else if (cur_thread()->ipc.state == Ipc::State::SENT) {
             const auto rc = cur_thread()->receive_one_mailbox();
             cur_thread()->set_retcode(rc);
+            // Remember to set the current thread to ready again!
+            cur_thread()->state = Thread::State::READY;
+            cur_thread()->ipc.state = Ipc::State::INITIAL;
          }
          break;
       default:
