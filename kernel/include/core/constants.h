@@ -40,5 +40,5 @@ namespace core {
    constexpr uint64_t UserInitrdAddress = 0x0000fffe'0000'0000ULL;
 
    /// @brief Length of a kernel tick (in uS)
-   constexpr uint64_t KernelTickInterval = 100_ms;
+   constexpr uint64_t KernelTickInterval = 10_ms;
 } // namespace core
