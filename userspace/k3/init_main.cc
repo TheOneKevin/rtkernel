@@ -14,7 +14,12 @@ ClientParams GetParameters() {
    if (params)
       return params->value;
    else
-      return ClientParams{.nameserver_tid = nameserver_tid, .delay_ticks = -1, .delay_times = -1};
+      return ClientParams{
+            .i = -1,
+            .nameserver_tid = nameserver_tid,
+            .delay_ticks = -1,
+            .delay_times = -1,
+      };
 }
 
 void main() {
@@ -33,29 +38,45 @@ void main() {
    // Launch Client 1
    auto id1 = user::thread::create(3, "bin/k3client.elf");
    assert(id1 >= 0, "Failed to create the client task");
-   client_params.insert(
-         id1, ClientParams{.nameserver_tid = nameserver_tid, .delay_ticks = 10, .delay_times = 20});
+   client_params.insert(id1, ClientParams{
+                                   .i = 1,
+                                   .nameserver_tid = nameserver_tid,
+                                   .delay_ticks = 10,
+                                   .delay_times = 20,
+                             });
    server.listen_once();
-   
+
    // Launch Client 2
    auto id2 = user::thread::create(4, "bin/k3client.elf");
    assert(id2 >= 0, "Failed to create the client task");
-   client_params.insert(
-         id2, ClientParams{.nameserver_tid = nameserver_tid, .delay_ticks = 23, .delay_times = 9});
+   client_params.insert(id2, ClientParams{
+                                   .i = 2,
+                                   .nameserver_tid = nameserver_tid,
+                                   .delay_ticks = 23,
+                                   .delay_times = 9,
+                             });
    server.listen_once();
 
    // Launch Client 3
    auto id3 = user::thread::create(5, "bin/k3client.elf");
    assert(id3 >= 0, "Failed to create the client task");
-   client_params.insert(
-         id3, ClientParams{.nameserver_tid = nameserver_tid, .delay_ticks = 33, .delay_times = 6});
+   client_params.insert(id3, ClientParams{
+                                   .i = 3,
+                                   .nameserver_tid = nameserver_tid,
+                                   .delay_ticks = 33,
+                                   .delay_times = 6,
+                             });
    server.listen_once();
 
    // Launch Client 4
    auto id4 = user::thread::create(6, "bin/k3client.elf");
    assert(id4 >= 0, "Failed to create the client task");
-   client_params.insert(
-         id4, ClientParams{.nameserver_tid = nameserver_tid, .delay_ticks = 71, .delay_times = 3});
+   client_params.insert(id4, ClientParams{
+                                   .i = 4,
+                                   .nameserver_tid = nameserver_tid,
+                                   .delay_ticks = 71,
+                                   .delay_times = 3,
+                             });
    server.listen_once();
 
    // Create idle thread

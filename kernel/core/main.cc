@@ -74,8 +74,8 @@ void kernel_main(loader::LoaderData& args) {
    assert(thread_result, "Cannot create the init thread");
    core::thread::schedule();
    libkernel::log("Init thread %d created successfully\r\n", thread_result.unwrap());
-   auto entry = core::thread::get_current_thread()->entry_address;
-   auto sp = core::thread::get_current_thread()->saved_context.sp_elx;
+   auto entry = core::thread::cur_thread()->entry_address;
+   auto sp = core::thread::cur_thread()->saved_context.sp_elx;
    jump_to_el1(entry, sp);
 
    // In case the jump fails, the system will panic

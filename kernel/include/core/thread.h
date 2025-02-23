@@ -4,6 +4,7 @@
 #include <libkernel/assert.h>
 
 #include "core/vm.h"
+#include "elf/elf.h"
 #include "platform/exception.h"
 
 namespace core::thread {
@@ -15,28 +16,23 @@ namespace core::thread {
    struct Thread;
 
    /**
-    * @brief The node structure for the thread ID linked list.
-    */
-   // FIXME(kevin): remove this when fix the problem of `cxx::IntrusiveList<Thread>` inside `Thread`
-   struct NodeTid final : public cxx::IntrusiveListNode<NodeTid> {
-      int64_t tid;
-      NodeTid(int64_t tid) : tid(tid) {}
-   };
-
-   /**
     * @brief The IPC structure for inter-thread communication.
     */
    struct Ipc final {
       /// @brief Finite state machine states describing IPC lifecycle
       enum class State {
-         /// @brief This thread is not in an SRR cycle
+         /// @brief Is not blocked. Requires State != IPC_WAIT.
          INITIAL,
-         /// @brief This thread is waiting for `Send()`
+         /// @brief Is waiting for `Send()`. Requires State == IPC_WAIT.
          AWAIT_SEND,
-         /// @brief This thread is waiting for `Receive()`
+         /// @brief Is waiting for `Receive()`. Requires State == IPC_WAIT.
          AWAIT_RECEIVE,
-         /// @brief This thread is waiting for `Reply()`
+         /// @brief Is waiting for `Reply()`. Requires State == IPC_WAIT.
          AWAIT_REPLY,
+         /// @brief Receiver has replied to the awaiting sender. Requires State == IPC_DEFERRED.
+         REPLIED,
+         /// @brief Sender has sent to the awaiting replier. Requires State == IPC_DEFERRED.
+         SENT
       };
 
       /// @brief The current state of the IPC, see the `Ipc::State` enum
@@ -72,7 +68,22 @@ namespace core::thread {
     */
    struct Thread final : public cxx::IntrusiveListNode<Thread> {
       /// @brief Finite state machine states describing thread lifecycle
-      enum State { INVALID, NEW, READY, RUNNING, WAITING };
+      enum class State {
+         /// @brief This thread is uninitialized
+         INVALID,
+         /// @brief This thread is currently being created
+         CREATING,
+         /// @brief This thread is in the scheduler queue
+         READY,
+         /// @brief This thread is the current thread
+         RUNNING,
+         /// @brief This thread is blocked on an IPC cycle
+         IPC_WAIT,
+         /// @brief This thread has a deferred IPC action waiting
+         IPC_DEFERRED,
+         /// @brief This thread is blocked on an event
+         EVENT_WAIT
+      };
 
       /// @brief The name of the task, to be used for debug only
       char name[64];
@@ -92,18 +103,16 @@ namespace core::thread {
       platform::exception::Frame saved_context;
       /// @brief The address space of the thread
       mem::AddressSpace aspace;
-      /// @brief The elf image ptr of the thread
-      void* image_ptr;
+      /// @brief The ELF image of the thread
+      elf::Parser image;
       /// @brief IPC context
       Ipc ipc;
       /// @brief Threads waiting to send IPC to this thread
-      // FIXME(kevin): compiler will complain for `cxx::IntrusiveList<Thread>`
-      cxx::IntrusiveList<NodeTid> mailbox;
+      cxx::IntrusiveList<Thread> mailbox;
 
-      /// @brief Default constructor for the thread
-      Thread(mem::Page* l0, uint64_t priority);
-      /// @brief Default destructor for the thread
-      ~Thread() = default;
+   public:
+      Thread(mem::Page* l0, uint64_t priority, elf::Parser&);
+      ~Thread() = delete;
 
       /**
        * @brief Set the system call return code
@@ -111,9 +120,38 @@ namespace core::thread {
        * @param rc The return value
        */
       void set_retcode(uint64_t rc) {
-         libkernel::log(LL::DEBUG, "[Thread %lld] ReturnCode = %lld\r\n", user_tid, rc);
+         libkernel::log(LL::DEBUG, "%lld for %s\r\n", rc, dump());
          saved_context.x[0] = rc;
       }
+
+      /**
+       * @brief Removes this thread from all the scheduling queues. This
+       * will invalidate the current thread.
+       */
+      void remove_from_scheduler();
+
+      /**
+       * @brief Add this thread back to the scheduling queues. This will
+       * invalidate the current thread.
+       */
+      void add_to_scheduler();
+
+      /**
+       * @brief Destroys the current thread and frees it. This will invalidate
+       * the current thread.
+       */
+      void destory();
+
+      /**
+       * @brief Pops one receiver out of the mailbox and copies the sender's
+       * message into the receiving buffer. Returns the message length.
+       */
+      size_t receive_one_mailbox();
+
+      /**
+       * @brief Dump the thread name and state as a printable string.
+       */
+      char const* dump(bool print_state = false) const;
    };
 
    /**
@@ -132,18 +170,11 @@ namespace core::thread {
    Result<int64_t> create(const char* name, void* image_ptr, int priority);
 
    /**
-    * @brief Remove `thread` from the ready queue and put it back to the freelist.
-    *
-    * @param thread The thread to exit.
-    */
-   void exit(Thread* thread);
-
-   /**
     * @brief Invoke the scheduler to decide which task to switch to next.
     *
     * @return The old thread.
     */
-   Thread* schedule();
+   void schedule();
 
    /**
     * @brief Switches the current task to the `other` task. The user address
@@ -154,20 +185,6 @@ namespace core::thread {
     * @return The old thread.
     */
    Thread* switch_to(Thread* other);
-
-   /**
-    * @brief Add `thread` back to the end of the ready queue of its priority.
-    *
-    * @param thread The thread to add back to the ready queue.
-    */
-   void add_back_to_ready_queue(Thread* thread);
-
-   /**
-    * @brief
-    *
-    * @param thread
-    */
-   void remove_from_ready_queue(Thread* thread);
 
    /**
     * @brief Get the thread pointer by tid.
@@ -182,9 +199,9 @@ namespace core::thread {
     *
     * @return Current thread.
     */
-   static inline Thread* get_current_thread() {
-      extern Thread* current_thread;
-      return current_thread;
+   static inline Thread* cur_thread() {
+      extern Thread* __current_thread;
+      return __current_thread;
    }
 
    /**
@@ -192,10 +209,8 @@ namespace core::thread {
     *
     * @param frame The frame to save.
     */
-   [[maybe_unused]]
    static inline void save_thread_state(platform::exception::Frame* frame) {
-      extern Thread* current_thread;
-      cxx::memcpy(&(current_thread->saved_context), frame, sizeof(platform::exception::Frame));
+      cxx::memcpy(&(cur_thread()->saved_context), frame, sizeof(platform::exception::Frame));
    }
 
    /**
@@ -203,10 +218,8 @@ namespace core::thread {
     *
     * @param where The the per-task frame should be restored into.
     */
-   [[maybe_unused]]
    static inline void restore_thread_state(platform::exception::Frame* where) {
-      extern Thread* current_thread;
-      cxx::memcpy(where, &(current_thread->saved_context), sizeof(platform::exception::Frame));
+      cxx::memcpy(where, &(cur_thread()->saved_context), sizeof(platform::exception::Frame));
    }
 
 } // namespace core::thread

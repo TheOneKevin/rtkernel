@@ -8,6 +8,7 @@ using user::syscalls::tid_t;
 constexpr int64_t TickLength = (int64_t)core::KernelTickInterval;
 
 struct ClientParams {
+   int i;
    tid_t nameserver_tid;
    int delay_ticks;
    int delay_times;

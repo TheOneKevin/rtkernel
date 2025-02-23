@@ -20,6 +20,7 @@ void main() {
 
    while (true) {
       auto start = read_time();
+      thread::yield();
       asm volatile("wfi");
       auto delta = read_time() - start;
       auto busy_approx = cxx::max<int64_t>((int64_t)delta - TickLength, 0LL);
