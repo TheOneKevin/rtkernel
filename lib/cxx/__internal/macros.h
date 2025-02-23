@@ -7,6 +7,7 @@
 #define STRINGIFY_HIDDEN(x) #x
 #define STRINGIFY(x) STRINGIFY_HIDDEN(x)
 #define PACKED __attribute__((packed))
+#define ALIGNED(x) __attribute__((aligned(x)))
 #define ALWAYS_INLINE __attribute__((always_inline))
 
 #define DELETE_COPY_CTOR(T) T(const T&) = delete;

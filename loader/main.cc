@@ -28,10 +28,6 @@ using namespace loader;
 extern "C" [[noreturn]]
 void jump_to_kernel(uint64_t arg0, uint64_t entry, uint64_t stack);
 
-namespace platform {
-   platform::regs::MemoryMap PeripheralMemoryMap;
-}
-
 static void dump_elf_sections(elf::Parser const& krn) {
    for (elf64_half_t i = 0; i < krn.img->e_shnum; i++) {
       libkernel::log(LL::DEBUG, "Section %13s Offset 0x%08llX Address 0x%016llX\r\n",
