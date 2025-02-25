@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <cxx/utility.h>
 #include <stdint.h>
 
 #include "user/private/svc.h"
@@ -31,12 +32,17 @@ namespace user::syscalls {
       TOTAL_SYSCALL_COUNT
    };
 
-   enum class Event : unsigned {
-      UPDATE_TIME = 0,
+#define EVENT_LIST_MACRO(F) \
+   F(UPDATE_TIME)           \
+   F(UART0_CTS)             \
+   F(UART0_RX)              \
+   F(UART0_TX)              \
+   F(UART3_CTS)             \
+   F(UART3_RX)              \
+   F(UART3_TX)
 
-      // Keep this at the very bottom always
-      TOTAL_EVENTS_COUNT
-   };
+   DECLARE_ENUM(Event, EVENT_LIST_MACRO, uint32_t);
+   DECLARE_STRING_TABLE(Event, event_names, EVENT_LIST_MACRO);
 
    typedef int64_t tid_t;
 
@@ -96,7 +102,7 @@ namespace user::syscalls {
       return internal::svc3<static_cast<uint64_t>(ID::THREAD_REPLY)>(a0, a1, a2);
    }
 
-   [[nodiscard("Return value must be checked for errors"), maybe_unused]]
+   [[maybe_unused]]
    static int64_t AwaitEvent(int event_id) {
       const auto a0 = event_id;
       return internal::svc1<static_cast<uint64_t>(ID::AWAIT_EVENT)>(a0);
