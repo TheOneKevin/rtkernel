@@ -5,7 +5,7 @@
 #include "core/event.h"
 #include "core/syscalls.h"
 #include "core/thread.h"
-#include "user/syscalls.h"
+#include "libkernel/status.h"
 
 using namespace core::thread;
 using TState = core::thread::Thread::State;
@@ -153,10 +153,10 @@ void core::syscalls::Receive(tid_t* tid, void* msg, size_t msglen) {
 }
 
 void core::syscalls::Reply(tid_t tid, void* reply, size_t replylen) {
-   auto caller = cur_thread();
    LOG_SYSCALL("Tid = %lld, Replylen = %d", tid, replylen);
 
    // 1. Grab the target (i.e., the sender of the SRR cycle)
+   auto caller = cur_thread();
    auto sender_r = get_thread_by_tid(tid);
    if (!sender_r) {
       caller->set_retcode(static_cast<uint64_t>(-1));
@@ -188,8 +188,13 @@ void core::syscalls::Reply(tid_t tid, void* reply, size_t replylen) {
 
 void core::syscalls::AwaitEvent(int event_id) {
    LOG_SYSCALL("Event ID = %d", event_id);
-   const auto event = static_cast<user::syscalls::Event>(event_id);
-   if (!core::event::install(cur_thread(), event)) {
-      cur_thread()->set_retcode(static_cast<uint64_t>(-1));
+
+   auto cur = cur_thread();
+   auto result = event::install(static_cast<uint32_t>(event_id), cur);
+
+   if (result) {
+      cur->remove_from_scheduler();
+   } else if (result.status() != E::NO_OPERATION) {
+      cur->set_retcode(static_cast<uint64_t>(-1));
    }
 }

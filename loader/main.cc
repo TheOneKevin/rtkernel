@@ -75,7 +75,8 @@ extern "C" [[noreturn]]
 void loader_main(void* dtb) {
    // 1a. Set up pre-kernel printing routines
    platform::legacy::gpio_init();
-   platform::legacy::uart_config_and_enable(1);
+   platform::init_uart0();
+   platform::init_uart3();
    libkernel::set_log_mask(LOADER_LOGMASK);
    // 1b. Say hello!
    libkernel::log("Hello from the loader!\r\n");

@@ -98,7 +98,7 @@ size_t core::thread::Thread::receive_one_mailbox() {
 }
 
 void core::thread::Thread::add_to_scheduler() {
-   libkernel::log(LL::DEBUG, "%s\r\n", dump(true));
+   libkernel::log(LL::VERBOSE, "%s\r\n", dump(true));
    if (state == Thread::State::RUNNING) {
       state = Thread::State::READY;
    }
@@ -106,7 +106,7 @@ void core::thread::Thread::add_to_scheduler() {
 }
 
 void core::thread::Thread::remove_from_scheduler() {
-   libkernel::log(LL::DEBUG, "%s\r\n", dump(true));
+   libkernel::log(LL::VERBOSE, "%s\r\n", dump(true));
    thread_ready_queue[priority].remove(this);
    if (this == cur_thread()) {
       __current_thread = nullptr;

@@ -55,15 +55,44 @@ namespace platform::regs::uart {
       uint16_t reserved3 : 16;
    };
 
+   // Ref: BCM2711 Arm Peripherals, Table 182. IFLS Register
+   struct PACKED IFLSReg {
+      uint8_t tx_fifo_level : 3;
+      uint8_t rx_fifo_level : 3;
+      uint32_t reserved : 26;
+   };
+
+   // Ref: BCM2711 Arm Peripherals
+   //    Table 183. IMSC Register; Table 184. RIS Register
+   //    Table 185. MIS Register; Table 186. ICR Register
+   struct PACKED IntReg {
+      uint8_t reserved0 : 1;
+      uint8_t cts : 1;
+      uint8_t reserved1 : 2;
+      uint8_t rx : 1;
+      uint8_t tx : 1;
+      uint8_t rx_timeout : 1;
+      uint8_t frame_err : 1;
+      uint8_t parity_err : 1;
+      uint8_t break_err : 1;
+      uint8_t overrun_err : 1;
+      uint32_t reserved2 : 21;
+   };
+
    // Ref: BCM2711 Arm Peripherals, Table 172., UART Registers
    template <uint64_t Base>
    struct UartReg {
-      [[no_unique_address]] Register<Base, 0, DataReg> DR;
+      [[no_unique_address]] Register<Base, 0x00, DataReg> DR;
       [[no_unique_address]] Register<Base, 0x18, FlagReg> FR;
       [[no_unique_address]] Register<Base, 0x24, uint32_t> IBRD;
       [[no_unique_address]] Register<Base, 0x28, uint32_t> FBRD;
-      [[no_unique_address]] Register<Base, 0x2c, LineCtlReg> LCRH;
+      [[no_unique_address]] Register<Base, 0x2C, LineCtlReg> LCRH;
       [[no_unique_address]] Register<Base, 0x30, CtlReg> CR;
+      [[no_unique_address]] Register<Base, 0x34, IFLSReg> IFLS;
+      [[no_unique_address]] Register<Base, 0x38, IntReg> IMSC;
+      [[no_unique_address]] Register<Base, 0x3C, IntReg> RIS;
+      [[no_unique_address]] Register<Base, 0x40, IntReg> MIS;
+      [[no_unique_address]] Register<Base, 0x44, IntReg> ICR;
    };
 
 }; // namespace platform::regs::uart

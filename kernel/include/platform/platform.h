@@ -13,10 +13,11 @@ namespace platform::regs {
    struct MemoryMap {
       // Ref: BCM2711 Arm Peripherals, 11.5., Register View
       [[no_unique_address]] uart::UartReg<0x201000> UART0;
+      [[no_unique_address]] uart::UartReg<0x201600> UART3;
       // Ref: BCM2711 Arm Peripherals, 10.1., Overview
       [[no_unique_address]] systimer::SysTimerReg<0x3000> SysTimer;
       // Ref: BCM2711 Arm Peripherals, 6.5.1. GIC-400 Base Address
-      // I didn't find the base address for GICD and GICC, they comes from the lecture notes
+      // I didn't find the base address for GICD and GICC, they come from the lecture notes
       [[no_unique_address]] gic::GICDReg<0x1841000> GICD;
       [[no_unique_address]] gic::GICCReg<0x1842000> GICC;
    };
@@ -32,9 +33,13 @@ namespace platform {
    extern regs::MemoryMap PeripheralMemoryMap;
 
    /**
-    * @brief
-    * Initialize the STDOUT serial port for the kernel to dump logs.
+    * @brief Initialize the STDOUT serial port for the kernel to dump logs.
     */
    void init_uart0();
+
+   /**
+    * @brief Initialize the UART3 serial port for Marklin.
+    */
+   void init_uart3();
 
 } // namespace platform
