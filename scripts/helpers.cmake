@@ -161,9 +161,13 @@ function(get_all_user_programs output_var)
    set(${output_var} ${targets} PARENT_SCOPE)
 endfunction()
 
-function(add_user_program target_name)
+function(add_user_program target_path)
    # Extract the source files from the remaining arguments
    cmake_parse_arguments(ARG "" "" "FILES" ${ARGN})
+   # Replace '/' in the target_path with '_'
+   string(REPLACE "/" "_" target_name ${target_path})
+   get_filename_component(target_dir_component "${target_path}" DIRECTORY)
+   get_filename_component(target_file_component "${target_path}" NAME)
    # Create an executable target with the given name and source files
    add_executable(${target_name} ${ARG_FILES} ${USER_LIB_SOURCES})
    # Add the current source directory as an include path
@@ -177,7 +181,8 @@ function(add_user_program target_name)
    set_target_properties(
       ${target_name}
       PROPERTIES
-      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+      OUTPUT_NAME "${target_file_component}"
+      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/${target_dir_component}"
    )
    # Add the USERSPACE define to the compilation
    target_compile_definitions(${target_name} PRIVATE USERSPACE)

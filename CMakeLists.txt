@@ -16,7 +16,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/options.cmake)
 
 # Include FetchContent but let us do things manually
 include(FetchContent)
-if (${CMAKE_VERSION} VERSION_GREATER "3.30")
+if(${CMAKE_VERSION} VERSION_GREATER "3.30")
    cmake_policy(SET CMP0169 OLD)
 endif()
 
@@ -93,6 +93,13 @@ add_custom_target(
 )
 
 opt_message("Ramdisk Targets:")
-foreach(file IN LISTS INITRD_TARGETS)
-   opt_message("+ ${file}")
+foreach(target IN LISTS INITRD_TARGETS)
+   get_target_property(target_loc ${target} RUNTIME_OUTPUT_DIRECTORY)
+   get_target_property(target_name ${target} OUTPUT_NAME)
+   if(${target_loc} STREQUAL "target_loc-NOTFOUND" OR ${target_name} STREQUAL "target_name-NOTFOUND")
+      opt_message("? ${target} ?")
+   else()
+      file(RELATIVE_PATH target_path "${CMAKE_BINARY_DIR}" "${target_loc}/${target_name}")
+      opt_message("+ ${target_path}")
+   endif()
 endforeach()
