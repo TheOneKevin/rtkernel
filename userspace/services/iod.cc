@@ -148,20 +148,23 @@ int Putc(int ch, char c) {
 //===----------------------------------------------------------------------===//
 
 void main() {
-   // Ask the init thread for the name server's ID, then register self
-   auto id = rpc::client{thread::get_parent_tid()}.invoke<GetNameServerTid>();
-   rpc::client{id}.invoke<RegisterAs>(TaskName{"iod"});
-
+   // 1. Let the notifier grab their configurations
    server.add_handler<GetIodConfig>();
+   server.add_handler<IodNotify>(true);
    for (num_children = 0; num_children < TotalNumConfigs; num_children++) {
       auto id = thread::create(1, "bin/system/ionotifyd");
       assert(id != tid_t::INVALID, "Failed to create notifier");
       server.listen_once();
    }
-   server.add_handler<IodNotify>(true);
+
+   // 2. Register the public request API (before NS registration)
    server.add_handler<Getc>(true);
    server.add_handler<Putc>(true);
-   while (true) {
-      server.listen_once();
-   }
+
+   // 3. Ask the init thread for the name server's ID, then register self
+   auto id = rpc::client{thread::get_parent_tid()}.invoke<GetNameServerTid>();
+   rpc::client{id}.invoke<RegisterAs>(TaskName{"iod"});
+
+   // 4. Listen forever
+   while (true) server.listen_once();
 }
