@@ -27,6 +27,7 @@ namespace cxx {
    constexpr bool isdigit(char c) { return c >= '0' && c <= '9'; }
    constexpr bool isalpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
    constexpr bool isupper(char c) { return c >= 'A' && c <= 'Z'; }
+   constexpr bool isprint(char c) { return (unsigned)c - 0x20 < 0x5f; }
 
    constexpr size_t strlen(const char *c) {
       size_t len = 0;
