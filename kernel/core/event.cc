@@ -106,7 +106,7 @@ Result<void> core::event::handle(Event event, uint64_t data) {
    // 2. Log that this event is triggered
    const auto event_id = static_cast<uint32_t>(event);
    auto& handler = event_handlers[event_id];
-   libkernel::log("Handling event %s\r\n", Event_to_string(event, "Unknown Event"));
+   libkernel::log(LL::VERBOSE, "Handling event %s\r\n", Event_to_string(event, "Unknown Event"));
 
    // 3. Resume all threads waiting for this event
    bool did_restore_thread = false;

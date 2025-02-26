@@ -18,14 +18,18 @@ user::rpc::server& initd_system_start() {
    assert(nameserver_tid != tid_t::INVALID, "Failed to create nsd");
 
    // Create the clockd and wait for nsd registration
-   // tid_t clock_tid = user::thread::create(2, "bin/system/clockd");
-   // assert(clock_tid != tid_t::INVALID, "Failed to create clockd");
-   // server.listen_once();
+   tid_t clock_tid = user::thread::create(2, "bin/system/clockd");
+   assert(clock_tid != tid_t::INVALID, "Failed to create clockd");
+   server.listen_once();
 
    // Create iod and wait for nsd registration
    tid_t io_tid = user::thread::create(2, "bin/system/iod");
    assert(io_tid != tid_t::INVALID, "Failed to create iod");
    server.listen_once();
+
+   // Create the idle thread
+   tid_t idle_tid = user::thread::create(16, "bin/system/idle");
+   assert(idle_tid != tid_t::INVALID, "Failed to create idle thread");
 
    // Hand off to the wrapper init task
    return server;

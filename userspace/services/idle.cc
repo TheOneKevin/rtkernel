@@ -28,7 +28,7 @@ void main() {
 
       const int64_t idle_time_num = total_time - busy_time;
       const int64_t percent = (idle_time_num * 1000ULL) / total_time;
-
-      print("Idle Time: %lld.%lld%% (%06lld)\r", percent/10, percent%10, delta);
+      (void) percent;
+      // print("Idle Time: %lld.%lld%% (%06lld)\r", percent/10, percent%10, delta);
    }
 }

@@ -1,3 +1,4 @@
+#include <cxx/circular_fifo.h>
 #include <cxx/linked_list.h>
 #include <user/rpc.h>
 
@@ -20,8 +21,10 @@ struct IodNotifier {
    tid_t owner = tid_t::INVALID;
    /// @brief Is the notifier blocked waiting for TX data? Requires `config.is_tx`
    bool tx_waiting = false;
-   /// @brief List of blocked threads waiting for notifier. Requires `config.is_tx`
-   cxx::IntrusiveList<TidContainer> tx_queue{};
+   /// @brief List of blocked threads waiting for notifier (RX and TX)
+   cxx::IntrusiveList<TidContainer> blocked{};
+   /// @brief Circular FIFO for both RX and TX
+   cxx::CircularFifo<256, char> buffer{};
 };
 
 // Counter for the number of children started so far, to disambiguate
@@ -68,28 +71,52 @@ char IodNotify(char c) {
    auto& notifier = find_child(server.sender_tid());
    if (notifier.config.is_tx) {
       assert(!notifier.tx_waiting);
-      if (notifier.tx_queue.empty()) {
-         // Defer reply to notifier if no one is waiting
+      if (!notifier.buffer.empty()) {
+         // There is buffered data to send
+         const char data = notifier.buffer.pop();
+         rpc::defer_reply<char>(notifier.owner, (char)data);
+      } else if (notifier.blocked.empty()) {
+         // Defer reply to notifier if no one is waiting and there's no data
          notifier.tx_waiting = true;
       } else {
          // Otherwise, grab the thread's data and output it
-         auto thread = notifier.tx_queue.pop_back();
+         auto thread = notifier.blocked.pop_back();
          const auto id = thread->id;
          const char data = thread->data;
          delete thread;
-         rpc::defer_reply<char>(notifier.owner, (char) data);
+         rpc::defer_reply<char>(notifier.owner, (char)data);
          rpc::defer_reply<int>(id, 0);
       }
    } else {
-      (void) c;
+      // Drop RX packets if the buffer is full
+      notifier.buffer.push(c);
+      // Is there anyone waiting for us?
+      while (!notifier.blocked.empty()) {
+         auto thread = notifier.blocked.pop_back();
+         const auto id = thread->id;
+         delete thread;
+         rpc::defer_reply<int>(id, (int)notifier.buffer.pop());
+      }
+      // Let notifier know we're done here
+      rpc::defer_reply<char>(notifier.owner, 0);
    }
    return 0;
 }
 
 int Getc(int ch) {
    // Invalid channel
-   if (ch != 0 && ch != 3) return 0;
-   // FIXME
+   if (ch != 0 && ch != 3) {
+      rpc::defer_reply<int>(server.sender_tid(), -1);
+      return 0;
+   }
+   // Drain the notifier queue if possible. Otherwise, defer and await.
+   auto& notifier = find_child(false, ch);
+   if (!notifier.buffer.empty()) {
+      auto c = notifier.buffer.pop();
+      rpc::defer_reply<int>(server.sender_tid(), (int)c);
+   } else {
+      notifier.blocked.push_back(new TidContainer(server.sender_tid(), 0));
+   }
    return 0;
 }
 
@@ -100,15 +127,20 @@ int Putc(int ch, char c) {
       return 0;
    }
    // Grab the notifier and check if it's waiting for TX data
-   // -> If it IS waiting, reply to the notifier with the data
-   // -> If it's NOT waiting, then block the thread
+   // 1. If notifier IS waiting, reply to the notifier with the data.
+   //    No queues are needed here.
+   // 2. Otherwise, enqueue into the buffer, if it's not full.
+   // 3. Finally, the notifier is NOT waiting + buffer full, then block the thread.
    auto& notifier = find_child(true, ch);
-   if(notifier.tx_waiting) {
+   if (notifier.tx_waiting) {
       notifier.tx_waiting = false;
-      rpc::defer_reply<char>(notifier.owner, (char) c);
+      rpc::defer_reply<char>(notifier.owner, (char)c);
+      rpc::defer_reply<int>(server.sender_tid(), 0);
+   } else if (!notifier.buffer.full()) {
+      notifier.buffer.push(c);
       rpc::defer_reply<int>(server.sender_tid(), 0);
    } else {
-      notifier.tx_queue.push_back(new TidContainer(server.sender_tid(), c));
+      notifier.blocked.push_back(new TidContainer(server.sender_tid(), c));
    }
    return 0;
 }
@@ -127,7 +159,7 @@ void main() {
       server.listen_once();
    }
    server.add_handler<IodNotify>(true);
-   server.add_handler<Getc>();
+   server.add_handler<Getc>(true);
    server.add_handler<Putc>(true);
    while (true) {
       server.listen_once();
