@@ -23,6 +23,10 @@ namespace cxx {
    char *strtok(char *str, const char *delim);
    int atoi(const char *str);
    char const *strchr(char const *str, char ch);
+   long strtol(const char *nptr, char **endptr, int base);
+   constexpr bool isdigit(char c) { return c >= '0' && c <= '9'; }
+   constexpr bool isalpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+   constexpr bool isupper(char c) { return c >= 'A' && c <= 'Z'; }
 
    constexpr size_t strlen(const char *c) {
       size_t len = 0;
@@ -52,4 +56,4 @@ namespace cxx {
    static inline void *memmove(void *dest, const void *src, size_t len) {
       return internal::memmove(dest, src, len); // Patch the (private) C versions
    }
-}
+} // namespace cxx

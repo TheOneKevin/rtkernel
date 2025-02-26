@@ -47,6 +47,7 @@ file(GLOB KERNEL_LIB_SOURCES
 # Gather the kernel library sources
 file(GLOB USER_LIB_SOURCES
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/__internal/*.cc"
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/elf/*.cc"
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/tar/*.cc"
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/user/*.cc"
