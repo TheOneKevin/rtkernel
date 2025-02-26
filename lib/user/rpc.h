@@ -12,7 +12,7 @@ namespace user::rpc {
 
    class client {
    public:
-      constexpr client(int64_t tid) : tid_{tid} {}
+      constexpr client(tid_t tid) : tid_{tid} {}
 
       template <auto Function, typename... Args>
          requires user::internal::is_function_pointer<Function>
@@ -62,11 +62,11 @@ namespace user::rpc {
       }
 
    private:
-      int64_t tid_;
+      tid_t tid_;
    };
 
    class server {
-      typedef int64_t (*handler_t)(syscalls::tid_t, bool, MessageStream&);
+      typedef int64_t (*handler_t)(tid_t, bool, MessageStream&);
 
    public:
       template <auto Function>
@@ -108,7 +108,7 @@ namespace user::rpc {
 
          // 2. Define the receiving buffer and TID
          MessageStream message{buf_, max_param_size_};
-         syscalls::tid_t sender_id = -1;
+         tid_t sender_id = tid_t::INVALID;
 
          // 3. Unpack the function hash
          auto size = syscalls::Receive(&sender_id, buf_, max_param_size_);
@@ -123,7 +123,7 @@ namespace user::rpc {
          }
          sender_tid_ = sender_id;
          auto result = handler->value.first(sender_id, handler->value.second, message);
-         sender_tid_ = -1;
+         sender_tid_ = tid_t::INVALID;
          assert(result >= 0, "Reply failed");
          // FIXME(kevin): Check if the message replied was truncated
       }
@@ -138,7 +138,7 @@ namespace user::rpc {
       size_t max_param_size_{0};
       /// @brief Pre allocated buffer of size max_param_size_
       uint8_t* buf_{nullptr};
-      syscalls::tid_t sender_tid_{-1};
+      tid_t sender_tid_{tid_t::INVALID};
    };
 
 } // namespace user::rpc

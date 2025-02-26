@@ -1,9 +1,9 @@
 #pragma once
 
 #include <cxx/format.h>
+#include <user/thread.h>
 
 #include "platform/platform.h"
-#include "user/thread.h"
 
 namespace user {
    namespace internal {

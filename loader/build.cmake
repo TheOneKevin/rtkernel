@@ -10,7 +10,7 @@ file(GLOB SOURCES
    "${CMAKE_CURRENT_LIST_DIR}/*.cc"
    "${CMAKE_CURRENT_LIST_DIR}/start.S"
    # Cherrypick specific files to add
-   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/platform/init.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/platform/uart.cc"
    # FIXME(): Remove this once all of legacy platform is gone
    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/platform/legacy_platform.cc"
 )

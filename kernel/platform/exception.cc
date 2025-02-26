@@ -15,6 +15,7 @@
 
 using platform::exception::Frame;
 using namespace user::syscalls;
+using core::thread::tid_t;
 
 static const char* const exception_kind_names[] = {
       "Synchronous exception (current EL, SP0)", "IRQ exception (current EL, SP0)",

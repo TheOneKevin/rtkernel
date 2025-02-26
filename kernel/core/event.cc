@@ -4,8 +4,9 @@
 #include <cxx/units.h>
 #include <user/syscalls.h>
 
+#include "core/slab.h"
 #include "core/thread.h"
-#include "platform/platform.h"
+#include "platform/exception.h"
 
 //===----------------------------------------------------------------------===//
 // Private event mailboxes to keep track of the event state
@@ -14,98 +15,117 @@
 using namespace core::thread;
 using user::syscalls::Event;
 
-struct EventHandler {
-   bool active;
-   cxx::IntrusiveList<Thread> mailbox;
+struct DeferredEvent : cxx::IntrusiveListNode<DeferredEvent> {
+   int64_t data;
 };
 
-constexpr int MaxEventNum = (int)Event::TOTAL_EVENTS_COUNT;
+struct EventHandler {
+   /// @brief Does the event allow deferring?
+   bool allow_defer = false;
+   /// @brief Does the event carry data?
+   bool has_data = true;
+   /// @brief Num of deferred events. Valid when `allow_defer && !has_data`.
+   size_t n_deferred = 0;
+   /// @brief Queue of deferred events. Valid when `allow_defer && has_data`.
+   cxx::IntrusiveList<DeferredEvent> queue{};
+   /// @brief Queue of threads waiting on this event.
+   cxx::IntrusiveList<Thread> mailbox{};
+};
+
+constexpr auto MaxEventNum = (int)Event::LAST_MEMBER;
 static EventHandler event_handlers[MaxEventNum];
-static const char* event_names[] = {"UPDATE_TIME", "INVALID_EVENT"};
+
+//===----------------------------------------------------------------------===//
+// Static helper functions
+//===----------------------------------------------------------------------===//
+
+/**
+ * @brief Handles any deferred events in the given `handler`. Will return
+ * true if a deferred event is handled (thus `thread` doesn't need to be
+ * enqueued) and false otherwise.
+ */
+static bool try_handle_deferred(EventHandler& handler, Thread* thread) {
+   if (!handler.allow_defer) return false;
+   if (handler.has_data && !handler.queue.empty()) {
+      auto event = handler.queue.pop_back();
+      thread->set_retcode(event->data);
+      core::slab::free(event);
+      return true;
+   } else if (!handler.has_data && handler.n_deferred) {
+      handler.n_deferred--;
+      thread->set_retcode(0);
+      return true;
+   }
+   return false;
+}
 
 //===----------------------------------------------------------------------===//
 // Public event handling API
 //===----------------------------------------------------------------------===//
 
 void core::event::init() {
+   // Initialize the event handlers
    for (int i = 0; i < MaxEventNum; i++) {
-      event_handlers[i].active = false;
+      event_handlers[i] = EventHandler{};
    }
+   // Configure event-specific things
+   event_handlers[(int)Event::UART3_CTS].allow_defer = true;
+   event_handlers[(int)Event::UART3_CTS].has_data = false;
 }
 
-Result<void> core::event::install(Thread* thread, Event event) {
-   if ((int)event >= MaxEventNum) {
-      libkernel::log(LL::ERROR, "Invalid event ID: %d\r\n", (int)event);
+Result<void> core::event::install(uint32_t event_id, Thread* thread) {
+   // 1. Check if the event is legal
+   if (event_id >= MaxEventNum) {
+      libkernel::log(LL::ERROR, "Invalid event ID: %u\r\n", event_id);
       return E::INVALID_ARGUMENT;
    }
-
-   const char* event_name = event_names[cxx::min((int)event, MaxEventNum)];
-   auto irq_id_r = platform::exception::get_irq_id_for(event);
+   // 2. Tell the IRQ controller to register the event
+   auto event = static_cast<Event>(event_id);
+   auto irq_id_r = platform::exception::install_irq(event);
    if (!irq_id_r) {
-      libkernel::log(LL::DEBUG, "No IRQ ID implemented for event %s\r\n", event_name);
+      libkernel::log(LL::DEBUG, "No IRQ ID implemented for event %s\r\n",
+                     Event_to_string(event, "Unknown Event"));
       return E::NOT_IMPLEMENTED;
    }
-
-   auto irq_id = irq_id_r.unwrap();
-   auto& handler = event_handlers[(int)event];
-   platform::exception::install_irq(irq_id);
-
-   switch (event) {
-      case Event::UPDATE_TIME: {
-         uint32_t current_time = platform::PeripheralMemoryMap.SysTimer.CLO.val();
-         // Update timer. The size of a clock tick 10ms in CS452/652
-         // We don't need to worry about C1 overflow because the result is the same to
-         // the last 32 bits of the sum, and CLO only store the last 32 bits
-         platform::PeripheralMemoryMap.SysTimer.C1.replace(current_time + KernelTickInterval);
-         // Clear timer interrupt for C1
-         platform::PeripheralMemoryMap.SysTimer.CS.replace(0x1 << 1);
-      }
-      default:
-         break;
+   // 3. Decide whether to enqueue the thread or handle an event
+   auto& handler = event_handlers[event_id];
+   if (!try_handle_deferred(handler, thread)) {
+      thread->remove_from_scheduler();
+      handler.mailbox.push_back(thread);
    }
-
-   thread->remove_from_scheduler();
-   handler.active = true;
-   handler.mailbox.push_back(thread);
-
    return E::OK;
 }
 
-Result<void> core::event::handle(Event event) {
+Result<void> core::event::handle(Event event, uint64_t data) {
+   // 1. Check if event is legal
    if ((int)event >= MaxEventNum) {
       libkernel::log(LL::ERROR, "Event #%d is out of bounds\r\n", (int)event);
       return E::INVALID_ARGUMENT;
    }
 
-   const char* event_name = event_names[cxx::min((int)event, MaxEventNum)];
-   auto& handler = event_handlers[(int)event];
+   // 2. Log that this event is triggered
+   const auto event_id = static_cast<uint32_t>(event);
+   auto& handler = event_handlers[event_id];
+   libkernel::log("Handling event %s\r\n", Event_to_string(event, "Unknown Event"));
 
-   if (!handler.active) {
-      libkernel::log(LL::ERROR, "Handler for event %s is not active: %d\r\n", event_name);
-      return E::INVALID_ARGUMENT;
-   }
-   libkernel::log("Handling event %s\r\n", event_name);
-
-   uint64_t ret_val = 0;
-   switch (event) {
-      case Event::UPDATE_TIME: {
-         // Clear timer interrupt for C1
-         platform::PeripheralMemoryMap.SysTimer.CS.replace(0x1 << 1);
-         ret_val = platform::PeripheralMemoryMap.SysTimer.CLO.val();
-         break;
-      }
-      default:
-         libkernel::log(LL::ERROR, "Unhandled event ID: %d\r\n", (int)event);
-         return E::NOT_IMPLEMENTED;
-   }
-
-   // Resume all threads waiting for this event
+   // 3. Resume all threads waiting for this event
+   bool did_restore_thread = false;
    while (!handler.mailbox.empty()) {
       Thread* thread = handler.mailbox.pop_front();
       thread->state = Thread::State::READY;
-      thread->set_retcode(ret_val);
+      thread->set_retcode(data);
       thread->add_to_scheduler();
+      did_restore_thread = true;
    }
 
-   return E::OK;
+   // 4. If no threads are waiting, and we can defer the event, then defer it.
+   if (!did_restore_thread && handler.allow_defer) {
+      if (handler.has_data) {
+         return E::NOT_IMPLEMENTED;
+      } else {
+         handler.n_deferred++;
+      }
+   }
+
+   return did_restore_thread ? E::OK : E::NO_OPERATION;
 }

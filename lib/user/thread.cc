@@ -6,7 +6,7 @@
 #include "core/constants.h"
 #include "user/syscalls.h"
 
-int user::thread::create(int priority, const char* thread_name) {
+tid_t user::thread::create(int priority, const char* thread_name) {
    void const* image = nullptr;
    void* rd = reinterpret_cast<void*>(core::UserInitrdAddress);
    for (auto& file : tar::Parser{rd}) {
@@ -15,6 +15,8 @@ int user::thread::create(int priority, const char* thread_name) {
          break;
       }
    }
-   if (!image) return -3;
-   return user::syscalls::Create(priority, reinterpret_cast<uint64_t>(image));
+   if (!image) return tid_t::INVALID;
+   auto tid = user::syscalls::Create(priority, reinterpret_cast<uint64_t>(image));
+   if(tid < 0) return tid_t::INVALID;
+   return static_cast<tid_t>(tid);
 }

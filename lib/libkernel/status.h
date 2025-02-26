@@ -9,9 +9,11 @@
  * operation. They are used here instead of exceptions, as C++ exceptions
  * are not supported in the kernel itself.
  */
-enum E {
+enum class E {
    // No error
    OK = 0,
+   // Function returns, but did no work
+   NO_OPERATION,
    // Generic error code
    INVALID,
    // The requested operation is not implemented.

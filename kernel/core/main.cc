@@ -10,6 +10,7 @@
 #include "core/slab.h"
 #include "core/thread.h"
 #include "core/vm.h"
+#include "core/event.h"
 #include "platform/arch.h"
 
 static loader::LoaderData gLoaderData;
@@ -52,6 +53,7 @@ void kernel_main(loader::LoaderData& args) {
    platform::exception::init();
    core::slab::init();
    core::thread::init();
+   core::event::init();
    libkernel::log("Done!\r\n");
 
    // 4. Go through the INITRD and parse the TAR & ELF files
