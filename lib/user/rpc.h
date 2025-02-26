@@ -21,6 +21,7 @@ namespace user::rpc {
       }
 
       void set_tid(tid_t tid) { tid_ = tid; }
+      tid_t get_tid() const { return tid_; }
 
       ~client() {
          mi_free(send_buf_);

@@ -4,6 +4,8 @@
 #include <cxx/units.h>
 #include <user/rpc.h>
 
+#include "user/syscalls.h"
+
 //===----------------------------------------------------------------------===//
 // initd
 //===----------------------------------------------------------------------===//
@@ -38,25 +40,30 @@ int UpdateTime(int new_time);
 int Getc(int ch);
 int Putc(int ch, char c);
 
+// Used by debug program only!
+int GetcTimeout(int ch, int timeout);
+
 struct IodConfig {
-   /// @brief TX or RX?
-   bool is_tx = false;
-   /// @brief Channel number (0 or 3?)
-   int ch = -1;
+   enum class Type { TtlNotifier, Rx, Tx };
+   Type type;
+   union {
+      int ch;
+      tid_t clockd;
+   };
 };
 
 IodConfig GetIodConfig();
 
 /**
  * @brief This is a special (overloaded) function called by `ionotifyd`.
- * 
+ *
  * - If the notifier is an RX notifier, it will notify the server (through `data`)
  *   of the character that was just recieved.
- * 
+ *
  * - If the notifier is a TX notifier, it will notify the server when it is
  *   ready to transmit another character. It expects to be unblocked by the
  *   server and the character to transmit be returned.
- * 
+ *
  * @param data Character to RX. Ignored if TX.
  * @returns Character to TX. Ignored if RX.
  */
