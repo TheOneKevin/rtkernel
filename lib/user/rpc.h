@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cxx/hash_map.h>
+#include <mimalloc/mimalloc.h>
 #include <user/print.h>
 
 #include "cxx/__internal/tuple.h"
@@ -12,7 +13,19 @@ namespace user::rpc {
 
    class client {
    public:
-      constexpr client(tid_t tid) : tid_{tid} {}
+      client(tid_t tid) : tid_{tid} {
+         send_buf_cap_ = 256;
+         rep_buf_cap_ = 256;
+         send_buf_ = reinterpret_cast<uint8_t*>(mi_mallocn(send_buf_cap_, sizeof(uint8_t)));
+         rep_buf_ = reinterpret_cast<uint8_t*>(mi_mallocn(rep_buf_cap_, sizeof(uint8_t)));
+      }
+
+      void set_tid(tid_t tid) { tid_ = tid; }
+
+      ~client() {
+         mi_free(send_buf_);
+         mi_free(rep_buf_);
+      }
 
       template <auto Function, typename... Args>
          requires user::internal::is_function_pointer<Function>
@@ -35,7 +48,7 @@ namespace user::rpc {
          //    and pack the function hash into the message stream
          constexpr auto func_name = type_name<ns<Function>>();
          constexpr auto func_hash = _hash_sv_cv(func_name);
-         MessageStream stream{};
+         MessageStream stream{send_buf_, send_buf_cap_};
          pack<size_t>(stream, func_hash);
          user::log("Invoking function %s # %llX\r\n", func_name.data(), func_hash);
 
@@ -52,17 +65,25 @@ namespace user::rpc {
          constexpr auto reply_size = pack_size<ReturnTy>();
          assert(reply_size != msg_size_t::dynamic_size,
                 "Dynamic message sizes are not supported yet.");
-         MessageStream reply{reply_size};
+         MessageStream reply{rep_buf_, rep_buf_cap_};
          auto size = syscalls::Send( //
                tid_, stream.data(), stream.size(), reply.data(), reply.capacity());
          assert(size >= 0, "Send failed");
 
-         // 5. Return!
+         // 5. Update the stored buffer capacities
+         send_buf_ = stream.buffer_;
+         send_buf_cap_ = stream.capacity();
+         rep_buf_ = reply.buffer_;
+         rep_buf_cap_ = reply.capacity();
          return unpack<ReturnTy>(reply);
       }
 
    private:
       tid_t tid_;
+      uint8_t* send_buf_;
+      size_t send_buf_cap_;
+      uint8_t* rep_buf_;
+      size_t rep_buf_cap_;
    };
 
    class server {
