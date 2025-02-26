@@ -30,7 +30,7 @@ static void setup_irq(IrqID irq_id) {
 
 static inline E merge_status(E status, E other) {
    if (status == E::OK) {
-      return other;
+      return other == E::NO_OPERATION ? status : other;
    } else if (status == E::NO_OPERATION) {
       return other;
    } else {
@@ -117,7 +117,7 @@ Result<IrqID> platform::exception::install_irq(Event event) {
 
 template <uint64_t B>
 static Result<void> handle_uart_event(UartReg<B>& reg, Event cts, Event rx, Event tx) {
-   auto status = E::OK;
+   auto status = E::NO_OPERATION;
    if (reg.MIS->cts) {
       // ACK and disable
       reg.ICR->cts = 1;
@@ -176,7 +176,7 @@ static Result<void> handle_event(uint32_t irq_id_val) {
          return core::event::handle(Event::UPDATE_TIME, curr_time);
       }
       case IrqID::UART: {
-         auto status = E::OK;
+         auto status = E::NO_OPERATION;
          auto r0 = handle_uart_event( //
                PeripheralMemoryMap.UART0, Event::UART0_CTS, Event::UART0_RX, Event::UART0_TX);
          status = merge_status(status, r0.status());
