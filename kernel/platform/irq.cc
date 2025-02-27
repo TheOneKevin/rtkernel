@@ -66,43 +66,51 @@ Result<IrqID> platform::exception::install_irq(Event event) {
                                                  core::KernelTickInterval);
          break;
       case Event::UART0_CTS:
-         // Use IrqID::UART for Event::UART0_CTS_*
+         // Use IrqID::UART for Event::UART0_CTS
          irq_id = IrqID::UART;
          // Enable UART0 clear to send interrupt
+         PeripheralMemoryMap.UART0.ICR->cts = 1;
          PeripheralMemoryMap.UART0.IMSC->cts = 1;
          break;
       case Event::UART0_RX:
          // Use IrqID::UART for Event::UART0_RX
          irq_id = IrqID::UART;
          // Enable UART0 receive interrupt
+         PeripheralMemoryMap.UART0.ICR->rx = 1;
          PeripheralMemoryMap.UART0.IMSC->rx = 1;
          // Enable UART0 receive timeout interrupt
+         PeripheralMemoryMap.UART0.ICR->rx_timeout = 1;
          PeripheralMemoryMap.UART0.IMSC->rx_timeout = 1;
          break;
       case Event::UART0_TX:
          // Use IrqID::UART for Event::UART0_TX
          irq_id = IrqID::UART;
          // Enable UART0 transmit interrupt
+         PeripheralMemoryMap.UART0.ICR->tx = 1;
          PeripheralMemoryMap.UART0.IMSC->tx = 1;
          break;
       case Event::UART3_CTS:
-         // Use IrqID::UART for Event::UART3_CTS_*
+         // Use IrqID::UART for Event::UART3_CTS
          irq_id = IrqID::UART;
          // Enable UART3 clear to send interrupt
+         PeripheralMemoryMap.UART3.ICR->cts = 1;
          PeripheralMemoryMap.UART3.IMSC->cts = 1;
          break;
       case Event::UART3_RX:
          // Use IrqID::UART for Event::UART3_RX
          irq_id = IrqID::UART;
          // Enable UART3 receive interrupt
+         PeripheralMemoryMap.UART3.ICR->rx = 1;
          PeripheralMemoryMap.UART3.IMSC->rx = 1;
          // Enable UART3 receive timeout interrupt
+         PeripheralMemoryMap.UART3.ICR->rx_timeout = 1;
          PeripheralMemoryMap.UART3.IMSC->rx_timeout = 1;
          break;
       case Event::UART3_TX:
          // Use IrqID::UART for Event::UART3_TX
          irq_id = IrqID::UART;
          // Enable UART3 transmit interrupt
+         PeripheralMemoryMap.UART3.ICR->tx = 1;
          PeripheralMemoryMap.UART3.IMSC->tx = 1;
          break;
       default:
@@ -121,9 +129,6 @@ static Result<void> handle_uart_event(UartReg<B>& reg, Event cts, Event rx, Even
    if (reg.MIS->cts) {
       // ACK and disable
       reg.ICR->cts = 1;
-      // reg.IMSC->cts = 0;
-      // reg.FR->cts == 1 => CTS is low => Event::CTS_LOW
-      // reg.FR->cts == 0 => CTS is high => Event::CTS_HIGH
       auto r = core::event::handle(cts, 0);
       status = merge_status(status, r.status());
    }

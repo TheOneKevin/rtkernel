@@ -9,7 +9,7 @@ static user::rpc::server server{};
 
 tid_t GetNameServerTid() { return nameserver_tid; }
 
-user::rpc::server& initd_system_start(bool create_idle) {
+user::rpc::server& initd_system_start() {
    // Init thread now is able to handle the get parameters request
    server.add_handler<GetNameServerTid>();
 
@@ -28,10 +28,8 @@ user::rpc::server& initd_system_start(bool create_idle) {
    server.listen_once();
 
    // Create the idle thread
-   if (create_idle) {
-      tid_t idle_tid = user::thread::create(IdlePriority, "bin/system/idle");
-      assert(idle_tid != tid_t::INVALID, "Failed to create idle thread");
-   }
+   tid_t idle_tid = user::thread::create(IdlePriority, "bin/system/idle");
+   assert(idle_tid != tid_t::INVALID, "Failed to create idle thread");
 
    // Hand off to the wrapper init task
    return server;

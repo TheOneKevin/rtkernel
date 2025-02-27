@@ -1,8 +1,6 @@
-// Initial screen layout
-struct Point {
-   int row;
-   int col;
-}; 
+#pragma once
+
+#include "builder.h"
 
 static const char initial_screen_buffer[] =
       // 1. Clear the screen
@@ -35,15 +33,14 @@ static const char initial_screen_buffer[] =
       "| Uptime (mm:ss:ds):                                                           |\r\n"
       "+-[Command Prompt]------------------------------+------------------------------+\r\n"
       "| Type your command below:                                                     |\r\n"
-      "| ChooChoo >                                                                   |\r\n"
+      "| ChooChoo>                                                                    |\r\n"
       "|                                                                              |\r\n"
       "|                                                                              |\r\n"
       "+------------------------------------------------------------------------------+\r\n"
       // 4. Move the cursor to the command prompt position
-      "\033[26;14H"
+      "\033[26;13H"
       // 5. Hide the cursor
-      //"\033[?25l";
-      "\033[?25h";
+      "\033[?25l";
 
 
 // Single-text switch coordinates on screen
@@ -64,7 +61,7 @@ static const Point special_switch_status_coords[4] = {
 };
 
 // Command prompt locations
-static const Point cmd_left_coords{26, 14};
+static const Point cmd_left_coords{26, 13};
 static const Point cmd_right_coords{26, 80};
 static const Point result_left_coords{28, 3};
 static const Point result_right_coords{28, 80};
@@ -78,4 +75,7 @@ static const Point uptime_coords{23, 22};
 // Sensor readout locations
 static const Point sensor_locations[5] = {
    {4, 51}, {7, 51}, {10, 51}, {13, 51}, {16, 51}
+};
+static const Point sensor_end_locations[5] = {
+   {4, 80}, {7, 80}, {10, 80}, {13, 80}, {16, 80}
 };

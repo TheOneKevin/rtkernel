@@ -44,10 +44,14 @@ int ReverseTrain(uint8_t train) {
 }
 
 int SetSwitch(uint8_t sw, char direction) {
-   char dir = 33 ? (direction == 'S') : 34;
+   char dir = (direction == 'S') ? 33  : 34;
 
+   // change the switch direction
    io_server.invoke<Putc>(MARKLIN, dir);
    io_server.invoke<Putc>(MARKLIN, (char)sw);
+
+   // turn off the solenoid
+   io_server.invoke<Putc>(MARKLIN, (char)32);
 
    return 0;
 }
@@ -69,12 +73,10 @@ void main() {
    tid_t init_tid = thread::get_parent_tid();
    tid_t ns_tid = rpc::client{init_tid}.invoke<GetNameServerTid>();
    rpc::client name_server{ns_tid};
-   // name_server.invoke<RegisterAs>(TrainCtrlName);
-   name_server.invoke<RegisterAs>(TaskName{"train_ctrl"});
+   name_server.invoke<RegisterAs>(TrainCtrlName);
 
    // Get IO server from the name server
-   // tid_t io_tid = name_server.invoke<WhoIs>(IOServerName);
-   tid_t io_tid = name_server.invoke<WhoIs>(TaskName{"iod"});
+   tid_t io_tid = name_server.invoke<WhoIs>(IOServerName);
    io_server.set_tid(io_tid);
 
    while (true) server.listen_once();

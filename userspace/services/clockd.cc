@@ -22,7 +22,7 @@ static cxx::IntrusiveList<TasksToDelay> task_queue;
 
 int Time() {
    if (!initialized) return -1;
-   return cur_time_us - start_time_us;
+   return (cur_time_us - start_time_us) / 10_ms;
 }
 
 int Delay(int ticks) {

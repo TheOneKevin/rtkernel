@@ -2,6 +2,7 @@
 #include <cxx/utility.h>
 
 #include "interface.h"
+#include "ui_data.h"
 
 using namespace user;
 
@@ -29,6 +30,10 @@ void main() {
    int64_t total_time = 0;
    int64_t busy_time = 0;
 
+   // Create the display payload and linebuffer builder beforehand
+   DisplayPayload payload{.buffer{}};
+   LineBufferBuilder builder{(uint8_t*)&payload.buffer, sizeof(payload.buffer)};
+
    while (true) {
       auto start = read_time();
       thread::yield();
@@ -37,14 +42,12 @@ void main() {
       auto busy_approx = cxx::max<int64_t>((int64_t)delta - TickLength, 0LL);
       total_time += delta;
       busy_time += busy_approx;
-
       const int64_t idle_time_num = total_time - busy_time;
       const int64_t percent = (idle_time_num * 1000ULL) / total_time;
-      auto event = DisplayEvent{
-            .type = DisplayType::IdleTime,
-            .console{},
-      };
-      cxx::sprintf(event.console, "%lld.%lld%%", percent / 10, percent % 10);
-      display.invoke<NotifyDisplay>(event);
+      builder.moveCursor(idle_coords);
+      builder.printf("%lld.%lld%%", percent / 10, percent % 10);
+      builder.finalize();
+      display.invoke<NotifyDisplay>(payload);
+      builder.reset();
    }
 }

@@ -6,28 +6,19 @@
 // display
 //===----------------------------------------------------------------------===//
 
-enum class DisplayType { IdleTime, Uptime, Prompt, Result, Switch, Sensor };
-
-struct DisplayEvent {
-   DisplayType type;
-   union {
-      char console[128];
-      struct {
-         uint8_t curr_bank;
-         uint16_t data;
-      } sensor;
-   };
+struct DisplayPayload {
+   char buffer[128];
 };
 
-// constexpr RpcString DisplayName{"display"};
+constexpr TaskName DisplayName{"display"};
 
-int NotifyDisplay(DisplayEvent message);
+int NotifyDisplay(DisplayPayload message);
 
 //===----------------------------------------------------------------------===//
 // train_ctrl
 //===----------------------------------------------------------------------===//
 
-// constexpr RpcString TrainCtrlName{"train_ctrl"};
+constexpr TaskName TrainCtrlName{"train_ctrl"};
 
 int SetTrainSpeed(uint8_t train, uint8_t speed);
 int ReverseTrain(uint8_t train);

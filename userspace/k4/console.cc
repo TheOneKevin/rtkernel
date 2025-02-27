@@ -3,6 +3,7 @@
 #include <cxx/string.h>
 
 #include "interface.h"
+#include "ui_data.h"
 
 using namespace user;
 
@@ -15,106 +16,91 @@ static int cmd_buffer_idx = 0;
 
 static inline bool is_delete(int ch) { return ch == 8 || ch == 127; }
 
-static inline bool is_printable(int ch) { return ch >= 32 && ch <= 126; }
+static void update_switch(uint8_t sw, char direction) {
+   DisplayPayload payload{.buffer{}};
+   LineBufferBuilder builder{(uint8_t *)&payload.buffer, sizeof(payload.buffer)};
 
-static void read_cmd() {
-   while (true) {
-      char ch = io_server.invoke<Getc>(CONSOLE);
-
-      if (ch == '\r' || ch == '\n') {
-         cmd_buffer[cmd_buffer_idx] = '\0';
-         cmd_buffer_idx = 0;
-         display.invoke<NotifyDisplay>(DisplayEvent{
-               .type = DisplayType::Prompt,
-               .console{ch},
-         });
-         return;
-
-      } else if (is_delete(ch) && cmd_buffer_idx > 0) {
-         cmd_buffer[--cmd_buffer_idx] = '\0';
-         display.invoke<NotifyDisplay>(DisplayEvent{
-               .type = DisplayType::Prompt,
-               .console{"\b \b"},
-         });
-
-      } else if (is_printable(ch)) {
-         cmd_buffer[cmd_buffer_idx++] = ch;
-         display.invoke<NotifyDisplay>(DisplayEvent{
-               .type = DisplayType::Prompt,
-               .console{ch},
-         });
-      }
+   if (sw < 0x99) {
+      builder.moveCursor(switch_status_coords[sw - 1]);
+   } else {
+      builder.moveCursor(special_switch_status_coords[sw - 0x99]);
    }
+   builder.add(direction);
+   builder.finalize();
+   display.invoke<NotifyDisplay>(payload);
+   builder.reset();
 }
 
 static void parse_and_run_cmd() {
    const char *delim = " ";
    char *cmd = cmd_buffer;
 
+   char result_buf[64] = {0};
+   const char* result_buf_ptr;
+
+   DisplayPayload payload{.buffer{}};
+   LineBufferBuilder builder{(uint8_t *)&payload.buffer, sizeof(payload.buffer)};
    const char *action = cxx::strtok(cmd, delim);
+
    if (cxx::strcmp(action, "tr") == 0) {
       char *train_str = cxx::strtok(nullptr, delim);
       char *speed_str = cxx::strtok(nullptr, delim);
+
+      if (!train_str || !speed_str) {
+         result_buf_ptr = "Invalid command. Guess you want: tr <train> <speed>";
+         goto done;
+      }
+
       int train = cxx::atoi(train_str);
       int speed = cxx::atoi(speed_str);
 
       if (train < 0 || train > 255) {
-         display.invoke<NotifyDisplay>(DisplayEvent{
-               .type = DisplayType::Result,
-               .console{"Invalid train number"},
-         });
-         return;
+         result_buf_ptr = "Invalid train number";
+         goto done;
       }
 
       if (speed < 0 || speed > 15) {
-         display.invoke<NotifyDisplay>(DisplayEvent{
-               .type = DisplayType::Result,
-               .console{"Invalid speed"},
-         });
-         return;
+         result_buf_ptr = "Invalid speed. Must be between 0 and 15";
+         goto done;
       }
 
       train_ctrl.invoke<SetTrainSpeed>((uint8_t)train, (uint8_t)speed);
-
-      auto event = DisplayEvent{
-            .type = DisplayType::Result,
-            .console{},
-      };
-      cxx::sprintf(event.console, "Set train %d speed to %d", train, speed);
-      display.invoke<NotifyDisplay>(event);
+      int len = cxx::sprintf(result_buf, "Set train %d speed to %d", train, speed);
+      result_buf[len] = '\0';
+      result_buf_ptr = result_buf;
 
    } else if (cxx::strcmp(action, "rv") == 0) {
       char *train_str = cxx::strtok(nullptr, delim);
-      int train = cxx::atoi(train_str);
+      if (!train_str) {
+         result_buf_ptr = "Invalid command. Guess you want: rv <train>";
+         goto done;
+      }
 
+      int train = cxx::atoi(train_str);
       if (train < 0 || train > 255) {
-         display.invoke<NotifyDisplay>(DisplayEvent{
-               .type = DisplayType::Result,
-               .console{"Invalid train number"},
-         });
-         return;
+         result_buf_ptr = "Invalid train number";
+         goto done;
       }
 
       train_ctrl.invoke<ReverseTrain>((uint8_t)train);
-
-      auto event = DisplayEvent{
-            .type = DisplayType::Result,
-            .console{},
-      };
-      cxx::sprintf(event.console, "Reversed train %d", train);
-      display.invoke<NotifyDisplay>(event);
+      int len = cxx::sprintf(result_buf, "Reversed train %d", train);
+      result_buf[len] = '\0';
+      result_buf_ptr = result_buf;
 
    } else if (cxx::strcmp(action, "sw") == 0) {
       char *sw_str = cxx::strtok(nullptr, delim);
       char *dir_str = cxx::strtok(nullptr, delim);
+
+      if (!sw_str || !dir_str) {
+         result_buf_ptr = "Invalid command. Guess you want: sw <switch> <dir>";
+         goto done;
+      }
+
       int sw = cxx::atoi(sw_str);
 
       if (sw < 0 || sw > 255) {
-         display.invoke<NotifyDisplay>(DisplayEvent{
-               .type = DisplayType::Result,
-               .console{"Invalid switch number"},
-         });
-         return;
+         result_buf_ptr = "Invalid switch number";
+         goto done;
       }
 
       // if first letter is lower case, convert to capital
@@ -123,34 +109,80 @@ static void parse_and_run_cmd() {
       }
 
       if (cxx::strlen(dir_str) != 1 || (dir_str[0] != 'S' && dir_str[0] != 'C')) {
-         display.invoke<NotifyDisplay>(DisplayEvent{
-               .type = DisplayType::Result,
-               .console{"Invalid direction. Must be: 'S(s)' or 'C(c)'"},
-         });
-         return;
+         result_buf_ptr = "Invalid direction. Must be 'S' or 'C'";
+         goto done;
       }
 
       train_ctrl.invoke<SetSwitch>((uint8_t)sw, dir_str[0]);
-
-      auto event = DisplayEvent{
-            .type = DisplayType::Result,
-            .console{},
-      };
-      cxx::sprintf(event.console, "Set switch %d to %c", sw, dir_str[0]);
-      display.invoke<NotifyDisplay>(event);
+      int len = cxx::sprintf(result_buf, "Set switch %d to %c", sw, dir_str[0]);
+      result_buf[len] = '\0';
+      result_buf_ptr = result_buf;
+      update_switch(sw, dir_str[0]);
 
    } else if (cxx::strcmp(action, "stop") == 0) {
       train_ctrl.invoke<Stop>();
-      display.invoke<NotifyDisplay>(DisplayEvent{
-            .type = DisplayType::Result,
-            .console{"Stopped all trains"},
-      });
+      result_buf_ptr = "Stopped all trains";
 
    } else {
-      display.invoke<NotifyDisplay>(DisplayEvent{
-            .type = DisplayType::Result,
-            .console{"Invalid command"},
-      });
+      result_buf_ptr = "Unknown command";
+   }
+
+done:
+   builder.moveCursor(result_left_coords);
+   builder.clearLine();
+   user::print(result_buf_ptr);
+   builder.add(result_buf_ptr);
+   builder.moveCursor(result_right_coords);
+   builder.add('|');
+   builder.finalize();
+   display.invoke<NotifyDisplay>(payload);
+   builder.reset();
+}
+
+static void process_cmd() {
+   DisplayPayload payload{.buffer{}};
+   LineBufferBuilder builder{(uint8_t *)&payload.buffer, sizeof(payload.buffer)};
+   Point cur_cursor_pos = cmd_left_coords;
+   int prompt_max_len = cmd_right_coords.col - cmd_left_coords.col - 1;
+   bool do_parse = false;
+
+   while (true) {
+      char ch = io_server.invoke<Getc>(CONSOLE);
+
+      if (ch == '\r' || ch == '\n') {
+         cmd_buffer[cmd_buffer_idx] = '\0';
+         cmd_buffer_idx = 0;
+         builder.moveCursor(cmd_left_coords);
+         builder.clearLine();
+         builder.moveCursor(cmd_right_coords);
+         builder.add('|');
+         cur_cursor_pos = cmd_left_coords;
+         do_parse = true;
+
+      } else if (is_delete(ch) && cmd_buffer_idx > 0) {
+         cmd_buffer[--cmd_buffer_idx] = '\0';
+         builder.moveCursor(cur_cursor_pos);
+         builder.add("\b ");
+         cur_cursor_pos.col--;
+
+      } else if (cxx::isprint(ch) && cmd_buffer_idx < prompt_max_len) {
+         cmd_buffer[cmd_buffer_idx++] = ch;
+         builder.moveCursor(cur_cursor_pos);
+         builder.add(ch);
+         cur_cursor_pos.col++;
+
+      } else {
+         continue;
+      }
+
+      builder.finalize();
+      display.invoke<NotifyDisplay>(payload);
+      builder.reset();
+
+      if (do_parse) {
+         parse_and_run_cmd();
+         do_parse = false;
+      }
    }
 }
 
@@ -161,22 +193,16 @@ void main() {
    rpc::client name_server{ns_tid};
 
    // Get IO server from the name server
-   // tid_t io_tid = name_server.invoke<WhoIs>(IOServerName);
-   tid_t io_tid = name_server.invoke<WhoIs>(TaskName{"iod"});
+   tid_t io_tid = name_server.invoke<WhoIs>(IOServerName);
    io_server.set_tid(io_tid);
 
    // Get Display from the name server
-   // tid_t display_tid = name_server.invoke<WhoIs>(DisplayName);
-   tid_t display_tid = name_server.invoke<WhoIs>(TaskName{"display"});
+   tid_t display_tid = name_server.invoke<WhoIs>(DisplayName);
    display.set_tid(display_tid);
 
    // Get TrainCtrl from the name server
-   // tid_t train_ctrl_tid = name_server.invoke<WhoIs>(TrainCtrlName);
-   tid_t train_ctrl_tid = name_server.invoke<WhoIs>(TaskName{"train_ctrl"});
+   tid_t train_ctrl_tid = name_server.invoke<WhoIs>(TrainCtrlName);
    train_ctrl.set_tid(train_ctrl_tid);
 
-   while (true) {
-      read_cmd();
-      parse_and_run_cmd();
-   }
+   process_cmd();
 }

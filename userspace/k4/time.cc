@@ -2,6 +2,7 @@
 #include <cxx/utility.h>
 
 #include "interface.h"
+#include "ui_data.h"
 
 using namespace user;
 
@@ -16,25 +17,27 @@ void main() {
    rpc::client name_server{ns_tid};
 
    // Get clock server from the name server
-   // tid_t clock_tid = name_server.invoke<WhoIs>(ClockServerName);
-   tid_t clock_tid = name_server.invoke<WhoIs>(TaskName{"clockd"});
+   tid_t clock_tid = name_server.invoke<WhoIs>(ClockServerName);
    rpc::client clock_server{clock_tid};
 
    // Get Display from the name server
-   // tid_t display_tid = name_server.invoke<WhoIs>(DisplayName);
-   tid_t display_tid = name_server.invoke<WhoIs>(TaskName{"display"});
+   tid_t display_tid = name_server.invoke<WhoIs>(DisplayName);
    rpc::client display{display_tid};
 
+   // Create the display payload and linebuffer builder beforehand
+   DisplayPayload payload{.buffer{}};
+   LineBufferBuilder builder{(uint8_t*)&payload.buffer, sizeof(payload.buffer)};
+
    while (true) {
+      clock_server.invoke<Delay>(5);
       uint32_t curr_tick = clock_server.invoke<Time>();
       uint32_t curr_min = curr_tick / ticks_per_min;
       uint32_t curr_sec = (curr_tick / ticks_per_sec) % 60;
       uint32_t curr_ds = (curr_tick / ticks_per_ds) % 10;
-      auto event = DisplayEvent{
-            .type = DisplayType::Uptime,
-            .console{},
-      };
-      cxx::sprintf(event.console, "%02d:%02d:%d", curr_min, curr_sec, curr_ds);
-      display.invoke<NotifyDisplay>(event);
+      builder.moveCursor(uptime_coords);
+      builder.printf("%02d:%02d:%02d", curr_min, curr_sec, curr_ds);
+      builder.finalize();
+      display.invoke<NotifyDisplay>(payload);
+      builder.reset();
    }
 }

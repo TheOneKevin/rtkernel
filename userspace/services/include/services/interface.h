@@ -6,24 +6,27 @@
 
 #include "user/syscalls.h"
 
-constexpr int ServerPriority = 4;
+struct TaskName {
+   char name[32];
+};
+
+constexpr int ServerPriority = 3;
 constexpr int NotifierPriority = 1;
 constexpr int IdlePriority = 16;
+
+constexpr TaskName ClockServerName = TaskName{"clockd"};
+constexpr TaskName IOServerName = TaskName{"iod"};
 
 //===----------------------------------------------------------------------===//
 // initd
 //===----------------------------------------------------------------------===//
 
 tid_t GetNameServerTid();
-user::rpc::server& initd_system_start(bool create_idle = true);
+user::rpc::server& initd_system_start();
 
 //===----------------------------------------------------------------------===//
 // nsd
 //===----------------------------------------------------------------------===//
-
-struct TaskName {
-   char name[32];
-};
 
 int RegisterAs(TaskName name);
 tid_t WhoIs(TaskName name);
@@ -47,7 +50,7 @@ constexpr int MARKLIN = 3;
 int Getc(int ch);
 int Putc(int ch, char c);
 
-// Used by debug program only!
+// Used only for debug and get marklin sensor data
 int GetcTimeout(int ch, int timeout);
 
 struct IodConfig {
