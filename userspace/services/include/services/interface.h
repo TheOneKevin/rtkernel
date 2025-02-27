@@ -6,12 +6,16 @@
 
 #include "user/syscalls.h"
 
+constexpr int ServerPriority = 4;
+constexpr int NotifierPriority = 1;
+constexpr int IdlePriority = 16;
+
 //===----------------------------------------------------------------------===//
 // initd
 //===----------------------------------------------------------------------===//
 
-user::rpc::server& initd_system_start();
 tid_t GetNameServerTid();
+user::rpc::server& initd_system_start(bool create_idle = true);
 
 //===----------------------------------------------------------------------===//
 // nsd
@@ -36,6 +40,9 @@ int UpdateTime(int new_time);
 //===----------------------------------------------------------------------===//
 // iod/ionotifyd
 //===----------------------------------------------------------------------===//
+
+constexpr int CONSOLE = 0;
+constexpr int MARKLIN = 3;
 
 int Getc(int ch);
 int Putc(int ch, char c);

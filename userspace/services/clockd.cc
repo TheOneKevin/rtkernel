@@ -74,7 +74,7 @@ void main() {
    rpc::client{id}.invoke<RegisterAs>(TaskName{"clockd"});
 
    // Start the child thread
-   auto clock_notifier_tid = thread::create(1, "bin/system/clocknotifyd");
+   auto clock_notifier_tid = thread::create(NotifierPriority, "bin/system/clocknotifyd");
    assert(clock_notifier_tid != tid_t::INVALID, "Failed to create clock notifier");
 
    // Add handlers for RPC server

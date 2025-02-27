@@ -206,7 +206,7 @@ void main() {
    server.add_handler<GetIodConfig>();
    server.add_handler<IodNotify>(true);
    for (num_children = 0; num_children < TotalNumConfigs; num_children++) {
-      auto id = thread::create(1, "bin/system/ionotifyd");
+      auto id = thread::create(NotifierPriority, "bin/system/ionotifyd");
       assert(id != tid_t::INVALID, "Failed to create notifier");
       server.listen_once();
    }
