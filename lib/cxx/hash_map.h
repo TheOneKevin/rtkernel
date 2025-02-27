@@ -1,9 +1,9 @@
 #pragma once
 
 #include <cxx/linked_list.h>
+#include <cxx/new.h>
 #include <cxx/string.h>
 #include <stddef.h>
-#include <cxx/new.h>
 #include <user/print.h>
 
 #include "cxx/concepts.h"
@@ -140,7 +140,7 @@ namespace cxx {
          }
       }
 
-      void insert(const K &key, const V &value) {
+      Node *insert(const K &key, const V &value) {
          size_t index = hash_func(key) % BucketSize;
          for (auto node : table[index]) {
             if (!equal_func(node->key, key)) continue;
@@ -149,15 +149,17 @@ namespace cxx {
             } else {
                node->value = value;
             }
-            return;
+            return node;
          }
 
          Node *new_node = alloc_func.allocate(1);
          new (new_node) Node(key, value);
          table[index].push_back(new_node);
+         return new_node;
       }
 
-      const Node *find(const K &key) const {
+      // FIXME(kevin): This hashmap really needs to be improved...
+      /*const*/ Node *find(const K &key) const {
          size_t index = hash_func(key) % BucketSize;
          for (auto node : table[index]) {
             if (equal_func(node->key, key)) return node;

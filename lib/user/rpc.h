@@ -91,6 +91,9 @@ namespace user::rpc {
       typedef int64_t (*handler_t)(tid_t, bool, MessageStream&);
 
    public:
+      server() : buf_cap_{0}, buf_{nullptr} {}
+
+   public:
       template <auto Function>
          requires user::internal::is_function_pointer<Function>
       void add_handler(bool deferred = false) {
@@ -122,18 +125,21 @@ namespace user::rpc {
       }
 
       void listen_once() {
-         // 1. If the reply buffer is not created, create it
-         if (!buf_) [[unlikely]] {
-            assert(max_param_size_ != 0, "No handlers registered yet!");
-            buf_ = new uint8_t[max_param_size_];
+         // 1. Allocate or re-allocate the buffer
+         if (buf_cap_ != max_param_size_ || !buf_) [[unlikely]] {
+            assert(max_param_size_ > 0, "Tried to listen when no handlers are registered");
+            user::log("Resizing buffer %lld -> %lld\r\n", buf_cap_, max_param_size_);
+            buf_cap_ = max_param_size_;
+            mi_free(buf_);
+            buf_ = reinterpret_cast<uint8_t*>(mi_mallocn(buf_cap_, sizeof(uint8_t)));
          }
 
          // 2. Define the receiving buffer and TID
-         MessageStream message{buf_, max_param_size_};
+         MessageStream message{buf_, buf_cap_};
          tid_t sender_id = tid_t::INVALID;
 
          // 3. Unpack the function hash
-         auto size = syscalls::Receive(&sender_id, buf_, max_param_size_);
+         auto size = syscalls::Receive(&sender_id, message.data(), message.capacity());
          assert(size >= 0, "Receive failed");
          auto func_hash = unpack<size_t>(message);
 
@@ -147,6 +153,9 @@ namespace user::rpc {
          auto result = handler->value.first(sender_id, handler->value.second, message);
          sender_tid_ = tid_t::INVALID;
          assert(result >= 0, "Reply failed");
+         if(buf_cap_ < message.capacity()) {
+            max_param_size_ = message.capacity();
+         }
          // FIXME(kevin): Check if the message replied was truncated
       }
 
@@ -156,10 +165,12 @@ namespace user::rpc {
 
    private:
       cxx::HashMap<size_t, cxx::pair<handler_t, bool>> handlers_;
-      /// @brief Max size of the static parameter buffer for receiving messages
-      size_t max_param_size_{0};
-      /// @brief Pre allocated buffer of size max_param_size_
-      uint8_t* buf_{nullptr};
+      /// @brief Maximum message size
+      size_t max_param_size_;
+      /// @brief Capacity of the buffer
+      size_t buf_cap_;
+      /// @brief Pre allocated buffer of capacity (initially)
+      uint8_t* buf_;
       tid_t sender_tid_{tid_t::INVALID};
    };
 

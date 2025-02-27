@@ -39,7 +39,7 @@ static void gets(char* out, size_t limit) {
       } else if (c == '\r' || c == '\n') {
          out[cpos] = 0;
          return;
-      } else if(cxx::isprint(c)) {
+      } else if (cxx::isprint(c)) {
          if (cpos < limit) {
             iodc.invoke<Putc>(0, c);
             out[cpos++] = c;
@@ -131,11 +131,8 @@ static bool parse_command(char* pch) {
 
 void main() {
    auto ns = rpc::client{thread::get_parent_tid()}.invoke<GetNameServerTid>();
-   tid_t iod = tid_t::INVALID;
    rpc::client nsc{ns};
-   while (iod == tid_t::INVALID) {
-      iod = nsc.invoke<WhoIs>(TaskName{"iod"});
-   }
+   tid_t iod = nsc.invoke<WhoIs>(TaskName{"iod"});
    user::log("Found IO daemon at: %lld\r\n", iod);
    iodc.set_tid(iod);
 

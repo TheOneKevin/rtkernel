@@ -33,11 +33,8 @@ static void gets() {
 
 void main() {
    auto ns = rpc::client{thread::get_parent_tid()}.invoke<GetNameServerTid>();
-   tid_t iod = tid_t::INVALID;
    rpc::client nsc{ns};
-   while (iod == tid_t::INVALID) {
-      iod = nsc.invoke<WhoIs>(TaskName{"iod"});
-   }
+   tid_t iod = nsc.invoke<WhoIs>(TaskName{"iod"});
    user::log("Found IO daemon at: %lld\r\n", iod);
    iodc.set_tid(iod);
    puts("Hello, World!\r\n");

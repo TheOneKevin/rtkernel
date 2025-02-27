@@ -200,9 +200,7 @@ void main() {
    // 1. Grab the clock server
    auto id = rpc::client{thread::get_parent_tid()}.invoke<GetNameServerTid>();
    rpc::client nsd{id};
-   auto clock_id = tid_t::INVALID;
-   while (clock_id == tid_t::INVALID) clock_id = nsd.invoke<WhoIs>(TaskName{"clockd"});
-   clockd.set_tid(clock_id);
+   clockd.set_tid(nsd.invoke<WhoIs>(TaskName{"clockd"}));
 
    // 1. Let the notifier grab their configurations
    server.add_handler<GetIodConfig>();
