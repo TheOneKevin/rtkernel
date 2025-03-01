@@ -92,6 +92,14 @@ namespace platform::arch {
       asm volatile("MSR TPIDR_EL0, %0" ::"r"(value));
    }
 
+   static inline uint64_t read_arm_timer_ms() {
+      uint64_t counter;
+      uint64_t freq;
+      asm volatile("MRS %0, CNTPCT_EL0" : "=r"(counter));
+      asm volatile("MRS %0, CNTFRQ_EL0" : "=r"(freq));
+      return counter * 1000 / freq;
+   }
+
    /// @brief Disable interrupts by setting DAIFSet bits
    static inline void disable_interrupts() {
       // Sets all DAIF bits (Debug, SError, IRQ, FIQ)

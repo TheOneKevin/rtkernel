@@ -18,6 +18,7 @@
 #include "platform/mmu.h"
 
 using namespace core::thread;
+using libkernel::PerfMonitor;
 using loader::Range;
 
 namespace core::thread {
@@ -26,13 +27,20 @@ namespace core::thread {
 
 static Thread* thread_pool = nullptr;
 static cxx::IntrusiveList<Thread> thread_freelist;
-static cxx::IntrusiveList<Thread> thread_ready_queue[MaxPriorityNum];
+static cxx::IntrusiveList<Thread> thread_ready_queue[core::MaxPriorityNum];
 constexpr char const* ThreadStateStr[] = {
       "INVALID", "CREATING", "READY", "RUNNING", "IPC_WAIT", "IPC_DEFERRED", "EVENT_WAIT",
 };
 constexpr char const* IpcStateStr[] = {
       "INITIAL", "AWAIT_SEND", "AWAIT_RECEIVE", "AWAIT_REPLY", "REPLIED", "SENT",
 };
+
+DECLARE_KCOUNTERS(all_schedule_counts, core::MaxThreadsNum)
+DECLARE_KCOUNTERS(all_runtime_perfs, core::MaxThreadsNum)
+DECLARE_KCOUNTERS(all_ipc_block_perfs, core::MaxThreadsNum)
+DECLARE_KCOUNTERS(all_event_block_perfs, core::MaxThreadsNum)
+DECLARE_KCOUNTERS(all_reschedule_perfs, core::MaxThreadsNum)
+DECLARE_KCOUNTERS(pqueue_active_perfs, core::MaxPriorityNum)
 
 //===----------------------------------------------------------------------===//
 // Static helper functions
@@ -80,8 +88,30 @@ void core::thread::Thread::destory() {
    remove_from_scheduler();
    state = Thread::State::INVALID;
    thread_freelist.push_back(this);
-   if (cur_thread() == this) [[likely]]
+   if (cur_thread() == this) [[likely]] {
       __current_thread = nullptr;
+   }
+   all_schedule_counts[this->user_tid].reset();
+   all_runtime_perfs[this->user_tid].reset();
+   all_ipc_block_perfs[this->user_tid].reset();
+   all_event_block_perfs[this->user_tid].reset();
+   all_reschedule_perfs[this->user_tid].reset();
+}
+
+PerfMonitor& core::thread::Thread::get_event_block_perf() const {
+   return all_event_block_perfs[this->user_tid];
+}
+
+PerfMonitor& core::thread::Thread::get_ipc_block_perf() const {
+   return all_ipc_block_perfs[this->user_tid];
+}
+
+PerfMonitor& core::thread::Thread::get_runtime_perf() const {
+   return all_runtime_perfs[this->user_tid];
+}
+
+PerfMonitor& core::thread::Thread::get_reschedule_perf() const {
+   return all_reschedule_perfs[this->user_tid];
 }
 
 size_t core::thread::Thread::receive_one_mailbox() {
@@ -106,11 +136,21 @@ void core::thread::Thread::add_to_scheduler() {
       state = Thread::State::READY;
    }
    thread_ready_queue[priority].push_back(this);
+
+   // This queue just activate
+   if (thread_ready_queue[priority].size() == 1) {
+      pqueue_active_perfs[priority].start_measure();
+   }
 }
 
 void core::thread::Thread::remove_from_scheduler() {
    libkernel::log(LL::VERBOSE, "%s\r\n", dump(true));
-   thread_ready_queue[priority].remove(this);
+   if (!thread_ready_queue[priority].empty()) {
+      thread_ready_queue[priority].remove(this);
+      if (thread_ready_queue[priority].empty()) {
+         pqueue_active_perfs[priority].end_measure();
+      }
+   }
    if (this == cur_thread()) {
       __current_thread = nullptr;
    }
@@ -200,7 +240,7 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
              "Program section not aligned - all sections must be page-aligned");
       const auto name = image.get_section_name(image.find_section_by_va(v.start));
       // FIXME(kevin): Allow for cached ELF regions
-      auto result = aspace.add_region(name, v.start, v.end - v.start, flags);
+      auto result = aspace.add_region(name, v, flags);
       if (!result) return destroy_and_return(result.status(), thread);
       elf_end_addr = cxx::max(elf_end_addr, v.end);
    }
@@ -214,8 +254,7 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
    //  - Initrd, shared memory, r
    {
       Result<core::mem::Region*> result{E::INVALID};
-      result = aspace.add_region("stack", UserStackRange.start,
-                                 UserStackRange.end - UserStackRange.start,
+      result = aspace.add_region("stack", UserStackRange,
                                  core::mem::Region::Flags{
                                        .readable = 1,
                                        .writable = 1,
@@ -225,7 +264,7 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
                                        .grows_down = 1,
                                  });
       if (!result) return destroy_and_return(result.status(), thread);
-      result = aspace.add_region("heap", UserHeapRange.x, UserHeapRange.end - UserHeapRange.start,
+      result = aspace.add_region("heap", UserHeapRange,
                                  core::mem::Region::Flags{
                                        .readable = 1,
                                        .writable = 1,
@@ -245,7 +284,7 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
                                        .grows_down = 0,
                                  });
       if (!result) return destroy_and_return(result.status(), thread);
-      result = aspace.add_region("device", DeviceRange.start, DeviceRange.end - DeviceRange.start,
+      result = aspace.add_region("device", UserDeviceRange,
                                  core::mem::Region::Flags{
                                        .readable = 1,
                                        .writable = 1,
@@ -271,6 +310,12 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
 }
 
 void core::thread::schedule() {
+   // Current thread stops running
+   if (cur_thread()) {
+      cur_thread()->get_runtime_perf().end_measure();
+      cur_thread()->get_reschedule_perf().start_measure();
+   }
+
    // 1. Run the scheduling algorithm to determine the next thread.
    //    Search for the next thread to run using the following steps.
    Thread* next_thread = nullptr;
@@ -284,6 +329,9 @@ void core::thread::schedule() {
    for (int i = 0; i < prio_idx; ++i) {
       if (!thread_ready_queue[i].empty()) {
          next_thread = thread_ready_queue[i].pop_front();
+         if (thread_ready_queue[i].empty()) {
+            pqueue_active_perfs[i].end_measure();
+         }
          break;
       }
    }
@@ -299,6 +347,9 @@ void core::thread::schedule() {
          next_thread->state = Thread::State::READY;
       } else {
          next_thread = thread_ready_queue[prio_idx].pop_front();
+         if (thread_ready_queue[prio_idx].empty()) {
+            pqueue_active_perfs[prio_idx].end_measure();
+         }
       }
    }
 
@@ -309,6 +360,9 @@ void core::thread::schedule() {
       for (int i = prio_idx; i < MaxPriorityNum; ++i) {
          if (!thread_ready_queue[i].empty()) {
             next_thread = thread_ready_queue[i].pop_front();
+            if (thread_ready_queue[i].empty()) {
+               pqueue_active_perfs[i].end_measure();
+            }
             break;
          }
       }
@@ -323,6 +377,7 @@ void core::thread::schedule() {
          event::dump(LL::NORMAL);
       }
       platform::arch::halt();
+
    } else if (!next_thread && cur_thread()) {
       assert(cur_thread()->state == Thread::State::RUNNING);
       next_thread = cur_thread();
@@ -340,10 +395,12 @@ void core::thread::schedule() {
    }
 
    // 4. Take action depending on the thread's state
+   bool curr_just_created = false;
    switch (cur_thread()->state) {
       case Thread::State::CREATING:
          finalize_thread_create(cur_thread());
          cur_thread()->state = Thread::State::READY;
+         curr_just_created = true;
          break;
       case Thread::State::READY:
          break;
@@ -368,9 +425,19 @@ void core::thread::schedule() {
          panic("Invalid thread state");
          break;
    }
+   // Now current thread is ready to run
    cur_thread()->state = Thread::State::RUNNING;
+
+   // 5. Add the old thread back to the scheduler
    if (old) {
       old->add_to_scheduler();
+   }
+
+   // 6. Update the performance monitors
+   all_schedule_counts[cur_thread()->user_tid].count();
+   cur_thread()->get_runtime_perf().start_measure();
+   if (!curr_just_created) {
+      cur_thread()->get_reschedule_perf().end_measure();
    }
 }
 

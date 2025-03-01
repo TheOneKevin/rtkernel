@@ -27,6 +27,17 @@ SECTIONS
       *(.gnu.linkonce.d.*)
    }
 
+   .kcounters ALIGN (4K) :
+   {
+      perf_monitor_start_ = .;
+      perf_monitor_idx_start_ = .;
+      KEEP (*(kcounters.idx))
+      perf_monitor_idx_end_ = .;
+      KEEP (*(kcounters.ctrs))
+      KEEP (*(kcounters.strs))
+      perf_monitor_end_ = .;
+   }
+
    .bss ALIGN (4K) :
    {
       *(COMMON)

@@ -1,17 +1,15 @@
-#include <user/syscalls.h>
+#include <libkernel/print.h>
+#include <libkernel/status.h>
 
 #include "core/constants.h"
 #include "core/event.h"
 #include "core/thread.h"
-#include "libkernel/print.h"
-#include "libkernel/status.h"
 #include "platform/exception.h"
 #include "platform/platform.h"
 
 using namespace platform::exception;
 using platform::PeripheralMemoryMap;
 using platform::regs::uart::UartReg;
-using user::syscalls::Event;
 
 //===----------------------------------------------------------------------===//
 // Static helper functions implementation

@@ -2,7 +2,7 @@
 
 #include <libkernel/status.h>
 
-#include "user/syscalls.h"
+#include "core/constants.h"
 
 namespace core::thread {
    struct Thread;
@@ -26,7 +26,7 @@ namespace core::event {
     * @param event_id The known Event ID for the event
     * @param data The data associated with the event
     */
-   Result<void> handle(user::syscalls::Event, uint64_t data);
+   Result<void> handle(Event, uint64_t data);
 
    /**
     * @brief Returns true if ALL of the event queues are empty

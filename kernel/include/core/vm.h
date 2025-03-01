@@ -1,10 +1,11 @@
 #pragma once
 
 #include <cxx/linked_list.h>
+#include <cxx/string.h>
 #include <cxx/units.h>
 #include <libkernel/status.h>
 
-#include "cxx/string.h"
+#include "core/constants.h"
 #include "cxx/utility.h"
 #include "platform/mmu.h"
 
@@ -34,6 +35,13 @@ namespace core::mem {
    static PageList* get_initrd_vmo() {
       extern PageList InitrdVmo;
       return &InitrdVmo;
+   }
+
+   /// @brief The VMO for the performance monitor
+   [[maybe_unused]]
+   static PageList* get_perf_vmo() {
+      extern PageList PerfVmo;
+      return &PerfVmo;
    }
 
    /// @brief Converts a list of table indices to their virtual address
@@ -84,6 +92,8 @@ namespace core::mem {
       /// @brief Commits the page at `address` to the region, if the region
       /// supports lazy commits. The TLB is then flushed for the address.
       Result<void> commit(uint64_t address);
+      /// @brief Activates this region's mappings
+      void activate(bool flush);
 
    private:
       /// @brief Private ctor that only AddressSpace can use
@@ -118,24 +128,26 @@ namespace core::mem {
 
       /**
        * @brief
+       * Adds a new virtual address range to the address space, backed by a set
+       * of non-shared allocated pages (unless the region is device memory).
        *
-       * @param name
-       * @param base
-       * @param size
-       * @param flags
-       * @return Result<Region*>
+       * @param name The human-readable name of the region.
+       * @param range The virtual address range of the region
+       * @param flags Flags of the region, see Region::Flags
+       * @return Result<Region*> The region if success. Otherwise the E:: code.
        */
-      Result<Region*> add_region(char const* name, uint64_t base, uint64_t size,
-                                 Region::Flags flags);
+      Result<Region*> add_region(char const* name, Range range, Region::Flags flags);
 
       /**
        * @brief
+       * Adds a new virtual address range backed by a set of pre-allocated
+       * physical pages (the VMO) to be committed in-list-order to the region.
        *
-       * @param name
-       * @param base
-       * @param vmo
-       * @param flags
-       * @return Result<Region*>
+       * @param name The human-readable name of the region.
+       * @param base The virtual address offset of the region.
+       * @param vmo The ordered list of physical pages to commit to the region.
+       * @param flags Flags of the region, see Region::Flags
+       * @return Result<Region*> The region if success. Otherwise the E:: code.
        */
       Result<Region*> add_region(char const* name, uint64_t base, PageList* vmo,
                                  Region::Flags flags);

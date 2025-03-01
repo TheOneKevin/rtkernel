@@ -18,7 +18,7 @@ enum class State {
 static void uart0_rx(rpc::client& iod) {
    while (true) {
       if (platform::PeripheralMemoryMap.UART0.FR->rx_fifo_empty) {
-         user::syscalls::AwaitEvent(syscalls::Event::UART0_RX);
+         user::syscalls::AwaitEvent(Event::UART0_RX);
       }
       char ch = platform::PeripheralMemoryMap.UART0.DR->data;
       iod.invoke<IodNotify>(ch);
@@ -29,7 +29,7 @@ static void uart0_tx(rpc::client& iod) {
    while (true) {
       auto ch = iod.invoke<IodNotify>('\0');
       if (platform::PeripheralMemoryMap.UART0.FR->tx_fifo_full) {
-         syscalls::AwaitEvent(syscalls::Event::UART0_TX);
+         syscalls::AwaitEvent(Event::UART0_TX);
       }
       platform::PeripheralMemoryMap.UART0.DR->data = ch;
    }
@@ -38,7 +38,7 @@ static void uart0_tx(rpc::client& iod) {
 static void uart3_rx(rpc::client& iod) {
    while (true) {
       if (platform::PeripheralMemoryMap.UART3.FR->rx_fifo_empty) {
-         user::syscalls::AwaitEvent(syscalls::Event::UART3_RX);
+         user::syscalls::AwaitEvent(Event::UART3_RX);
       }
       char ch = platform::PeripheralMemoryMap.UART3.DR->data;
       iod.invoke<IodNotify>(ch);
@@ -56,18 +56,18 @@ static void uart3_tx(rpc::client& iod) {
             break;
          }
          case State::BYTE_SENT: {
-            user::syscalls::AwaitEvent(syscalls::Event::UART3_CTS);
+            user::syscalls::AwaitEvent(Event::UART3_CTS);
             state = State::CTS_DOWN;
             break;
          }
          case State::CTS_DOWN: {
-            user::syscalls::AwaitEvent(syscalls::Event::UART3_CTS);
+            user::syscalls::AwaitEvent(Event::UART3_CTS);
             state = State::CTS_UP;
             break;
          }
          case State::CTS_UP: {
             if (platform::PeripheralMemoryMap.UART3.FR->tx_fifo_full)
-               user::syscalls::AwaitEvent(syscalls::Event::UART3_TX);
+               user::syscalls::AwaitEvent(Event::UART3_TX);
             state = State::IDLE;
             break;
          }

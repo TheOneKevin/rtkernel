@@ -3,10 +3,10 @@
 #include <cxx/linked_list.h>
 #include <cxx/units.h>
 #include <libkernel/print.h>
-#include <user/syscalls.h>
 
 #include "core/slab.h"
 #include "core/thread.h"
+#include "libkernel/measure.h"
 #include "platform/exception.h"
 
 //===----------------------------------------------------------------------===//
@@ -14,7 +14,6 @@
 //===----------------------------------------------------------------------===//
 
 using namespace core::thread;
-using user::syscalls::Event;
 
 struct DeferredEvent : cxx::IntrusiveListNode<DeferredEvent> {
    int64_t data;
@@ -36,6 +35,10 @@ struct EventHandler {
 constexpr auto MaxEventNum = (int)Event::LAST_MEMBER;
 static EventHandler event_handlers[MaxEventNum];
 static size_t n_waiting_threads;
+
+extern "C" int perf_monitor_start_;
+extern "C" int perf_monitor_idx_start_;
+extern "C" int perf_monitor_idx_end_;
 
 //===----------------------------------------------------------------------===//
 // Static helper functions
@@ -61,6 +64,42 @@ static bool try_handle_deferred(EventHandler& handler, Thread* thread) {
    return false;
 }
 
+static Result<void> handle_virtual_event(Event event, Thread* thread) {
+   switch (event) {
+      case Event::KCOUNTER_MAP: {
+         core::mem::Region::Flags flags{
+               .readable = 1,
+               .writable = 0,
+               .executable = 0,
+               .shared = 1,
+               .lazy_commit = 0,
+               .grows_down = 0,
+         };
+         auto region_r = thread->aspace.add_region("kperf", core::UserPerfAddress,
+                                                   core::mem::get_perf_vmo(), flags);
+         if (!region_r) {
+            libkernel::log(LL::ERROR, "Failed to add kperf region\r\n");
+            return region_r.status();
+         }
+         thread->set_retcode(core::UserPerfAddress);
+         region_r.unwrap()->activate(true);
+         return E::OK;
+      }
+      case Event::KCOUNTER_LENGTH: {
+         auto start = (uint64_t) &perf_monitor_idx_start_;
+         auto end = (uint64_t) &perf_monitor_idx_end_;
+         thread->set_retcode((end - start) / sizeof(libkernel::PerfSymbol));
+         return E::OK;
+      }
+      case Event::KCOUNTER_OFFSET: {
+         thread->set_retcode((uint64_t) &perf_monitor_start_);
+         return E::OK;
+      }
+      default:
+         return E::NO_OPERATION;
+   }
+}
+
 //===----------------------------------------------------------------------===//
 // Public event handling API
 //===----------------------------------------------------------------------===//
@@ -83,20 +122,30 @@ Result<void> core::event::install(uint32_t event_id, Thread* thread) {
       libkernel::log(LL::ERROR, "Invalid event ID: %u\r\n", event_id);
       return E::INVALID_ARGUMENT;
    }
+
    // 2. Tell the IRQ controller to register the event
    auto event = static_cast<Event>(event_id);
+   auto v_result = handle_virtual_event(event, thread);
+   if (v_result.status() != E::NO_OPERATION) {
+      return v_result.status();
+   }
    auto irq_id_r = platform::exception::install_irq(event);
    if (!irq_id_r) {
       libkernel::log(LL::ERROR, "No IRQ ID implemented for event %s\r\n",
                      Event_to_string(event, "Unknown Event"));
       return E::NOT_IMPLEMENTED;
    }
+
    // 3. Decide whether to enqueue the thread or handle an event
    auto& handler = event_handlers[event_id];
    if (!try_handle_deferred(handler, thread)) {
       thread->remove_from_scheduler();
+      thread->state = Thread::State::EVENT_WAIT;
       handler.mailbox.push_back(thread);
       n_waiting_threads++;
+      thread->get_event_block_perf().start_measure();
+      thread->get_runtime_perf().end_measure();
+      thread->get_reschedule_perf().start_measure();
    }
    return E::OK;
 }
@@ -117,11 +166,13 @@ Result<void> core::event::handle(Event event, uint64_t data) {
    bool did_restore_thread = false;
    while (!handler.mailbox.empty()) {
       Thread* thread = handler.mailbox.pop_front();
+      assert(thread->state == Thread::State::EVENT_WAIT);
       thread->state = Thread::State::READY;
       thread->set_retcode(data);
       thread->add_to_scheduler();
       did_restore_thread = true;
       n_waiting_threads--;
+      thread->get_event_block_perf().end_measure();
    }
 
    // 4. If no threads are waiting, and we can defer the event, then defer it.
@@ -143,7 +194,7 @@ void core::event::dump(LL ll) {
       auto& handler = event_handlers[i];
       const auto n_defer = handler.allow_defer ? handler.n_deferred : handler.queue.size();
       libkernel::log(ll, "[%s] has %lld threads waiting and %lld deferred events\r\n",
-                     user::syscalls::Event_to_string(static_cast<Event>(i), "Unknown"),
+                     Event_to_string(static_cast<Event>(i), "Unknown"),
                      handler.mailbox.empty() ? 0LL : 1LL, n_defer);
    }
 }

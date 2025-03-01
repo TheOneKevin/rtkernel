@@ -13,6 +13,8 @@
 #include "platform/arch.h"
 
 static loader::LoaderData gLoaderData;
+extern "C" int __init_array_start;
+extern "C" int __init_array_end;
 
 [[noreturn]]
 static void jump_to_el1(uint64_t entry, uint64_t sp) {
@@ -49,6 +51,13 @@ void kernel_main(loader::LoaderData& args) {
 
    // 3. Initialize the rest of the kernel here
    libkernel::log("Starting kernel initialization...\r\n");
+   // Run .init_array
+   uint64_t ctor_start_addr = reinterpret_cast<uint64_t>(&__init_array_start);
+   uint64_t ctor_end_addr = reinterpret_cast<uint64_t>(&__init_array_end);
+   for (auto p = ctor_start_addr; p < ctor_end_addr; p += sizeof(void*)) {
+      uint64_t fn_addr = *reinterpret_cast<uint64_t*>(p);
+      reinterpret_cast<void (*)()>(fn_addr)();
+   }
    platform::exception::init();
    core::slab::init();
    core::thread::init();

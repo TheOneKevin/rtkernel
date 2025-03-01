@@ -1,6 +1,7 @@
 #pragma once
 
 #include <user/rpc.h>
+#include <user/syscalls.h>
 
 struct TaskName {
    char name[32];
