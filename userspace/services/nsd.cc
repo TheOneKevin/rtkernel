@@ -21,12 +21,11 @@ struct ServiceInfo {
    }
 };
 
-static rpc::server server{};
 static cxx::HashMap<const char*, ServiceInfo, 32> name_to_tid{};
 
 int RegisterAs(TaskName name) {
    auto task = name_to_tid.find(name.name);
-   const auto svc_id = server.sender_tid();
+   const auto svc_id = rpc::server().sender_tid();
    if (task) {
       // 1. Task already exists. Error out.
       if (task->value.service_id != tid_t::INVALID) {
@@ -45,7 +44,7 @@ int RegisterAs(TaskName name) {
       // 3. Task DNE in the hash map at all. Create it.
       name_to_tid.insert(name.name, ServiceInfo(svc_id));
    }
-   user::log("Nameserver registered %s = %ld\r\n", name.name, server.sender_tid());
+   user::log("Nameserver registered %s = %ld\r\n", name.name, rpc::server().sender_tid());
    return 0;
 }
 
@@ -58,15 +57,15 @@ tid_t WhoIs(TaskName name) {
    // 2. If the task is newly created/DNE, then block the caller.
    //    Otherwise, return the found task immediately.
    if (task->value.service_id == tid_t::INVALID) {
-      task->value.blocked_tasks->push_back(new TidContainer(server.sender_tid()));
+      task->value.blocked_tasks->push_back(new TidContainer(rpc::server().sender_tid()));
    } else {
-      rpc::defer_reply<tid_t>(server.sender_tid(), (tid_t)task->value.service_id);
+      rpc::defer_reply<tid_t>(rpc::server().sender_tid(), (tid_t)task->value.service_id);
    }
    return tid_t::INVALID;
 }
 
 void main() {
-   server.add_handler<RegisterAs>();
-   server.add_handler<WhoIs>(true);
-   while (true) server.listen_once();
+   rpc::server().add_handler<RegisterAs>();
+   rpc::server().add_handler<WhoIs>(true);
+   while (true) rpc::server().listen_once();
 }

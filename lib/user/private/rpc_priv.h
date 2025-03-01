@@ -1,3 +1,5 @@
+#pragma once
+
 #include <cxx/array.h>
 #include <cxx/string_view.h>
 #include <cxx/type_traits.h>

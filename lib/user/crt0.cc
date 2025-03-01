@@ -1,6 +1,8 @@
 #include <platform/platform.h>
 #include <user/print.h>
 #include <user/thread.h>
+#include <user/rpc.h>
+
 #include "core/constants.h"
 
 namespace platform {
@@ -17,6 +19,11 @@ namespace user::internal {
    char stream_buffer[PrintBufferSize];
    char* out_buf_ptr;
 } // namespace user::internal
+
+user::rpc::_server_impl& user::rpc::server() {
+   static rpc::_server_impl global_server{};
+   return global_server;
+}
 
 extern "C" [[noreturn]] void _start(void) {
    // Initialize the I/O buffers before anything else

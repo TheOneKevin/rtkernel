@@ -39,7 +39,6 @@ static IodNotifier configs[] = {
       IodNotifier{.config{.type = IodType::TtlNotifier, .clockd = tid_t::INVALID}},
 };
 constexpr auto TotalNumConfigs = sizeof(configs) / sizeof(configs[0]);
-static user::rpc::server server{};
 static user::rpc::client clockd{tid_t::INVALID};
 
 static IodNotifier& find_child(IodType ty, int ch) {
@@ -62,10 +61,10 @@ static IodNotifier& find_child(tid_t owner) {
 
 //===----------------------------------------------------------------------===//
 
-IodConfig GetIodConfig() { return find_child(server.sender_tid()).config; }
+IodConfig GetIodConfig() { return find_child(rpc::server().sender_tid()).config; }
 
 char IodNotify(char c) {
-   auto& notifier = find_child(server.sender_tid());
+   auto& notifier = find_child(rpc::server().sender_tid());
    switch (notifier.config.type) {
       case IodType::Tx: {
          assert(!notifier.is_blocked);
@@ -138,7 +137,7 @@ int Getc(int ch) { return GetcTimeout(ch, -1); }
 int GetcTimeout(int ch, int timeout) {
    // Invalid channel
    if (ch != 0 && ch != 3) {
-      rpc::defer_reply<int>(server.sender_tid(), -1);
+      rpc::defer_reply<int>(rpc::server().sender_tid(), -1);
       return 0;
    }
    // Drain the notifier queue if possible
@@ -148,13 +147,13 @@ int GetcTimeout(int ch, int timeout) {
    auto& notifier = find_child(IodType::Rx, ch);
    if (!notifier.buffer.empty()) {
       auto c = notifier.buffer.pop();
-      rpc::defer_reply<int>(server.sender_tid(), (int)c);
+      rpc::defer_reply<int>(rpc::server().sender_tid(), (int)c);
    } else {
       uint32_t ttl = 0;
       if (timeout > 0) {
          ttl = clockd.invoke<Time>() + timeout;
       }
-      notifier.blocked.push_back(new TidContainer(server.sender_tid(), 0, ttl));
+      notifier.blocked.push_back(new TidContainer(rpc::server().sender_tid(), 0, ttl));
    }
    // Unblock the notifier if there is buffer space
    if (!notifier.buffer.full() && notifier.is_blocked) {
@@ -167,7 +166,7 @@ int GetcTimeout(int ch, int timeout) {
 int Putc(int ch, char c) {
    // Invalid channel
    if (ch != 0 && ch != 3) {
-      rpc::defer_reply<int>(server.sender_tid(), 0);
+      rpc::defer_reply<int>(rpc::server().sender_tid(), 0);
       return 0;
    }
    // Grab the notifier and check if it's waiting for TX data
@@ -179,12 +178,12 @@ int Putc(int ch, char c) {
    if (notifier.is_blocked) {
       notifier.is_blocked = false;
       rpc::defer_reply<char>(notifier.owner, (char)c);
-      rpc::defer_reply<int>(server.sender_tid(), 0);
+      rpc::defer_reply<int>(rpc::server().sender_tid(), 0);
    } else if (!notifier.buffer.full()) {
       notifier.buffer.push(c);
-      rpc::defer_reply<int>(server.sender_tid(), 0);
+      rpc::defer_reply<int>(rpc::server().sender_tid(), 0);
    } else {
-      notifier.blocked.push_back(new TidContainer(server.sender_tid(), c));
+      notifier.blocked.push_back(new TidContainer(rpc::server().sender_tid(), c));
    }
    return 0;
 }
@@ -208,15 +207,15 @@ void main() {
    }
 
    // 2. Register the public request API (before NS registration)
-   server.add_handler<GetIodConfig>();
-   server.add_handler<IodNotify>(true);
-   server.add_handler<Getc>(true);
-   server.add_handler<Putc>(true);
-   server.add_handler<GetcTimeout>(true);
+   rpc::server().add_handler<GetIodConfig>();
+   rpc::server().add_handler<IodNotify>(true);
+   rpc::server().add_handler<Getc>(true);
+   rpc::server().add_handler<Putc>(true);
+   rpc::server().add_handler<GetcTimeout>(true);
 
    // 3. Ask the init thread for the name server's ID, then register self
    nsd.invoke<RegisterAs>(TaskName{"iod"});
 
    // 4. Listen forever
-   while (true) server.listen_once();
+   while (true) rpc::server().listen_once();
 }

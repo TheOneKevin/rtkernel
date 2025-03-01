@@ -63,11 +63,10 @@ int Stop() {
 }
 
 void main() {
-   rpc::server server;
-   server.add_handler<SetTrainSpeed>();
-   server.add_handler<ReverseTrain>();
-   server.add_handler<SetSwitch>();
-   server.add_handler<Stop>();
+   rpc::server().add_handler<SetTrainSpeed>();
+   rpc::server().add_handler<ReverseTrain>();
+   rpc::server().add_handler<SetSwitch>();
+   rpc::server().add_handler<Stop>();
 
    // Get name server from initd and register itself
    tid_t init_tid = thread::get_parent_tid();
@@ -79,5 +78,5 @@ void main() {
    tid_t io_tid = name_server.invoke<WhoIs>(IOServerName);
    io_server.set_tid(io_tid);
 
-   while (true) server.listen_once();
+   while (true) rpc::server().listen_once();
 }

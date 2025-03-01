@@ -24,7 +24,7 @@ struct InitOptions {
 };
 
 tid_t GetNameServerTid();
-user::rpc::server& initd_system_start(InitOptions options = {true, true, true});
+void initd_system_start(InitOptions options = {true, true, true});
 
 //===----------------------------------------------------------------------===//
 // nsd

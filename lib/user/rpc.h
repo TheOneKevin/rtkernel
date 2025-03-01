@@ -87,11 +87,12 @@ namespace user::rpc {
       size_t rep_buf_cap_;
    };
 
-   class server {
+   class _server_impl {
       typedef int64_t (*handler_t)(tid_t, bool, MessageStream&);
 
-   public:
-      server() : buf_cap_{0}, buf_{nullptr} {}
+   private:
+      friend _server_impl& server();
+      _server_impl() : buf_cap_{0}, buf_{nullptr} {}
 
    public:
       template <auto Function>
@@ -143,7 +144,7 @@ namespace user::rpc {
          assert(size >= 0, "Receive failed");
          auto func_hash = unpack<size_t>(message);
 
-         // 4. Find the handler and call it
+         // 4. Find the handler and call it_server
          auto handler = handlers_.find(func_hash);
          if (handler == nullptr) {
             user::log("Handler for function %llX not found!\r\n", func_hash);
@@ -173,5 +174,10 @@ namespace user::rpc {
       uint8_t* buf_;
       tid_t sender_tid_{tid_t::INVALID};
    };
+
+   /**
+    * @brief Grab the global instance of the RPC server
+    */
+   rpc::_server_impl& server();
 
 } // namespace user::rpc

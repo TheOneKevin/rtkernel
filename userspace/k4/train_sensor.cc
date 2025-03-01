@@ -60,8 +60,6 @@ void update_sensor() {
 }
 
 void main() {
-   rpc::server server;
-
    // Get name server from initd and register itself
    tid_t init_tid = thread::get_parent_tid();
    tid_t ns_tid = rpc::client{init_tid}.invoke<GetNameServerTid>();
