@@ -28,6 +28,8 @@ enum class LL : uint8_t {
    VERBOSE_WARNING = 0b0010'0000,
    /// @brief One level under DEBUG in terms of verbosity.
    VERBOSE = 0b0100'0000,
+   /// @brief Log all events
+   EVENT = 0b1000'0000
 };
 
 namespace libkernel {

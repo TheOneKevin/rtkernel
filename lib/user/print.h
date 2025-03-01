@@ -17,8 +17,13 @@ namespace user {
             *out_buf_ptr = 0;
             out_buf_ptr = stream_buffer;
             for (unsigned i = 0; i < PrintBufferSize && stream_buffer[i]; i++) {
+#ifdef UART3_DEBUG
+               while (PeripheralMemoryMap.UART3.FR->tx_fifo_full);
+               PeripheralMemoryMap.UART3.DR->data = static_cast<uint8_t>(stream_buffer[i]);
+#else
                while (PeripheralMemoryMap.UART0.FR->tx_fifo_full);
                PeripheralMemoryMap.UART0.DR->data = static_cast<uint8_t>(stream_buffer[i]);
+#endif
             }
          }
       }
