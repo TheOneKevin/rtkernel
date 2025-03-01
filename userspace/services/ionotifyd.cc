@@ -78,7 +78,7 @@ static void uart3_tx(rpc::client& iod) {
 
 static void ttl_notifier(tid_t clockd_id, rpc::client& iod) {
    rpc::client clockd{clockd_id};
-   while(true) {
+   while (true) {
       clockd.invoke<Delay>(5);
       iod.invoke<IodNotify>('\0');
    }
@@ -103,6 +103,8 @@ void main() {
          break;
       case IodConfig::Type::TtlNotifier:
          ttl_notifier(config.clockd, iod);
+         break;
+      default:
          break;
    }
 }

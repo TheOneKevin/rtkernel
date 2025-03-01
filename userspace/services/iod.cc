@@ -31,7 +31,6 @@ struct IodNotifier {
 
 // Counter for the number of children started so far, to disambiguate
 // the configurations we will send them.
-static size_t num_children = 0;
 using IodType = IodConfig::Type;
 static IodNotifier configs[] = {
       IodNotifier{.config{.type = IodType::Rx, .ch = 0}},
@@ -64,15 +63,7 @@ static IodNotifier& find_child(tid_t owner) {
 
 //===----------------------------------------------------------------------===//
 
-IodConfig GetIodConfig() {
-   if (num_children < TotalNumConfigs) {
-      configs[num_children].owner = server.sender_tid();
-      if (configs[num_children].config.type == IodType::TtlNotifier)
-         configs[num_children].config.clockd = clockd.get_tid();
-      return configs[num_children].config;
-   }
-   return IodConfig{};
-}
+IodConfig GetIodConfig() { return find_child(server.sender_tid()).config; }
 
 char IodNotify(char c) {
    auto& notifier = find_child(server.sender_tid());
@@ -81,7 +72,7 @@ char IodNotify(char c) {
          assert(!notifier.is_blocked);
          if (!notifier.buffer.empty()) {
             // There is buffered data to send
-            const char data = notifier.buffer.pop();
+            const auto data = notifier.buffer.pop();
             rpc::defer_reply<char>(notifier.owner, (char)data);
          } else if (notifier.blocked.empty()) {
             // Defer reply to notifier if no one is waiting and there's no data
@@ -134,6 +125,11 @@ char IodNotify(char c) {
          rpc::defer_reply<char>(notifier.owner, 0);
          break;
       }
+      case IodType::Invalid:
+         [[fallthrough]];
+      default:
+         assert(false);
+         break;
    }
    return 0;
 }
@@ -203,15 +199,18 @@ void main() {
    clockd.set_tid(nsd.invoke<WhoIs>(TaskName{"clockd"}));
 
    // 1. Let the notifier grab their configurations
-   server.add_handler<GetIodConfig>();
-   server.add_handler<IodNotify>(true);
-   for (num_children = 0; num_children < TotalNumConfigs; num_children++) {
+   for (size_t i = 0; i < TotalNumConfigs; i++) {
+      if (configs[i].config.clockd == tid_t::INVALID) {
+         configs[i].config.clockd = clockd.get_tid();
+      }
       auto id = thread::create(NotifierPriority, "bin/system/ionotifyd");
       assert(id != tid_t::INVALID, "Failed to create notifier");
-      server.listen_once();
+      configs[i].owner = id;
    }
 
    // 2. Register the public request API (before NS registration)
+   server.add_handler<GetIodConfig>();
+   server.add_handler<IodNotify>(true);
    server.add_handler<Getc>(true);
    server.add_handler<Putc>(true);
    server.add_handler<GetcTimeout>(true);

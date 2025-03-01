@@ -12,7 +12,7 @@ struct TaskName {
 
 constexpr int ServerPriority = 3;
 constexpr int NotifierPriority = 1;
-constexpr int IdlePriority = 16;
+constexpr int IdlePriority = 31;
 
 constexpr TaskName ClockServerName = TaskName{"clockd"};
 constexpr TaskName IOServerName = TaskName{"iod"};
@@ -54,8 +54,8 @@ int Putc(int ch, char c);
 int GetcTimeout(int ch, int timeout);
 
 struct IodConfig {
-   enum class Type { TtlNotifier, Rx, Tx };
-   Type type;
+   enum class Type { TtlNotifier, Rx, Tx, Invalid };
+   Type type = Type::Invalid;
    union {
       int ch;
       tid_t clockd;

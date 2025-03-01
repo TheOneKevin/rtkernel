@@ -71,7 +71,6 @@ int UpdateTime(int new_time) {
 void main() {
    // Ask the init thread for the name server's ID, then register self
    auto id = rpc::client{thread::get_parent_tid()}.invoke<GetNameServerTid>();
-   rpc::client{id}.invoke<RegisterAs>(TaskName{"clockd"});
 
    // Start the child thread
    auto clock_notifier_tid = thread::create(NotifierPriority, "bin/system/clocknotifyd");
@@ -82,5 +81,10 @@ void main() {
    server.add_handler<Delay>(true);
    server.add_handler<DelayUntil>(true);
    server.add_handler<UpdateTime>();
+
+   // Listen for 1 update from the clock notifier, before making self visible
+   server.listen_once();
+   rpc::client{id}.invoke<RegisterAs>(TaskName{"clockd"});
+
    while (true) server.listen_once();
 }
