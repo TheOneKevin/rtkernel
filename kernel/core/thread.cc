@@ -10,6 +10,7 @@
 #include <libkernel/status.h>
 
 #include "core/constants.h"
+#include "core/event.h"
 #include "core/loader.h"
 #include "core/slab.h"
 #include "core/vm.h"
@@ -278,7 +279,7 @@ void core::thread::schedule() {
    //     if there are no current thread (cur thread must be running too).
    const auto cur_thread_running = cur_thread() && cur_thread()->state == Thread::State::RUNNING;
    const int prio_idx = cur_thread_running ? cur_thread()->priority : 0;
-   
+
    // 1b. Search all priorities higher than this thread for a runnable thread
    for (int i = 0; i < prio_idx; ++i) {
       if (!thread_ready_queue[i].empty()) {
@@ -315,7 +316,12 @@ void core::thread::schedule() {
 
    // 2. Make sure the thread to be scheduled exists and is valid
    if (!next_thread && !cur_thread()) {
-      libkernel::log(LL::ERROR, "No more threads to run, halting...\r\n");
+      if (event::queues_empty()) {
+         libkernel::log(LL::ERROR, "No more threads to run (or deadlock), halting...\r\n");
+      } else {
+         libkernel::log(LL::ERROR, "No more threads to run, all threads waiting on event...\r\n");
+         event::dump(LL::NORMAL);
+      }
       platform::arch::halt();
    } else if (!next_thread && cur_thread()) {
       assert(cur_thread()->state == Thread::State::RUNNING);

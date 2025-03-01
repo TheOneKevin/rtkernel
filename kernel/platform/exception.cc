@@ -174,7 +174,8 @@ void platform::exception::handle_error(Frame* frame, uint64_t kind) {
    const auto il = cxx::bits<25, 25>(esr_el1);
    libkernel::log("ESR_EL1: 0x%016lx\r\n", esr_el1);
    libkernel::log("EC: 0x%llX, ISS: 0x%llX, ISS2: 0x%llX, IL: %d\r\n", ec, iss, iss2, il);
-   libkernel::log("Current thread: %s\r\n", core::thread::cur_thread()->dump());
+   const auto cur_thread = core::thread::cur_thread();
+   libkernel::log("Current thread: %s\r\n", (cur_thread == nullptr) ? "None" : cur_thread->dump());
 
    switch (ec) {
       case 0b100000:
@@ -215,7 +216,7 @@ static bool handle_user_mem_fault(uint64_t iss) {
       auto range = region->range();
       if (far >= range.start && far < range.end) {
          if (!region->commit(far)) {
-            libkernel::log(LL::DEBUG, "Region [%s] from 0x%016X-0x%016X failed to commit\r\n",
+            libkernel::log(LL::ERROR, "Region [%s] from 0x%016X-0x%016X failed to commit\r\n",
                            region->name(), region->range().start, region->range().end);
             return false;
          }

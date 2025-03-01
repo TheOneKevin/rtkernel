@@ -2,6 +2,7 @@
 
 #include <cxx/linked_list.h>
 #include <cxx/units.h>
+#include <libkernel/print.h>
 #include <user/syscalls.h>
 
 #include "core/slab.h"
@@ -34,6 +35,7 @@ struct EventHandler {
 
 constexpr auto MaxEventNum = (int)Event::LAST_MEMBER;
 static EventHandler event_handlers[MaxEventNum];
+static size_t n_waiting_threads;
 
 //===----------------------------------------------------------------------===//
 // Static helper functions
@@ -71,6 +73,8 @@ void core::event::init() {
    // Configure event-specific things
    event_handlers[(int)Event::UART3_CTS].allow_defer = true;
    event_handlers[(int)Event::UART3_CTS].has_data = false;
+   // No threads waiting
+   n_waiting_threads = 0;
 }
 
 Result<void> core::event::install(uint32_t event_id, Thread* thread) {
@@ -83,7 +87,7 @@ Result<void> core::event::install(uint32_t event_id, Thread* thread) {
    auto event = static_cast<Event>(event_id);
    auto irq_id_r = platform::exception::install_irq(event);
    if (!irq_id_r) {
-      libkernel::log(LL::DEBUG, "No IRQ ID implemented for event %s\r\n",
+      libkernel::log(LL::ERROR, "No IRQ ID implemented for event %s\r\n",
                      Event_to_string(event, "Unknown Event"));
       return E::NOT_IMPLEMENTED;
    }
@@ -92,6 +96,7 @@ Result<void> core::event::install(uint32_t event_id, Thread* thread) {
    if (!try_handle_deferred(handler, thread)) {
       thread->remove_from_scheduler();
       handler.mailbox.push_back(thread);
+      n_waiting_threads++;
    }
    return E::OK;
 }
@@ -106,7 +111,7 @@ Result<void> core::event::handle(Event event, uint64_t data) {
    // 2. Log that this event is triggered
    const auto event_id = static_cast<uint32_t>(event);
    auto& handler = event_handlers[event_id];
-   libkernel::log(LL::VERBOSE, "Handling event %s\r\n", Event_to_string(event, "Unknown Event"));
+   libkernel::log(LL::EVENT, "Handling event %s\r\n", Event_to_string(event, "Unknown Event"));
 
    // 3. Resume all threads waiting for this event
    bool did_restore_thread = false;
@@ -116,6 +121,7 @@ Result<void> core::event::handle(Event event, uint64_t data) {
       thread->set_retcode(data);
       thread->add_to_scheduler();
       did_restore_thread = true;
+      n_waiting_threads--;
    }
 
    // 4. If no threads are waiting, and we can defer the event, then defer it.
@@ -128,4 +134,16 @@ Result<void> core::event::handle(Event event, uint64_t data) {
    }
 
    return did_restore_thread ? E::OK : E::NO_OPERATION;
+}
+
+bool core::event::queues_empty() { return n_waiting_threads == 0; }
+
+void core::event::dump(LL ll) {
+   for (int i = 0; i < MaxEventNum; i++) {
+      auto& handler = event_handlers[i];
+      const auto n_defer = handler.allow_defer ? handler.n_deferred : handler.queue.size();
+      libkernel::log(ll, "[%s] has %lld threads waiting and %lld deferred events\r\n",
+                     user::syscalls::Event_to_string(static_cast<Event>(i), "Unknown"),
+                     handler.mailbox.empty() ? 0LL : 1LL, n_defer);
+   }
 }

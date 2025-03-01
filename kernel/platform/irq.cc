@@ -2,6 +2,7 @@
 
 #include "core/constants.h"
 #include "core/event.h"
+#include "core/thread.h"
 #include "libkernel/print.h"
 #include "libkernel/status.h"
 #include "platform/exception.h"
@@ -203,6 +204,7 @@ extern "C" void cpp_lower_irq_exc_handler(Frame* frame) {
    // This will change GIC from pending to active
    uint64_t iar_val = platform::PeripheralMemoryMap.GICC.IAR.val();
    uint32_t irq_id = cxx::bits<9, 0>(iar_val);
+   libkernel::log(LL::EVENT, "IRQ ID 0x%llX\r\n", irq_id);
    core::thread::save_thread_state(frame);
    auto status = handle_event(irq_id).status();
    if (status == E::OK) {

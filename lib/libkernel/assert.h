@@ -47,6 +47,7 @@ static void assert(bool condition,
                    std::source_location const& loc = std::source_location::current()) {
    if (!condition) {
       (void)loc;
+      platform::arch::halt();
    }
 }
 
@@ -56,6 +57,7 @@ static void assert(bool condition, const char* message,
    if (!condition) {
       (void)loc;
       (void)message;
+      platform::arch::halt();
    }
 }
 #endif
