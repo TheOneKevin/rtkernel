@@ -72,7 +72,9 @@ Thread::Thread(mem::Page* l0, uint64_t priority, elf::Parser& parser)
         entry_address{0},
         saved_context{},
         aspace{l0},
-        image{parser} {}
+        image{parser},
+        ipc{},
+        mailbox{} {}
 
 void core::thread::Thread::destory() {
    remove_from_scheduler();
@@ -87,7 +89,8 @@ size_t core::thread::Thread::receive_one_mailbox() {
    auto msglen = ipc.receive.expected_send_len;
    auto msg = ipc.receive.user_send_buf;
    assert(!mailbox.empty());
-   auto sender = mailbox.pop_back();
+   auto sender = mailbox.pop_front();
+   libkernel::log(LL::VERBOSE, "%s\r\n", sender->dump());
    const auto actual_size = cxx::min(msglen, sender->ipc.send.msg_len);
    assert(sender->state == Thread::State::IPC_WAIT);
    assert(sender->ipc.state == Ipc::State::AWAIT_RECEIVE);
