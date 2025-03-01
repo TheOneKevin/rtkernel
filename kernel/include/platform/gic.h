@@ -4,31 +4,64 @@
 
 namespace platform::regs::gic {
 
-   // GIC Distributor register map and CPU interface register map
-   // Ref: 4.1.2 & 4.1.3 ARM Generic Interrupt Controller Architecture v2.0
+   /**
+    * @brief RegisterBank is a collection of registers that are all the same size and type.
+    * 
+    * @tparam Base        The base address of the register bank.
+    * @tparam StartOffset The starting offset of the register bank.
+    * @tparam EndOffset   The ending offset of the register bank.
+    * @tparam T           The type of the registers in the bank.
+    */
+   template <uint64_t Base, uint64_t StartOffset, uint64_t EndOffset, uint32_t BitsPerId>
+   struct GicRegBank {
+      static constexpr uint32_t BytesPerReg = 4;
+      static constexpr uint32_t IdsPerReg = 32 / BitsPerId;
+      static constexpr uint32_t Mask = (1ULL << BitsPerId) - 1ULL;
+      static constexpr uint64_t Count = ((EndOffset - StartOffset) / 4) + 1;
+      
+
+      uint32_t read_irq_field(uint64_t irq_id_val) const ALWAYS_INLINE {
+         uint32_t reg_idx = irq_id_val / IdsPerReg;
+         uint32_t offset = (irq_id_val % IdsPerReg) * BitsPerId;
+         // FIXME(frank): add back assert later
+         // assert(reg_idx < Count, "Register index out of bounds");
+
+         uint64_t address = Base + StartOffset + reg_idx * BytesPerReg + MmioBaseAddress;
+         uint32_t reg_val = *reinterpret_cast<uint32_t volatile*>(address);
+         return (reg_val >> offset) & Mask;
+      }
+
+      uint32_t update_irq_field(uint64_t irq_id_val, uint32_t other) const ALWAYS_INLINE {
+         uint32_t reg_idx = irq_id_val / IdsPerReg;
+         uint32_t offset = (irq_id_val % IdsPerReg) * BitsPerId;
+         // assert(reg_idx < Count, "Register index out of bounds");
+
+         uint64_t address = Base + StartOffset + reg_idx * BytesPerReg + MmioBaseAddress;
+         uint32_t reg_val = *reinterpret_cast<uint32_t volatile*>(address);
+         reg_val &= ~(Mask << offset);
+         reg_val |= ((other & Mask) << offset);
+         *reinterpret_cast<uint32_t volatile*>(address) = reg_val;   
+         return reg_val;
+      }
+   };
+
+   // Ref: ARM Generic Interrupt Controller Architecture v2.0
+   //      4.1.2, Table 4-1 Distributor register map
    template <uint64_t Base>
    struct GICDReg {
       [[no_unique_address]] Register<Base, 0x000, uint32_t> CTLR;
-
-      // FIXME(kevin): Make register bank/array?
-      // GICD_ISENABLER3 used for IRQ ID 96 to 127 since they / 32 = 3
-      // Offset = 0x100 (GICD_ISENABLER0) + 4 (bytes per regoster) * 3 = 0x10C
-      [[no_unique_address]] Register<Base, 0x10c, uint32_t> ISENABLER3;
-
-      // GICD_ISACTIVER3 used for IRQ ID 96 to 127 since they / 32 = 3
-      // Offset = 0x380 (GICD_ISACTIVER0) + 4 (bytes per regoster) * 3 = 0x38C
-      [[no_unique_address]] Register<Base, 0x38c, uint32_t> ISACTIVER3;
-
-      // GICD_ITARGETSR24 used for IRQ ID 96 to 99 since they / 4 = 24
-      // Offset = 0x800 (GICD_ITARGETSR0) + 4 (bytes per regoster) * 24 = 0x860
-      [[no_unique_address]] Register<Base, 0x860, uint32_t> ITARGETSR24;
+      [[no_unique_address]] GicRegBank<Base, 0x100, 0x17C, 1> ISENABLER;
+      [[no_unique_address]] GicRegBank<Base, 0x800, 0xBF8, 8> ITARGETSR;
+      [[no_unique_address]] GicRegBank<Base, 0xC00, 0xCFC, 2> ICFGR;
    };
 
+   // Ref: ARM Generic Interrupt Controller Architecture v2.0
+   //      4.1.3, Table 4-2 CPU interface register map
    template <uint64_t Base>
    struct GICCReg {
       [[no_unique_address]] Register<Base, 0x0000, uint32_t> CTLR;
       [[no_unique_address]] Register<Base, 0x0004, uint32_t> PMR;
-      [[no_unique_address]] Register<Base, 0x000c, uint32_t> IAR;
+      [[no_unique_address]] Register<Base, 0x000C, uint32_t> IAR;
       [[no_unique_address]] Register<Base, 0x0010, uint32_t> EOIR;
    };
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cxx/hash_map.h>
+#include <mimalloc/mimalloc.h>
 #include <user/print.h>
 
 #include "cxx/__internal/tuple.h"
@@ -12,7 +13,20 @@ namespace user::rpc {
 
    class client {
    public:
-      constexpr client(int64_t tid) : tid_{tid} {}
+      client(tid_t tid) : tid_{tid} {
+         send_buf_cap_ = 256;
+         rep_buf_cap_ = 256;
+         send_buf_ = reinterpret_cast<uint8_t*>(mi_mallocn(send_buf_cap_, sizeof(uint8_t)));
+         rep_buf_ = reinterpret_cast<uint8_t*>(mi_mallocn(rep_buf_cap_, sizeof(uint8_t)));
+      }
+
+      void set_tid(tid_t tid) { tid_ = tid; }
+      tid_t get_tid() const { return tid_; }
+
+      ~client() {
+         mi_free(send_buf_);
+         mi_free(rep_buf_);
+      }
 
       template <auto Function, typename... Args>
          requires user::internal::is_function_pointer<Function>
@@ -35,7 +49,7 @@ namespace user::rpc {
          //    and pack the function hash into the message stream
          constexpr auto func_name = type_name<ns<Function>>();
          constexpr auto func_hash = _hash_sv_cv(func_name);
-         MessageStream stream{};
+         MessageStream stream{send_buf_, send_buf_cap_};
          pack<size_t>(stream, func_hash);
          user::log("Invoking function %s # %llX\r\n", func_name.data(), func_hash);
 
@@ -52,21 +66,32 @@ namespace user::rpc {
          constexpr auto reply_size = pack_size<ReturnTy>();
          assert(reply_size != msg_size_t::dynamic_size,
                 "Dynamic message sizes are not supported yet.");
-         MessageStream reply{reply_size};
+         MessageStream reply{rep_buf_, rep_buf_cap_};
          auto size = syscalls::Send( //
                tid_, stream.data(), stream.size(), reply.data(), reply.capacity());
          assert(size >= 0, "Send failed");
 
-         // 5. Return!
+         // 5. Update the stored buffer capacities
+         send_buf_ = stream.buffer_;
+         send_buf_cap_ = stream.capacity();
+         rep_buf_ = reply.buffer_;
+         rep_buf_cap_ = reply.capacity();
          return unpack<ReturnTy>(reply);
       }
 
    private:
-      int64_t tid_;
+      tid_t tid_;
+      uint8_t* send_buf_;
+      size_t send_buf_cap_;
+      uint8_t* rep_buf_;
+      size_t rep_buf_cap_;
    };
 
    class server {
-      typedef int64_t (*handler_t)(syscalls::tid_t, bool, MessageStream&);
+      typedef int64_t (*handler_t)(tid_t, bool, MessageStream&);
+
+   public:
+      server() : buf_cap_{0}, buf_{nullptr} {}
 
    public:
       template <auto Function>
@@ -100,18 +125,21 @@ namespace user::rpc {
       }
 
       void listen_once() {
-         // 1. If the reply buffer is not created, create it
-         if (!buf_) [[unlikely]] {
-            assert(max_param_size_ != 0, "No handlers registered yet!");
-            buf_ = new uint8_t[max_param_size_];
+         // 1. Allocate or re-allocate the buffer
+         if (buf_cap_ != max_param_size_ || !buf_) [[unlikely]] {
+            assert(max_param_size_ > 0, "Tried to listen when no handlers are registered");
+            user::log("Resizing buffer %lld -> %lld\r\n", buf_cap_, max_param_size_);
+            buf_cap_ = max_param_size_;
+            mi_free(buf_);
+            buf_ = reinterpret_cast<uint8_t*>(mi_mallocn(buf_cap_, sizeof(uint8_t)));
          }
 
          // 2. Define the receiving buffer and TID
-         MessageStream message{buf_, max_param_size_};
-         syscalls::tid_t sender_id = -1;
+         MessageStream message{buf_, buf_cap_};
+         tid_t sender_id = tid_t::INVALID;
 
          // 3. Unpack the function hash
-         auto size = syscalls::Receive(&sender_id, buf_, max_param_size_);
+         auto size = syscalls::Receive(&sender_id, message.data(), message.capacity());
          assert(size >= 0, "Receive failed");
          auto func_hash = unpack<size_t>(message);
 
@@ -123,8 +151,11 @@ namespace user::rpc {
          }
          sender_tid_ = sender_id;
          auto result = handler->value.first(sender_id, handler->value.second, message);
-         sender_tid_ = -1;
+         sender_tid_ = tid_t::INVALID;
          assert(result >= 0, "Reply failed");
+         if(buf_cap_ < message.capacity()) {
+            max_param_size_ = message.capacity();
+         }
          // FIXME(kevin): Check if the message replied was truncated
       }
 
@@ -134,11 +165,13 @@ namespace user::rpc {
 
    private:
       cxx::HashMap<size_t, cxx::pair<handler_t, bool>> handlers_;
-      /// @brief Max size of the static parameter buffer for receiving messages
-      size_t max_param_size_{0};
-      /// @brief Pre allocated buffer of size max_param_size_
-      uint8_t* buf_{nullptr};
-      syscalls::tid_t sender_tid_{-1};
+      /// @brief Maximum message size
+      size_t max_param_size_;
+      /// @brief Capacity of the buffer
+      size_t buf_cap_;
+      /// @brief Pre allocated buffer of capacity (initially)
+      uint8_t* buf_;
+      tid_t sender_tid_{tid_t::INVALID};
    };
 
 } // namespace user::rpc

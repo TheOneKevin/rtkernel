@@ -15,6 +15,7 @@
 
 using platform::exception::Frame;
 using namespace user::syscalls;
+using core::thread::tid_t;
 
 static const char* const exception_kind_names[] = {
       "Synchronous exception (current EL, SP0)", "IRQ exception (current EL, SP0)",
@@ -153,7 +154,7 @@ static void parse_mmu_abort_iss(uint64_t iss, bool is_data_abort, bool lower_el)
       if (dfsc == 0b010000) {
          const auto pd = core::mem::traverse(far);
          const auto pa = pd.phys_addr * 4_KiB;
-         libkernel::log("Phys Addr: 0x%lx\r\n", pa);
+         libkernel::log("Phys Addr: 0x%llX\r\n", pa);
       }
    }
 }
@@ -172,7 +173,9 @@ void platform::exception::handle_error(Frame* frame, uint64_t kind) {
    const auto iss2 = cxx::bits<55, 32>(esr_el1);
    const auto il = cxx::bits<25, 25>(esr_el1);
    libkernel::log("ESR_EL1: 0x%016lx\r\n", esr_el1);
-   libkernel::log("EC: 0x%x, ISS: 0x%x, ISS2: 0x%x, IL: %d\r\n", ec, iss, iss2, il);
+   libkernel::log("EC: 0x%llX, ISS: 0x%llX, ISS2: 0x%llX, IL: %d\r\n", ec, iss, iss2, il);
+   const auto cur_thread = core::thread::cur_thread();
+   libkernel::log("Current thread: %s\r\n", (cur_thread == nullptr) ? "None" : cur_thread->dump());
 
    switch (ec) {
       case 0b100000:
@@ -213,7 +216,7 @@ static bool handle_user_mem_fault(uint64_t iss) {
       auto range = region->range();
       if (far >= range.start && far < range.end) {
          if (!region->commit(far)) {
-            libkernel::log(LL::DEBUG, "Region [%s] from 0x%016X-0x%016X failed to commit\r\n",
+            libkernel::log(LL::ERROR, "Region [%s] from 0x%016X-0x%016X failed to commit\r\n",
                            region->name(), region->range().start, region->range().end);
             return false;
          }

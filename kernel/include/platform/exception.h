@@ -10,12 +10,13 @@ namespace platform::exception {
 
    /**
     * @brief Special type to encapsulate the 24-bit interrupt ID.
+    *
     * Ref: BCM2711 Arm Peripherals, Figure 7. GIC IRQ routing & Table 102. VC peripheral IRQs
     */
-   enum class IrqID : uint32_t { TIMER_C1 = 97, TIMER_C3 = 99 };
+   enum class IrqID : uint32_t { TIMER_C1 = 97, UART = 153 };
 
    /**
-    * @brief ...
+    * @brief The exception frame structure
     */
    struct PACKED Frame {
       uint64_t x[30];    // x0-x29
@@ -25,23 +26,22 @@ namespace platform::exception {
       uint64_t spsr_elx; // SPSR_ELX
    };
 
-   /**
-    * @brief ...
-    */
    void init();
    void setup_gic();
 
    /**
-    * @brief Get the 24-bit interrupt ID given the kernel event. If the event
-    * is invalid, then returns E::INVALID. Otherwise, returns the ID.
+    * @brief Installs an event to the IRQ handler.
+    *
+    * This function installs an event to the IRQ handler, allowing the event
+    * to be processed when the corresponding IRQ is triggered. The caller does not
+    * need to worry about mapping the event to a specific IRQ or handling hardware
+    * details. When the IRQ occurs, the IRQ handler will invoke `event::handle`
+    * to let the event handler process the event.
+    *
+    * @param event The event to be installed.
+    * @return The IRQ ID that the event is mapped to if succeed.
     */
-   Result<IrqID> get_irq_id_for(user::syscalls::Event event);
-
-   /**
-    * @brief Enables listening to the interrupt given the 24-bit interrupt ID.
-    * If the ID is not an IRQ-related event, then this does nothing.
-    */
-   void install_irq(IrqID irq_id);
+   Result<IrqID> install_irq(user::syscalls::Event event);
 
    /**
     * @brief Handles a generic error when an exception fails. Serves as a

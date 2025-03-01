@@ -12,7 +12,7 @@ namespace user::thread {
     * @return int
     */
    [[nodiscard]]
-   int create(int priority, const char* thread_name);
+   tid_t create(int priority, const char* thread_name);
 
    /**
     * @brief
@@ -37,8 +37,8 @@ namespace user::thread {
     */
    [[maybe_unused]]
    static auto get_tid() {
-      static syscalls::tid_t tid = -1;
-      if (tid == -1) [[unlikely]]
+      static tid_t tid = tid_t::INVALID;
+      if (tid == tid_t::INVALID) [[unlikely]]
          tid = user::syscalls::MyTid();
       return tid;
    }
@@ -49,8 +49,8 @@ namespace user::thread {
     */
    [[maybe_unused]]
    static auto get_parent_tid() {
-      static syscalls::tid_t tid = -1;
-      if (tid == -1) [[unlikely]]
+      static tid_t tid = tid_t::INVALID;
+      if (tid == tid_t::INVALID) [[unlikely]]
          tid = user::syscalls::MyParentTid();
       return tid;
    }

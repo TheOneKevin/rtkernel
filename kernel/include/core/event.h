@@ -1,7 +1,12 @@
 #pragma once
 
+#include <libkernel/status.h>
+
 #include "user/syscalls.h"
-#include "core/thread.h"
+
+namespace core::thread {
+   struct Thread;
+}
 
 namespace core::event {
 
@@ -9,18 +14,27 @@ namespace core::event {
 
    /**
     * @brief Install a thread to listen to a specific event.
-    * This will activate the handler and place the thread into the queue.
-    * 
+    *
+    * @param event_id The event ID to listen to
     * @param who The thread that wants to listen to the event
-    * @param event The event ID to listen to
     */
-   Result<void> install(core::thread::Thread* who, user::syscalls::Event event);
+   Result<void> install(uint32_t event_id, core::thread::Thread* who);
 
    /**
-    * @brief Run the handler for the specified event. Can optionally pass
-    * 64-bits of data to the handler.
-    * 
-    * @param event The known Event ID for the event
+    * @brief Run the handler for the specified event.
+    *
+    * @param event_id The known Event ID for the event
+    * @param data The data associated with the event
     */
-   Result<void> handle(user::syscalls::Event event);
-}
+   Result<void> handle(user::syscalls::Event, uint64_t data);
+
+   /**
+    * @brief Returns true if ALL of the event queues are empty
+    */
+   bool queues_empty();
+
+   /**
+    * @brief Dump all the event queues into the given log channel.
+    */
+   void dump(LL);
+} // namespace core::event

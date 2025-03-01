@@ -33,6 +33,7 @@ namespace user::rpc {
    class MessageStream {
    private:
       friend server;
+      friend client;
       MessageStream(uint8_t* buffer, size_t capacity)
             : buffer_{buffer}, size_{0}, capacity_{capacity}, is_dynamic_{false} {}
 

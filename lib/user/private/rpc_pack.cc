@@ -1,9 +1,8 @@
 #include "user/private/rpc_pack.h"
 
+#include <cxx/string.h>
 #include <mimalloc/mimalloc.h>
-
-#include "cxx/string.h"
-#include "user/print.h"
+#include <user/print.h>
 
 using namespace user::rpc;
 
@@ -25,7 +24,7 @@ uint8_t* MessageStream::allocate(size_t size, size_t align) {
    (void)align;
    const auto aligned_size = size_;
    const auto new_size = size + aligned_size;
-   if (new_size >= capacity_) {
+   if (new_size >= capacity_) [[unlikely]] {
       auto new_capacity = capacity_ + 256;
       buffer_ = reinterpret_cast<uint8_t*>(mi_realloc(buffer_, new_capacity));
       capacity_ = new_capacity;

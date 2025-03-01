@@ -226,7 +226,8 @@ void AddressSpace::activate() {
       // 3. For each page in the region, allocate it to the `addr` pointer
       for (auto page : *region->pages_) {
          const auto pd = region->get_page_descriptor(page_to_paddr(page));
-         map(addr, pd, mmu_pages_);
+         auto result = map(addr, pd, mmu_pages_);
+         assert(result, "Failed to map page");
          addr = grows_down ? addr - 4_KiB : addr + 4_KiB;
       }
    }

@@ -27,7 +27,7 @@ namespace user::rpc {
     * @return int64_t 
     */
    template <typename ReturnTy>
-   int64_t defer_reply(syscalls::tid_t tid, ReturnTy&& result) {
+   int64_t defer_reply(tid_t tid, ReturnTy&& result) {
       MessageStream reply{pack_size<ReturnTy>()};
       pack<ReturnTy>(reply, result);
       return user::syscalls::Reply(tid, reply.data(), reply.size());
@@ -117,7 +117,7 @@ namespace user::internal {
     */
    template <auto Function>
       requires user::internal::is_function_pointer<Function>
-   int64_t _handler_wrapper(syscalls::tid_t tid, bool defer, rpc::MessageStream& message) {
+   int64_t _handler_wrapper(tid_t tid, bool defer, rpc::MessageStream& message) {
       using Traits = function_traits<decltype(Function)>;
       using ArgsTuple = Traits::args_tuple;
       using ReturnTy = typename Traits::return_type;

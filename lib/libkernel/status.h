@@ -9,9 +9,11 @@
  * operation. They are used here instead of exceptions, as C++ exceptions
  * are not supported in the kernel itself.
  */
-enum E {
+enum class E {
    // No error
    OK = 0,
+   // Function returns, but did no work
+   NO_OPERATION,
    // Generic error code
    INVALID,
    // The requested operation is not implemented.
@@ -71,11 +73,11 @@ public:
       return error_;
    }
 
-   T unwrap() {
+   T unwrap(std::source_location const& loc = std::source_location::current()) {
       if (armed_ == true) [[unlikely]]
-         panic("Attempted to unwrap an armed Result");
+         panic("Attempted to unwrap an armed Result", loc);
       if (error_ != E::OK) [[unlikely]]
-         panic("Attempted to unwrap an error Result");
+         panic("Attempted to unwrap an error Result", loc);
       // Set these to avoid double unwrapping Result
       error_ = E::INVALID;
       armed_ = true;
@@ -96,18 +98,23 @@ private:
 template <>
 struct Result<void> {
 public:
-   /* implicit */ Result(E e) : error_{e}, armed_{true} {}
-   Result() : error_{E::OK}, armed_{false} {}
+   /* implicit */
+   Result(E e, std::source_location const& loc = std::source_location::current())
+         : error_{e}, armed_{true}, loc_{loc} {}
+   Result(std::source_location const& loc = std::source_location::current())
+         : error_{E::OK}, armed_{false}, loc_{loc} {}
    DELETE_COPY(Result);
-   Result(Result&& other) {
-      other.armed_ = armed_;
-      other.error_ = error_;
-      armed_ = false;
+   Result(Result&& other, std::source_location const& loc = std::source_location::current())
+         : error_(other.error_), armed_(other.armed_), loc_{loc} {
+      other.armed_ = false;
    }
    Result& operator=(Result&& other) {
-      other.armed_ = armed_;
-      other.error_ = error_;
-      armed_ = false;
+      if (this != &other) {
+         error_ = other.error_;
+         armed_ = other.armed_;
+         // Remain the location where *this* constructed
+         other.armed_ = false;
+      }
       return *this;
    }
    operator bool() { return this->status() == E::OK; }
@@ -117,12 +124,12 @@ public:
    }
    ~Result() {
       if (armed_ == true) [[unlikely]] {
-         // FIXME(kevin): This is broken and we need to fix it
-         // panic("Attempted to destroy an armed Result");
+         panic("Attempted to destroy an armed Result constructed here", loc_);
       }
    }
 
 private:
    E error_;
    bool armed_;
+   std::source_location loc_;
 };

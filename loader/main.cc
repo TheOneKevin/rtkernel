@@ -28,10 +28,6 @@ using namespace loader;
 extern "C" [[noreturn]]
 void jump_to_kernel(uint64_t arg0, uint64_t entry, uint64_t stack);
 
-namespace platform {
-   platform::regs::MemoryMap PeripheralMemoryMap;
-}
-
 static void dump_elf_sections(elf::Parser const& krn) {
    for (elf64_half_t i = 0; i < krn.img->e_shnum; i++) {
       libkernel::log(LL::DEBUG, "Section %13s Offset 0x%08llX Address 0x%016llX\r\n",
@@ -75,7 +71,8 @@ extern "C" [[noreturn]]
 void loader_main(void* dtb) {
    // 1a. Set up pre-kernel printing routines
    platform::legacy::gpio_init();
-   platform::legacy::uart_config_and_enable(1);
+   platform::init_uart0();
+   platform::init_uart3();
    libkernel::set_log_mask(LOADER_LOGMASK);
    // 1b. Say hello!
    libkernel::log("Hello from the loader!\r\n");

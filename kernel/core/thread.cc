@@ -10,6 +10,7 @@
 #include <libkernel/status.h>
 
 #include "core/constants.h"
+#include "core/event.h"
 #include "core/loader.h"
 #include "core/slab.h"
 #include "core/vm.h"
@@ -72,7 +73,9 @@ Thread::Thread(mem::Page* l0, uint64_t priority, elf::Parser& parser)
         entry_address{0},
         saved_context{},
         aspace{l0},
-        image{parser} {}
+        image{parser},
+        ipc{},
+        mailbox{} {}
 
 void core::thread::Thread::destory() {
    remove_from_scheduler();
@@ -87,7 +90,8 @@ size_t core::thread::Thread::receive_one_mailbox() {
    auto msglen = ipc.receive.expected_send_len;
    auto msg = ipc.receive.user_send_buf;
    assert(!mailbox.empty());
-   auto sender = mailbox.pop_back();
+   auto sender = mailbox.pop_front();
+   libkernel::log(LL::VERBOSE, "%s\r\n", sender->dump());
    const auto actual_size = cxx::min(msglen, sender->ipc.send.msg_len);
    assert(sender->state == Thread::State::IPC_WAIT);
    assert(sender->ipc.state == Ipc::State::AWAIT_RECEIVE);
@@ -98,7 +102,7 @@ size_t core::thread::Thread::receive_one_mailbox() {
 }
 
 void core::thread::Thread::add_to_scheduler() {
-   libkernel::log(LL::DEBUG, "%s\r\n", dump(true));
+   libkernel::log(LL::VERBOSE, "%s\r\n", dump(true));
    if (state == Thread::State::RUNNING) {
       state = Thread::State::READY;
    }
@@ -106,7 +110,7 @@ void core::thread::Thread::add_to_scheduler() {
 }
 
 void core::thread::Thread::remove_from_scheduler() {
-   libkernel::log(LL::DEBUG, "%s\r\n", dump(true));
+   libkernel::log(LL::VERBOSE, "%s\r\n", dump(true));
    thread_ready_queue[priority].remove(this);
    if (this == cur_thread()) {
       __current_thread = nullptr;
@@ -275,7 +279,7 @@ void core::thread::schedule() {
    //     if there are no current thread (cur thread must be running too).
    const auto cur_thread_running = cur_thread() && cur_thread()->state == Thread::State::RUNNING;
    const int prio_idx = cur_thread_running ? cur_thread()->priority : 0;
-   
+
    // 1b. Search all priorities higher than this thread for a runnable thread
    for (int i = 0; i < prio_idx; ++i) {
       if (!thread_ready_queue[i].empty()) {
@@ -312,7 +316,12 @@ void core::thread::schedule() {
 
    // 2. Make sure the thread to be scheduled exists and is valid
    if (!next_thread && !cur_thread()) {
-      libkernel::log(LL::ERROR, "No more threads to run, halting...\r\n");
+      if (event::queues_empty()) {
+         libkernel::log(LL::ERROR, "No more threads to run (or deadlock), halting...\r\n");
+      } else {
+         libkernel::log(LL::ERROR, "No more threads to run, all threads waiting on event...\r\n");
+         event::dump(LL::NORMAL);
+      }
       platform::arch::halt();
    } else if (!next_thread && cur_thread()) {
       assert(cur_thread()->state == Thread::State::RUNNING);
