@@ -28,8 +28,8 @@ user::rpc::server& initd_system_start() {
    server.listen_once();
 
    // Create the idle thread
-   tid_t idle_tid = user::thread::create(IdlePriority, "bin/system/idle");
-   assert(idle_tid != tid_t::INVALID, "Failed to create idle thread");
+   tid_t idle_tid = user::thread::create(IdlePriority, "bin/system/idled");
+   assert(idle_tid != tid_t::INVALID, "Failed to create idled");
 
    // Hand off to the wrapper init task
    return server;
