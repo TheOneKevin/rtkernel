@@ -3,7 +3,6 @@
 #include <user/rpc.h>
 
 #include "services/interface.h"
-#include "user/syscalls.h"
 
 using namespace user;
 

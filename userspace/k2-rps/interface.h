@@ -3,7 +3,6 @@
 #include <cxx/__internal/macros.h>
 
 #include "services/interface.h"
-#include "user/syscalls.h"
 
 constexpr TaskName RpsServerName{"rps_server"};
 

@@ -1,5 +1,4 @@
 #include <user/rpc.h>
-#include <user/syscalls.h>
 
 #include "platform/platform.h"
 #include "services/interface.h"
