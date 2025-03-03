@@ -5,7 +5,7 @@
 #include <libkernel/status.h>
 
 #include "cxx/string.h"
-#include "cxx/util.h"
+#include "cxx/utility.h"
 #include "platform/mmu.h"
 
 // Forward declarations

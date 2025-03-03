@@ -1,7 +1,6 @@
 #include "core/thread.h"
 
 #include <cxx/linked_list.h>
-#include <cxx/new.h>
 #include <cxx/sprintf.h>
 #include <cxx/string.h>
 #include <cxx/units.h>

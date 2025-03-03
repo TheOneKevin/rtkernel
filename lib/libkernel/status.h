@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cxx/util.h>
+#include <cxx/utility.h>
 #include <libkernel/assert.h>
 
 /**

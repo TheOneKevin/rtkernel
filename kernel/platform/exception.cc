@@ -1,7 +1,7 @@
 #include "platform/exception.h"
 
 #include <cxx/string.h>
-#include <cxx/util.h>
+#include <cxx/utility.h>
 #include <libkernel/assert.h>
 #include <libkernel/print.h>
 #include <stdint.h>
