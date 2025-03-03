@@ -7,18 +7,18 @@
       // Task to re-run CMake, will remove the build directory
       // ==================================================================== //
       {
-         "label": "(Re)-Configure CMake project",
+         "label": "Re-Configure CMake project",
          "type": "shell",
          "osx": {
             "command": [
-               "rm -rf build && cmake . -B build",
+               "cmake . -B build",
                "-DDEFAULT_BOOTARGS='init=bin/k4/initd logmask=0'",
                // "-DDEFAULT_BOOTARGS='init=bin/tests/ioserver logmask=255'",
             ]
          },
          "linux": {
             "command": [
-               "rm -rf build && cmake . -B build"
+               "cmake . -B build"
             ]
          },
          "options": {
