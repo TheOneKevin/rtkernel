@@ -21,8 +21,14 @@ constexpr TaskName IOServerName = TaskName{"iod"};
 // initd
 //===----------------------------------------------------------------------===//
 
+struct InitOptions {
+   bool clock_server;
+   bool io_server;
+   bool idle;
+};
+
 tid_t GetNameServerTid();
-user::rpc::server& initd_system_start();
+user::rpc::server& initd_system_start(InitOptions options = {true, true, true});
 
 //===----------------------------------------------------------------------===//
 // nsd
