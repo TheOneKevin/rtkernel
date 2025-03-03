@@ -23,6 +23,7 @@
                "-DENABLE_ASSERTS=ON",
                "-DENABLE_LTO=ON",
                "-DOPTLEVEL='-O3'",
+               "-DCACHEMODE='bcache'",
                "-DDEFAULT_BOOTARGS='init=bin/k4/initd logmask=0'",
                "-DLOADER_LOGMASK=1",
                ". -B build"

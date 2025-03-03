@@ -1,0 +1,62 @@
+#include <cxx/hash_map.h>
+#include <user/assert.h>
+#include <user/print.h>
+#include <user/rpc.h>
+
+#include "interface.h"
+
+static user::rpc::server server;
+static cxx::HashMap<int64_t, TestParams> client_params;
+
+TestParams GetTestParams() {
+   tid_t sender_tid = server.sender_tid();
+   auto params = client_params.find((int64_t)sender_tid);
+
+   if (params) {
+      return params->value;
+   } else {
+      return TestParams{
+            .msg_size = -1,
+            .send_first = false,
+            .receiver_tid = tid_t::INVALID,
+            .test_id = -1,
+      };
+   }
+}
+
+int NotifyTestDone(int test_id) {
+   user::print("Test #%d done\r\n", test_id);
+   return 0;
+}
+
+static void run_test(int test_id, int msg_size, bool send_first) {
+   auto sender_tid = user::thread::create(2, "bin/k2-perf/sender");
+   assert(sender_tid != tid_t::INVALID, "Failed to create sender thread");
+   auto receiver_tid = user::thread::create(2, "bin/k2-perf/receiver");
+   assert(receiver_tid != tid_t::INVALID, "Failed to create receiver thread");
+
+   // For both sender and receiver query
+   client_params.insert((int64_t)sender_tid,
+                        TestParams{msg_size, send_first, receiver_tid, test_id});
+   client_params.insert((int64_t)receiver_tid,
+                        TestParams{msg_size, send_first, receiver_tid, test_id});
+
+   user::print("Running Test: Sender = %d, Receiver = %d, MsgSize = %d, SendFirst = %s\r\n",
+               sender_tid, receiver_tid, msg_size, send_first ? "Yes" : "No");
+
+   // Listen for both sender and receiver to get the test params
+   server.listen_once();
+   server.listen_once();
+
+   // Listen for test done
+   server.listen_once();
+}
+
+void main() {
+   server.add_handler<GetTestParams>();
+   server.add_handler<NotifyTestDone>();
+
+   run_test(1, 4, true);
+   run_test(2, 64, true);;
+   run_test(3, 256, true);
+}

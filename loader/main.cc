@@ -156,13 +156,20 @@ void loader_main(void* dtb) {
    for (auto page : LoaderPages) page->flags = 0;
 
    // 7a. Enable paging now
-   auto sctlr = platform::arch::read_sctlr_el1() |
-                // Enable I-Cache
-                (1 << 12) |
-                // Enable D-Cache
-                (1 << 2) |
-                // Enable MMU
-                (1 << 0);
+   uint64_t sctlr = platform::arch::read_sctlr_el1();
+#ifndef DISABLE_I_CACHE
+   libkernel::log("Enabled I cache\r\n");
+   sctlr |= (1 << 12);
+#else
+   libkernel::log("Disabled I cache\r\n");
+#endif
+#ifndef DISABLE_D_CACHE
+   libkernel::log("Enabled D cache\r\n");
+   sctlr |= (1 << 2);
+#else
+   libkernel::log("Disabled D cache\r\n");
+#endif
+   sctlr |= (1 << 0); // Enable MMU
    platform::arch::write_sctlr_el1(sctlr);
    libkernel::log("Hello from paging!\r\n");
    // 7b. Jump into the kernel!
