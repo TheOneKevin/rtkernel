@@ -105,17 +105,14 @@ set(libcxx_private_includes
 ################################################################################
 
 set(libcxxabi_compile_flags
-   ${STANDARD_CXX_FLAGS}
+   ${USER_CXX_FLAGS}
    -Wno-everything
-   -nostdinc++
-   ${ISYSTEM_FLAGS}
+   -fno-lto
 )
 
 set(libcxx_compile_flags
-   ${STANDARD_CXX_FLAGS}
+   ${USER_CXX_FLAGS}
    -Wno-everything
-   -nostdinc++
-   ${ISYSTEM_FLAGS}
 
    -fvisibility-inlines-hidden
    -fvisibility=hidden

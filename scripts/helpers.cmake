@@ -196,14 +196,12 @@ function(add_user_program target_path)
       ${target_name} PRIVATE
       ${STANDARD_LINKER_FLAGS}
       LINKER:-T${CMAKE_CURRENT_SOURCE_DIR}/lib/user/linker.ld
-      LINKER:--eh-frame-hdr
    )
    target_compile_options(
       ${target_name} PRIVATE
-      $<$<COMPILE_LANGUAGE:CXX>:${STANDARD_CXX_FLAGS}>
+      $<$<COMPILE_LANGUAGE:CXX>:${USER_CXX_FLAGS}>
+      # FIXME(kevin): ... do something about this ...
       -mgeneral-regs-only
-      -funwind-tables
-      -fexceptions
    )
    # Link against the mimalloc library
    target_link_libraries(${target_name} mimalloc cxx unwind)

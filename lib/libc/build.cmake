@@ -169,4 +169,4 @@ target_include_directories(c SYSTEM PUBLIC
    "${libc_repo_SOURCE_DIR}/printf/src/"
 )
 target_link_options(c PRIVATE ${STANDARD_LINKER_FLAGS})
-target_compile_options(c PRIVATE ${STANDARD_CXX_FLAGS})
+target_compile_options(c PRIVATE ${USER_CXX_FLAGS})

@@ -4,7 +4,7 @@ PHDRS
    text PT_LOAD FLAGS(5);
    rodata PT_LOAD FLAGS(4);
    data PT_LOAD FLAGS(6);
-   tls PT_TLS PHDRS;
+   tls PT_TLS FLAGS(6);
 }
 
 SECTIONS
@@ -37,6 +37,18 @@ SECTIONS
       __fini_array_end = .;
    } :rodata
 
+   .eh_frame :
+   {
+      __eh_frame_start = .;
+      *(.eh_frame)
+      __eh_frame_end = .;
+   } :rodata
+
+   .gcc_except_table :
+   {
+      *(.gcc_except_table*)
+   } :rodata
+
    . = ALIGN(4K);
 
    .data :
@@ -56,26 +68,7 @@ SECTIONS
    {
       *(.tdata*)
       *(.tbss*)
-   } :data
-
-   .eh_frame_hdr :
-   {
-      __eh_frame_hdr_start = .;
-      *(.eh_frame_hdr*)
-      __eh_frame_hdr_end = .;
-   } :data
-
-   .eh_frame :
-   {
-      __eh_frame_start = .;
-      *(.eh_frame*)
-      __eh_frame_end = .;
-   } :data
-
-   .gcc_except_table :
-   {
-      *(.gcc_except_table*)
-   } :data
+   } :tls
 
    __program_end = .;
 }

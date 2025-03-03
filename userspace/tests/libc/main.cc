@@ -3,6 +3,7 @@
 #include "services/interface.h"
 #include <exception>
 #include <system_error>
+#include <cstdio>
 #include <vector>
 
 using namespace user;
@@ -25,5 +26,6 @@ void main() {
    } catch(...) {
       user::print("Caught exception\r\n");
    }
+   std::printf("We are testing printf capability here\r\n");
    // while (true) server.listen_once();
 }

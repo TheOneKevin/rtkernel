@@ -41,10 +41,12 @@ add_library(
 target_compile_definitions(mimalloc PRIVATE USERSPACE)
 target_compile_definitions(mimalloc PRIVATE MI_MALLOC_OVERRIDE)
 target_include_directories(
-   mimalloc PRIVATE
-   "${mimalloc_repo_SOURCE_DIR}/include"
+   mimalloc
+   PRIVATE
    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/include/"
    "${CMAKE_CURRENT_SOURCE_DIR}/lib"
+   PUBLIC
+   "${mimalloc_repo_SOURCE_DIR}/include"
 )
 target_link_options(
    mimalloc PRIVATE
@@ -52,7 +54,7 @@ target_link_options(
 )
 target_compile_options(
    mimalloc PRIVATE
-   $<$<COMPILE_LANGUAGE:CXX>:${STANDARD_CXX_FLAGS}>
+   $<$<COMPILE_LANGUAGE:CXX>:${USER_CXX_FLAGS}>
    -Wno-c++11-narrowing -Wno-unused-function
    -mcpu=cortex-a72+fp
 )

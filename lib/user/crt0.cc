@@ -4,6 +4,7 @@
 #include "core/constants.h"
 #include <stdio.h>
 #include <mimalloc/mimalloc.h>
+#include <cstring>
 
 namespace platform {
    platform::regs::MemoryMap PeripheralMemoryMap;
@@ -24,8 +25,15 @@ FILE* stdout;
 FILE* stderr;
 static FILE __stdout_obj;
 static FILE __stderr_obj;
+static char env[256];
 
 extern "C" char* getenv(const char* name) { 
+   /*
+   if(!std::strcmp(name, "LIBUNWIND_PRINT_APIS")) return env;
+   if(!std::strcmp(name, "LIBUNWIND_PRINT_UNWINDING")) return env;
+   if(!std::strcmp(name, "LIBUNWIND_PRINT_DWARF")) return env;
+   */
+  (void) env;
    return NULL;
 }
 
@@ -34,7 +42,7 @@ extern "C" void putchar_(char c) {
 }
 
 extern "C" int fflush(FILE* fp) {
-   if(fp != stdout || fp != stderr) return 0;
+   if(fp != stdout && fp != stderr) return 0;
    user::internal::stdout_('\n', nullptr);
    return 0;
 }

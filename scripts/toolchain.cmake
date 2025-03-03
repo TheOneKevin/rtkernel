@@ -64,6 +64,16 @@ set(KERNEL_CXX_FLAGS
    -fno-omit-frame-pointer -fno-stack-protector -mno-red-zone
 )
 
+set(USER_CXX_FLAGS
+   ${STANDARD_CXX_FLAGS}
+   # Enable RTTI and force unwind table emission
+   -funwind-tables
+   -fexceptions
+   -frtti
+   # We should keep the frame pointer for stack traces
+   -fno-omit-frame-pointer
+)
+
 # Configure assembler command to use llvm-mc-*
 string(JOIN " " STANDARD_ASM_FLAGS
    -n --assemble --filetype=obj --triple=aarch64-none-elf

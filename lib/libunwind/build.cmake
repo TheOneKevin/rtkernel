@@ -70,8 +70,8 @@ target_link_options(unwind PRIVATE ${STANDARD_LINKER_FLAGS})
 
 target_compile_options(
    unwind PRIVATE
-   ${STANDARD_CXX_FLAGS}
-   -nostdinc++
+   ${USER_CXX_FLAGS}
+   -fno-lto
    # Private options only when building this library
    -UNDEBUG
    -D_LIBUNWIND_HAS_NO_THREADS

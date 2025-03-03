@@ -28,3 +28,16 @@ index 6e7e5e6..bf10c73 100644
  # define _LIBUNWIND_CONTEXT_SIZE 167
  # define _LIBUNWIND_CURSOR_SIZE 179
  # define _LIBUNWIND_HIGHEST_DWARF_REGISTER 287
+diff --git a/src/config.h b/src/config.h
+index 09bb261..0b6e6a6 100644
+--- a/src/config.h
++++ b/src/config.h
+@@ -45,7 +45,7 @@
+ #else
+   #if defined(__ARM_DWARF_EH__) || !defined(__arm__)
+     #define _LIBUNWIND_SUPPORT_DWARF_UNWIND 1
+-    #define _LIBUNWIND_SUPPORT_DWARF_INDEX 1
++    #undef _LIBUNWIND_SUPPORT_DWARF_INDEX
+   #endif
+ #endif
+ 

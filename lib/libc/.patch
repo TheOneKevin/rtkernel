@@ -24,7 +24,7 @@ index 0000000..82ce1d4
 +#include <printf/printf.h>
 +
 +int fprintf(FILE* __restrict file, const char* __restrict fmt, ...) {
-+   if(file != stdout || file != stderr) return 0;
++   if(file != stdout && file != stderr) return 0;
 +   va_list args;
 +   va_start(args, fmt);
 +   int ret = -1;
