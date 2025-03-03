@@ -7,6 +7,7 @@ file(GLOB SOURCES
    # Include the standard libraries
    ${KERNEL_LIB_SOURCES}
    # Add the kernel code
+   "${CMAKE_CURRENT_LIST_DIR}/cxxabi.cc"
    "${CMAKE_CURRENT_LIST_DIR}/platform/*.cc"
    "${CMAKE_CURRENT_LIST_DIR}/core/*.cc"
    "${CMAKE_CURRENT_LIST_DIR}/platform/vectors.S"
@@ -35,6 +36,6 @@ target_link_options(
 )
 target_compile_options(
    rtkernel PRIVATE
-   $<$<COMPILE_LANGUAGE:CXX>:${STANDARD_CXX_FLAGS}>
+   $<$<COMPILE_LANGUAGE:CXX>:${KERNEL_CXX_FLAGS}>
    -mgeneral-regs-only
 )

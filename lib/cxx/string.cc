@@ -110,6 +110,8 @@ char *cxx::strtok(char *str, const char *delim) {
    return token_start;
 }
 
+#ifndef USERSPACE
+
 // The compiler needs memset and memcpy
 
 extern "C" void *memset(void *ptr, int ch, size_t len) {
@@ -153,6 +155,8 @@ extern "C" void *memmove(void *dest, const void *src, size_t len) {
 
    return dest;
 }
+
+#endif
 
 int cxx::atoi(const char *str) {
    int result = 0;

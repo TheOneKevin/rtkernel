@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#ifndef USERSPACE
+
 /**
  * @brief
  * Wrap the C versions (naked memset/memcpy) as internal in C++
@@ -13,6 +15,9 @@ namespace cxx::internal {
    extern "C" void memcpy(void *dest, const void *src, size_t len);
    extern "C" void *memmove(void *dest, const void *src, size_t len);
 } // namespace cxx::internal
+#else
+#include <string.h>
+#endif
 
 namespace cxx {
    int strcmp(const char *str1, const char *str2);
@@ -46,6 +51,7 @@ namespace cxx {
       return 0;
    }
 
+#ifndef USERSPACE
    static inline void *memset(void *ptr, int ch, size_t len) {
       return internal::memset(ptr, ch, len); // Patch the (private) C versions
    }
@@ -57,4 +63,17 @@ namespace cxx {
    static inline void *memmove(void *dest, const void *src, size_t len) {
       return internal::memmove(dest, src, len); // Patch the (private) C versions
    }
+#else
+   static inline void *memset(void *ptr, int ch, size_t len) {
+      return ::memset(ptr, ch, len); // Patch the (private) C versions
+   }
+
+   static inline void memcpy(void *dest, const void *src, size_t len) {
+      ::memcpy(dest, src, len); // Patch the (private) C versions
+   }
+
+   static inline void *memmove(void *dest, const void *src, size_t len) {
+      return ::memmove(dest, src, len); // Patch the (private) C versions
+   }
+#endif
 } // namespace cxx

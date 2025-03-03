@@ -167,7 +167,7 @@ index a2d01db..1ba5ea8 100644
  
  // Empty page used to initialize the small free pages array
 diff --git a/src/options.c b/src/options.c
-index d7fa666..b80bf76 100644
+index d7fa666..498602b 100644
 --- a/src/options.c
 +++ b/src/options.c
 @@ -210,7 +210,7 @@ mi_decl_nodiscard long mi_option_get(mi_option_t option) {
@@ -197,16 +197,18 @@ index d7fa666..b80bf76 100644
      if (!mi_recurse_enter()) return;
      out = mi_out_get_default(&arg);
      if (prefix != NULL) out(prefix, arg);
-@@ -480,7 +480,7 @@ void _mi_warning_message(const char* fmt, ...) {
+@@ -479,8 +479,9 @@ void _mi_warning_message(const char* fmt, ...) {
+ 
  
  #if MI_DEBUG
++#include <user/print.h>
  void _mi_assert_fail(const char* assertion, const char* fname, unsigned line, const char* func ) {
 -  _mi_fprintf(NULL, NULL, "mimalloc: assertion failed: at \"%s\":%u, %s\n  assertion: \"%s\"\n", fname, line, (func==NULL?"":func), assertion);
 +  user::print("mimalloc: assertion failed: at \"%s\":%u, %s\n  assertion: \"%s\"\n", fname, line, (func==NULL?"":func), assertion);
    abort();
  }
  #endif
-@@ -533,85 +533,3 @@ void _mi_error_message(int err, const char* fmt, ...) {
+@@ -533,85 +534,3 @@ void _mi_error_message(int err, const char* fmt, ...) {
      mi_error_default(err);
    }
  }
@@ -293,7 +295,7 @@ index d7fa666..b80bf76 100644
 -  }
 -}
 diff --git a/src/prim/prim.c b/src/prim/prim.c
-index 2002853f..ba77deb5 100644
+index 2002853..ba77deb 100644
 --- a/src/prim/prim.c
 +++ b/src/prim/prim.c
 @@ -22,7 +22,7 @@ terms of the MIT license. A copy of the license can be found in the file

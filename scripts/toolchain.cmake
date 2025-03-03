@@ -42,21 +42,26 @@ set(CONFIG_USE_PRIVATE_LIBGCC TRUE)
 # Set the compiler target separately since it can avoid cmake to add the flag
 # "-arch arm64" for macOS
 set(CMAKE_CXX_COMPILER_TARGET "aarch64-none-elf")
+set(CMAKE_C_COMPILER_TARGET "aarch64-none-elf")
 
 # Construct compiler flags
 set(STANDARD_CXX_FLAGS
-   # Compile with all the warnings
-   -Wall -Wextra -Werror -Wno-vla-extension
    # Enable freestanding environment
    -ffreestanding -nostdinc++ -nostdlib++
-   # Disable RTTI and C++ Exceptions
-   -fno-rtti -fno-exceptions
-   # Disable general architecture features
-   -fno-omit-frame-pointer -fno-stack-protector -mno-red-zone
    # Extra linking options
    -fno-pie -static
    # Emit and keep debug symbols
    ${DEBUG_FLAGS} ${OPTLEVEL} ${FLTO}
+)
+
+set(KERNEL_CXX_FLAGS
+   ${STANDARD_CXX_FLAGS}
+   # Disable RTTI and C++ Exceptions
+   -fno-rtti -fno-exceptions
+   # Compile with all the warnings
+   -Wall -Wextra -Werror -Wno-vla-extension
+   # Disable general architecture features
+   -fno-omit-frame-pointer -fno-stack-protector -mno-red-zone
 )
 
 # Configure assembler command to use llvm-mc-*

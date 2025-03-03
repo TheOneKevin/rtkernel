@@ -31,6 +31,10 @@ function(info_message)
    message(STATUS "${Blue}${ARGV}${ColourReset}")
 endfunction()
 
+function(lib_message)
+   message(STATUS "${Green}${ARGV}${ColourReset}")
+endfunction()
+
 ################################################################################
 # Detect Clang/LLVM version
 ################################################################################
@@ -192,14 +196,17 @@ function(add_user_program target_path)
       ${target_name} PRIVATE
       ${STANDARD_LINKER_FLAGS}
       LINKER:-T${CMAKE_CURRENT_SOURCE_DIR}/lib/user/linker.ld
+      LINKER:--eh-frame-hdr
    )
    target_compile_options(
       ${target_name} PRIVATE
       $<$<COMPILE_LANGUAGE:CXX>:${STANDARD_CXX_FLAGS}>
       -mgeneral-regs-only
+      -funwind-tables
+      -fexceptions
    )
    # Link against the mimalloc library
-   target_link_libraries(${target_name} mimalloc)
+   target_link_libraries(${target_name} mimalloc cxx unwind)
    # Add this target to our global list
    get_property(targets GLOBAL PROPERTY USER_PROGRAM_TARGETS)
    list(APPEND targets ${target_name})

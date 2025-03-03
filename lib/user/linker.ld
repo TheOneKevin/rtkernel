@@ -58,5 +58,24 @@ SECTIONS
       *(.tbss*)
    } :data
 
+   .eh_frame_hdr :
+   {
+      __eh_frame_hdr_start = .;
+      *(.eh_frame_hdr*)
+      __eh_frame_hdr_end = .;
+   } :data
+
+   .eh_frame :
+   {
+      __eh_frame_start = .;
+      *(.eh_frame*)
+      __eh_frame_end = .;
+   } :data
+
+   .gcc_except_table :
+   {
+      *(.gcc_except_table*)
+   } :data
+
    __program_end = .;
 }
