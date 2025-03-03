@@ -1,5 +1,5 @@
 #include <cxx/string.h>
-#include <cxx/util.h>
+#include <cxx/utility.h>
 #include <stdarg.h>
 #include <stdint.h>
 

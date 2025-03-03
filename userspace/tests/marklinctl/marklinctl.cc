@@ -1,6 +1,7 @@
 #include <user/rpc.h>
 
-#include "cxx/__internal/cstring.h"
+#include <cstring>
+
 #include "services/interface.h"
 
 using namespace user;
@@ -26,7 +27,7 @@ static int my_printf(const char* fmt, ...) {
    return ret;
 }
 
-static void gets(char* out, size_t limit) {
+static void my_gets(char* out, size_t limit) {
    my_printf("> ");
    size_t cpos = 0;
    while (true) {
@@ -39,7 +40,7 @@ static void gets(char* out, size_t limit) {
       } else if (c == '\r' || c == '\n') {
          out[cpos] = 0;
          return;
-      } else if (cxx::isprint(c)) {
+      } else if (std::isprint(c)) {
          if (cpos < limit) {
             iodc.invoke<Putc>(0, c);
             out[cpos++] = c;
@@ -51,7 +52,7 @@ static void gets(char* out, size_t limit) {
 static bool parse_byte(char const* str, uint8_t* out) {
    extern int errno;
    char* p;
-   *out = (uint8_t)cxx::strtol(str, &p, 16);
+   *out = (uint8_t)std::strtol(str, &p, 16);
    if (errno != 0) {
       errno = 0;
       return false;
@@ -74,19 +75,19 @@ static bool parse_command(char* pch) {
       return false;
    }
    char cmd = pch[0];
-   pch = cxx::strtok(pch, " ");
+   pch = std::strtok(pch, " ");
    switch (cmd) {
       // Command format: w N byte byte byte ...
       case 'w': {
          // 1. Parse the "N" parameter
-         pch = cxx::strtok(nullptr, " ");
-         int N = cxx::atoi(pch);
+         pch = std::strtok(nullptr, " ");
+         int N = std::atoi(pch);
          if (N <= 0) return false;
          // 2. Allocate a buffer and parse the bytes
          smart_ptr<uint8_t> tx_buf(N);
          int i;
          for (i = 0; i < N; i++) {
-            pch = cxx::strtok(nullptr, " ");
+            pch = std::strtok(nullptr, " ");
             if (pch == nullptr || !parse_byte(pch, &tx_buf()[i])) return false;
          }
          if (i != N) return false;
@@ -102,8 +103,8 @@ static bool parse_command(char* pch) {
       // Command format: r N
       case 'r': {
          // 1. Parse the "N" parameter
-         pch = cxx::strtok(nullptr, " ");
-         int N = cxx::atoi(pch);
+         pch = std::strtok(nullptr, " ");
+         int N = std::atoi(pch);
          my_printf("Waiting for %d bytes of input, timeout in 1 second.\r\n", N);
          // 2. Grab the characters one at a time
          for (int i = 0; i < N; i++) {
@@ -139,7 +140,7 @@ void main() {
    my_printf("\r\n%s\r\nType ? for help message.\r\n", welcome_text);
    auto buffer = new char[80];
    while (true) {
-      gets(buffer, 80);
+      my_gets(buffer, 80);
       my_printf("\r\n");
       if (!parse_command(buffer)) {
          my_printf("Invalid command.\r\n");

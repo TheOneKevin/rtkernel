@@ -1,6 +1,6 @@
 #include "tar/tar.h"
 
-#include <cxx/util.h>
+#include <cxx/utility.h>
 
 static unsigned parse_octal(char const* octal_size) {
    unsigned size = 0;

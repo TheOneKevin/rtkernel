@@ -201,7 +201,7 @@ function(add_user_program target_path)
       ${target_name} PRIVATE
       $<$<COMPILE_LANGUAGE:CXX>:${USER_CXX_FLAGS}>
       # FIXME(kevin): ... do something about this ...
-      -mgeneral-regs-only
+      # -mgeneral-regs-only
    )
    # Link against the mimalloc library
    target_link_libraries(${target_name} mimalloc cxx unwind)

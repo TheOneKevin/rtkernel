@@ -6,21 +6,21 @@ using namespace user;
 
 rpc::client iodc{tid_t::INVALID};
 
-static void puts(char const* str) {
+static void my_puts(char const* str) {
    while (*str) iodc.invoke<Putc>(0, *str++);
 }
 
-static void gets() {
+static void my_gets() {
    int cpos = 0;
    while (true) {
       auto c = (char)iodc.invoke<Getc>(0);
       if (c == '\b' || c == 127) {
          if (cpos > 0) {
-            puts("\b \033[D");
+            my_puts("\b \033[D");
             cpos--;
          }
       } else if (c == '\r') {
-         puts("\r\n> ");
+         my_puts("\r\n> ");
          cpos = 0;
       } else {
          if (cpos < 80) {
@@ -37,7 +37,7 @@ void main() {
    tid_t iod = nsc.invoke<WhoIs>(TaskName{"iod"});
    user::log("Found IO daemon at: %lld\r\n", iod);
    iodc.set_tid(iod);
-   puts("Hello, World!\r\n");
-   puts("We will now attempt to read from the console.\r\n> ");
-   gets();
+   my_puts("Hello, World!\r\n");
+   my_puts("We will now attempt to read from the console.\r\n> ");
+   my_gets();
 }

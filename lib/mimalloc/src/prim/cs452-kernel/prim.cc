@@ -3,9 +3,9 @@
 #include <stdint.h>
 #include <cxx/units.h>
 #include <user/print.h>
-#include <cxx/util.h>
+#include <cxx/utility.h>
 
-#include "cxx/util.h"
+#include "cxx/utility.h"
 #include "mimalloc.h"
 #include "mimalloc/internal.h"
 #include "platform/platform.h"

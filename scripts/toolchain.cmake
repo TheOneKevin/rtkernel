@@ -72,6 +72,7 @@ set(USER_CXX_FLAGS
    -frtti
    # We should keep the frame pointer for stack traces
    -fno-omit-frame-pointer
+   -mcpu=cortex-a72+fp
 )
 
 # Configure assembler command to use llvm-mc-*
