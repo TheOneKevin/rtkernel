@@ -1,2 +1,11 @@
-add_user_program(init.elf FILES "${CMAKE_CURRENT_LIST_DIR}/main.cc")
-add_user_program(k1_print.elf FILES "${CMAKE_CURRENT_LIST_DIR}/print_thread.cc")
+add_user_program(
+   k1/initd
+   FILES
+   "${CMAKE_CURRENT_LIST_DIR}/initd.cc"
+)
+
+add_user_program(
+   k1/task
+   FILES
+   "${CMAKE_CURRENT_LIST_DIR}/task.cc"
+)
