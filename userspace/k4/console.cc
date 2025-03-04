@@ -42,7 +42,7 @@ static void parse_and_run_cmd() {
    LineBufferBuilder builder{(uint8_t *)&payload.buffer, sizeof(payload.buffer)};
    const char *action = std::strtok(cmd, delim);
 
-   if (cxx::strcmp(action, "tr") == 0) {
+   if (std::strcmp(action, "tr") == 0) {
       char *train_str = std::strtok(nullptr, delim);
       char *speed_str = std::strtok(nullptr, delim);
 
@@ -51,8 +51,8 @@ static void parse_and_run_cmd() {
          goto done;
       }
 
-      int train = cxx::atoi(train_str);
-      int speed = cxx::atoi(speed_str);
+      int train = std::atoi(train_str);
+      int speed = std::atoi(speed_str);
 
       if (train < 0 || train > 255) {
          result_buf_ptr = "Invalid train number";
@@ -65,29 +65,29 @@ static void parse_and_run_cmd() {
       }
 
       train_ctrl.invoke<SetTrainSpeed>((uint8_t)train, (uint8_t)speed);
-      int len = cxx::sprintf(result_buf, "Set train %d speed to %d", train, speed);
+      int len = std::sprintf(result_buf, "Set train %d speed to %d", train, speed);
       result_buf[len] = '\0';
       result_buf_ptr = result_buf;
 
-   } else if (cxx::strcmp(action, "rv") == 0) {
+   } else if (std::strcmp(action, "rv") == 0) {
       char *train_str = std::strtok(nullptr, delim);
       if (!train_str) {
          result_buf_ptr = "Invalid command. Guess you want: rv <train>";
          goto done;
       }
 
-      int train = cxx::atoi(train_str);
+      int train = std::atoi(train_str);
       if (train < 0 || train > 255) {
          result_buf_ptr = "Invalid train number";
          goto done;
       }
 
       train_ctrl.invoke<ReverseTrain>((uint8_t)train);
-      int len = cxx::sprintf(result_buf, "Reversed train %d", train);
+      int len = std::sprintf(result_buf, "Reversed train %d", train);
       result_buf[len] = '\0';
       result_buf_ptr = result_buf;
 
-   } else if (cxx::strcmp(action, "sw") == 0) {
+   } else if (std::strcmp(action, "sw") == 0) {
       char *sw_str = std::strtok(nullptr, delim);
       char *dir_str = std::strtok(nullptr, delim);
 
@@ -96,7 +96,7 @@ static void parse_and_run_cmd() {
          goto done;
       }
 
-      int sw = cxx::atoi(sw_str);
+      int sw = std::atoi(sw_str);
 
       if (sw < 0 || sw > 255) {
          result_buf_ptr = "Invalid switch number";
@@ -108,18 +108,18 @@ static void parse_and_run_cmd() {
          dir_str[0] -= 32;
       }
 
-      if (cxx::strlen(dir_str) != 1 || (dir_str[0] != 'S' && dir_str[0] != 'C')) {
+      if (std::strlen(dir_str) != 1 || (dir_str[0] != 'S' && dir_str[0] != 'C')) {
          result_buf_ptr = "Invalid direction. Must be 'S' or 'C'";
          goto done;
       }
 
       train_ctrl.invoke<SetSwitch>((uint8_t)sw, dir_str[0]);
-      int len = cxx::sprintf(result_buf, "Set switch %d to %c", sw, dir_str[0]);
+      int len = std::sprintf(result_buf, "Set switch %d to %c", sw, dir_str[0]);
       result_buf[len] = '\0';
       result_buf_ptr = result_buf;
       update_switch(sw, dir_str[0]);
 
-   } else if (cxx::strcmp(action, "stop") == 0) {
+   } else if (std::strcmp(action, "stop") == 0) {
       train_ctrl.invoke<Stop>();
       result_buf_ptr = "Stopped all trains";
 
@@ -141,9 +141,15 @@ done:
 static void process_cmd() {
    DisplayPayload payload{.buffer{}};
    LineBufferBuilder builder{(uint8_t *)&payload.buffer, sizeof(payload.buffer)};
-   Point cur_cursor_pos = cmd_left_coords;
-   int prompt_max_len = cmd_right_coords.col - cmd_left_coords.col - 1;
+   Point cursor_pos = cmd_left_coords;
    bool do_parse = false;
+
+   // Fake a curosr
+   builder.moveCursor(cursor_pos);
+   builder.add('_');
+   builder.finalize();
+   display.invoke<NotifyDisplay>(payload);
+   builder.reset();
 
    while (true) {
       char ch = io_server.invoke<Getc>(CONSOLE);
@@ -158,20 +164,25 @@ static void process_cmd() {
          builder.clearLine();
          builder.moveCursor(cmd_right_coords);
          builder.add('|');
-         cur_cursor_pos = cmd_left_coords;
+         cursor_pos = cmd_left_coords;
          do_parse = true;
 
       } else if (is_delete(ch) && cmd_buffer_idx > 0) {
          cmd_buffer[--cmd_buffer_idx] = '\0';
-         builder.moveCursor(cur_cursor_pos);
-         builder.add("\b ");
-         cur_cursor_pos.col--;
+         builder.moveCursor(cursor_pos);
+         builder.add(" \b\b_");
+         cursor_pos.col--;
 
-      } else if (cxx::isprint(ch) && cmd_buffer_idx < prompt_max_len) {
+      } else if (std::isprint(ch) && cursor_pos.col < cmd_right_coords.col - 1) {
          cmd_buffer[cmd_buffer_idx++] = ch;
-         builder.moveCursor(cur_cursor_pos);
+         builder.moveCursor(cursor_pos);
          builder.add(ch);
-         cur_cursor_pos.col++;
+         cursor_pos.col++;
+
+         // Only show the fake cursor when we don't reach the end
+         if (cursor_pos.col < cmd_right_coords.col - 1) {
+            builder.add('_');
+         }
 
       } else {
          continue;
