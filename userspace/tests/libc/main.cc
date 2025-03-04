@@ -19,7 +19,7 @@ void* operator new(std::size_t sz){
 }
 
 void main() {
-   // auto& server = initd_system_start();
+   // auto& server = InitdSystemStart();
    std::vector<int> list_of_ints;
    list_of_ints.push_back(1);
    list_of_ints.push_back(2);
