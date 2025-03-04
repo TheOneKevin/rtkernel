@@ -14,13 +14,12 @@ struct ServiceInfo {
    ServiceInfo(tid_t id = tid_t::INVALID) : service_id{id}, blocked_tasks{} {}
 };
 
-static rpc::server server{};
 static std::unordered_map<std::string, ServiceInfo> name_to_tid{};
 
 int RegisterAs(TaskName name) {
    std::string str_name{name.name};
    auto task = name_to_tid.find(str_name);
-   const auto svc_id = server.sender_tid();
+   const auto svc_id = rpc::server().sender_tid();
    if (task != name_to_tid.end()) {
       auto& val = task->second;
       // 1. Task already exists. Error out.
@@ -39,7 +38,7 @@ int RegisterAs(TaskName name) {
       // 3. Task DNE in the hash map at all. Create it.
       name_to_tid[str_name] = ServiceInfo(svc_id);
    }
-   user::log("Nameserver registered %s = %ld\r\n", name.name, server.sender_tid());
+   user::log("Nameserver registered %s = %ld\r\n", name.name, rpc::server().sender_tid());
    return 0;
 }
 
@@ -53,15 +52,15 @@ tid_t WhoIs(TaskName name) {
    //    Otherwise, return the found task immediately.
    auto& task = name_to_tid[str_name];
    if (task.service_id == tid_t::INVALID) {
-      task.blocked_tasks.push_back(server.sender_tid());
+      task.blocked_tasks.push_back(rpc::server().sender_tid());
    } else {
-      rpc::defer_reply<tid_t>(server.sender_tid(), (tid_t)task.service_id);
+      rpc::defer_reply<tid_t>(rpc::server().sender_tid(), (tid_t)task.service_id);
    }
    return tid_t::INVALID;
 }
 
 void main() {
-   server.add_handler<RegisterAs>();
-   server.add_handler<WhoIs>(true);
-   while (true) server.listen_once();
+   rpc::server().add_handler<RegisterAs>();
+   rpc::server().add_handler<WhoIs>(true);
+   while (true) rpc::server().listen_once();
 }

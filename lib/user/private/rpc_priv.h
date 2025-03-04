@@ -1,3 +1,5 @@
+#pragma once
+
 #include <utility>
 
 #include "user/private/type_name.h"

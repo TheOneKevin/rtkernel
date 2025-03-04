@@ -2,6 +2,9 @@
 
 #include "services/interface.h"
 
+constexpr TaskName DisplayName{"display"};
+constexpr TaskName TrainCtrlName{"train_ctrl"};
+
 //===----------------------------------------------------------------------===//
 // display
 //===----------------------------------------------------------------------===//
@@ -10,15 +13,11 @@ struct DisplayPayload {
    char buffer[128];
 };
 
-constexpr TaskName DisplayName{"display"};
-
-int NotifyDisplay(DisplayPayload message);
+int NotifyDisplay(DisplayPayload payload);
 
 //===----------------------------------------------------------------------===//
 // train_ctrl
 //===----------------------------------------------------------------------===//
-
-constexpr TaskName TrainCtrlName{"train_ctrl"};
 
 int SetTrainSpeed(uint8_t train, uint8_t speed);
 int ReverseTrain(uint8_t train);

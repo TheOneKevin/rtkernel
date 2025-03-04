@@ -31,7 +31,7 @@ static const char initial_screen_buffer[] =
       "+-[Time]-----------------------------------------------------------------------+\r\n"
       "| Idle time:                                                                   |\r\n"
       "| Uptime (mm:ss:ds):                                                           |\r\n"
-      "+-[Command Prompt]------------------------------+------------------------------+\r\n"
+      "+-[Command Prompt]-------------------------------------------------------------+\r\n"
       "| Type your command below:                                                     |\r\n"
       "| ChooChoo>                                                                    |\r\n"
       "|                                                                              |\r\n"

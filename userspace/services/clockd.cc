@@ -14,7 +14,6 @@ struct TasksToDelay : cxx::IntrusiveListNode<TasksToDelay> {
    uint64_t wakeup_time;
 };
 
-static rpc::server server{};
 static bool initialized = false;
 static uint64_t start_time_us = 0;
 static uint64_t cur_time_us = 0;
@@ -27,7 +26,7 @@ int Time() {
 
 int Delay(int ticks) {
    auto task = new TasksToDelay{
-         .id = server.sender_tid(),
+         .id = rpc::server().sender_tid(),
          .wakeup_time = cur_time_us + ticks * (uint64_t)TickLength,
    };
    task_queue.push_back(task);
@@ -36,7 +35,7 @@ int Delay(int ticks) {
 
 int DelayUntil(int absolute_time) {
    auto task = new TasksToDelay{
-         .id = server.sender_tid(),
+         .id = rpc::server().sender_tid(),
          .wakeup_time = (uint64_t)(absolute_time * (uint64_t)TickLength),
    };
    task_queue.push_back(task);
@@ -77,14 +76,14 @@ void main() {
    assert(clock_notifier_tid != tid_t::INVALID, "Failed to create clock notifier");
 
    // Add handlers for RPC server
-   server.add_handler<Time>();
-   server.add_handler<Delay>(true);
-   server.add_handler<DelayUntil>(true);
-   server.add_handler<UpdateTime>();
+   rpc::server().add_handler<Time>();
+   rpc::server().add_handler<Delay>(true);
+   rpc::server().add_handler<DelayUntil>(true);
+   rpc::server().add_handler<UpdateTime>();
 
    // Listen for 1 update from the clock notifier, before making self visible
-   server.listen_once();
+   rpc::server().listen_once();
    rpc::client{id}.invoke<RegisterAs>(TaskName{"clockd"});
 
-   while (true) server.listen_once();
+   while (true) rpc::server().listen_once();
 }

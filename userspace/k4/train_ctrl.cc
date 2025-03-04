@@ -1,11 +1,12 @@
-#include <cxx/hash_map.h>
+#include <unordered_map>
 
 #include "interface.h"
 
 using namespace user;
 
+static rpc::client clock_server{tid_t::INVALID};
 static rpc::client io_server{tid_t::INVALID};
-static cxx::HashMap<uint8_t, uint8_t> train_speeds;
+static std::unordered_map<uint8_t, uint8_t> train_speeds;
 
 int SetTrainSpeed(uint8_t train, uint8_t speed) {
    // Always turn on the light
@@ -14,7 +15,7 @@ int SetTrainSpeed(uint8_t train, uint8_t speed) {
    // Set the speed and save it
    io_server.invoke<Putc>(MARKLIN, (char)speed);
    io_server.invoke<Putc>(MARKLIN, (char)train);
-   train_speeds.insert(train, speed);
+   train_speeds[train] = speed;
 
    // Send go signal
    io_server.invoke<Putc>(MARKLIN, (char)96);
@@ -26,6 +27,7 @@ int ReverseTrain(uint8_t train) {
    // Set the train speed to 0 first (16 since light is on)
    io_server.invoke<Putc>(MARKLIN, (char)16);
    io_server.invoke<Putc>(MARKLIN, (char)train);
+   clock_server.invoke<Delay>(300);
 
    // Reverse the train
    io_server.invoke<Putc>(MARKLIN, (char)15);
@@ -33,7 +35,7 @@ int ReverseTrain(uint8_t train) {
 
    // Restore the original speed
    auto node = train_speeds.find(train);
-   uint8_t speed = node ? node->value : 0;
+   uint8_t speed = (node == train_speeds.end()) ? 0 : node->second;
    io_server.invoke<Putc>(MARKLIN, (char)speed);
    io_server.invoke<Putc>(MARKLIN, (char)train);
 
@@ -44,7 +46,7 @@ int ReverseTrain(uint8_t train) {
 }
 
 int SetSwitch(uint8_t sw, char direction) {
-   char dir = (direction == 'S') ? 33  : 34;
+   char dir = (direction == 'S') ? 33 : 34;
 
    // change the switch direction
    io_server.invoke<Putc>(MARKLIN, dir);
@@ -63,11 +65,10 @@ int Stop() {
 }
 
 void main() {
-   rpc::server server;
-   server.add_handler<SetTrainSpeed>();
-   server.add_handler<ReverseTrain>();
-   server.add_handler<SetSwitch>();
-   server.add_handler<Stop>();
+   rpc::server().add_handler<SetTrainSpeed>();
+   rpc::server().add_handler<ReverseTrain>();
+   rpc::server().add_handler<SetSwitch>();
+   rpc::server().add_handler<Stop>();
 
    // Get name server from initd and register itself
    tid_t init_tid = thread::get_parent_tid();
@@ -75,9 +76,13 @@ void main() {
    rpc::client name_server{ns_tid};
    name_server.invoke<RegisterAs>(TrainCtrlName);
 
+   // Get clock server from the name server
+   tid_t clock_tid = name_server.invoke<WhoIs>(ClockServerName);
+   clock_server.set_tid(clock_tid);
+
    // Get IO server from the name server
    tid_t io_tid = name_server.invoke<WhoIs>(IOServerName);
    io_server.set_tid(io_tid);
 
-   while (true) server.listen_once();
+   while (true) rpc::server().listen_once();
 }

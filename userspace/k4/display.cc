@@ -1,12 +1,9 @@
-#include <cxx/utility.h>
-
 #include "interface.h"
 #include "ui_data.h"
 
 using namespace user;
 
 static rpc::client io_server{tid_t::INVALID};
-static rpc::server server;
 
 static void _print_fn(char c, char**) { io_server.invoke<Putc>(0, c); }
 
@@ -25,7 +22,7 @@ int NotifyDisplay(DisplayPayload payload) {
 }
 
 void main() {
-   server.add_handler<NotifyDisplay>();
+   rpc::server().add_handler<NotifyDisplay>();
 
    // Get name server from initd and register itself
    tid_t init_tid = thread::get_parent_tid();
@@ -40,5 +37,5 @@ void main() {
    // Draw the track UI
    my_printf(initial_screen_buffer);
 
-   while (true) server.listen_once();
+   while (true) rpc::server().listen_once();
 }

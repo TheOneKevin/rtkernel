@@ -24,6 +24,6 @@ add_user_program(
 )
 
 add_user_program(
-   system/idle
-   FILES "${CMAKE_CURRENT_LIST_DIR}/idle.cc"
+   system/idled
+   FILES "${CMAKE_CURRENT_LIST_DIR}/idled.cc"
 )

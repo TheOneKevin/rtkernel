@@ -18,11 +18,10 @@ uint64_t reply(uint64_t data) { return data; }
 void main() {
    auto pid = user::thread::get_parent_tid();
    if ((int64_t)pid < 0) {
-      user::rpc::server server{};
-      server.add_handler<reply>();
+      user::rpc::server().add_handler<reply>();
       auto id = user::thread::create(2, "bin/tests/rpcperf");
       assert(id != tid_t::INVALID);
-      while (true) server.listen_once();
+      while (true) user::rpc::server().listen_once();
    } else {
       auto tid = user::thread::get_parent_tid();
       user::rpc::client client{tid};

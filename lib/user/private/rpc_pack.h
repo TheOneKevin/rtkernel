@@ -7,7 +7,7 @@
 namespace user::rpc {
 
    class client;
-   class server;
+   class _server_impl;
 
    /**
     * @brief Custom type that degenerates to `size_t` but with a custom
@@ -28,7 +28,7 @@ namespace user::rpc {
 
    class MessageStream {
    private:
-      friend server;
+      friend _server_impl;
       friend client;
       MessageStream(uint8_t* buffer, size_t capacity)
             : buffer_{buffer}, size_{0}, capacity_{capacity}, is_dynamic_{false} {}

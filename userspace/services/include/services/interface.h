@@ -1,10 +1,6 @@
 #pragma once
 
-#include <core/constants.h>
-#include <cxx/units.h>
 #include <user/rpc.h>
-
-#include "user/syscalls.h"
 
 struct TaskName {
    char name[32];
@@ -21,8 +17,14 @@ constexpr TaskName IOServerName = TaskName{"iod"};
 // initd
 //===----------------------------------------------------------------------===//
 
+struct InitOptions {
+   bool clock_server = true;
+   bool io_server = true;
+   bool idle = true;
+};
+
 tid_t GetNameServerTid();
-user::rpc::server& initd_system_start();
+tid_t InitdSystemStart(InitOptions options = {});
 
 //===----------------------------------------------------------------------===//
 // nsd
