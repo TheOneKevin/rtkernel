@@ -150,6 +150,9 @@ static void process_cmd() {
       char ch = io_server.invoke<Getc>(CONSOLE);
 
       if (ch == '\r' || ch == '\n') {
+         // Ignore empty command
+         if (cmd_buffer_idx == 0) continue;
+
          cmd_buffer[cmd_buffer_idx] = '\0';
          cmd_buffer_idx = 0;
          builder.moveCursor(cmd_left_coords);

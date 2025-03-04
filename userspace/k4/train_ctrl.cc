@@ -4,6 +4,7 @@
 
 using namespace user;
 
+static rpc::client clock_server{tid_t::INVALID};
 static rpc::client io_server{tid_t::INVALID};
 static cxx::HashMap<uint8_t, uint8_t> train_speeds;
 
@@ -26,6 +27,7 @@ int ReverseTrain(uint8_t train) {
    // Set the train speed to 0 first (16 since light is on)
    io_server.invoke<Putc>(MARKLIN, (char)16);
    io_server.invoke<Putc>(MARKLIN, (char)train);
+   clock_server.invoke<Delay>(300);
 
    // Reverse the train
    io_server.invoke<Putc>(MARKLIN, (char)15);
@@ -73,6 +75,10 @@ void main() {
    tid_t ns_tid = rpc::client{init_tid}.invoke<GetNameServerTid>();
    rpc::client name_server{ns_tid};
    name_server.invoke<RegisterAs>(TrainCtrlName);
+
+   // Get clock server from the name server
+   tid_t clock_tid = name_server.invoke<WhoIs>(ClockServerName);
+   clock_server.set_tid(clock_tid);
 
    // Get IO server from the name server
    tid_t io_tid = name_server.invoke<WhoIs>(IOServerName);
