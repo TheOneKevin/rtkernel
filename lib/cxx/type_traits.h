@@ -16,6 +16,12 @@ namespace cxx {
    template <class _Tp, class _Up>
    inline constexpr bool is_same_v = __is_same(_Tp, _Up);
 
+   template <class T, class U>
+   concept __same_as_impl = cxx::is_same<T, U>::value;
+
+   template <class T, class U>
+   concept same_as = __same_as_impl<T, U> && __same_as_impl<U, T>;
+
    /*===-------------------------------------------------------------------===*/
    // is_constructible
 

@@ -1,6 +1,6 @@
 #include <cxx/string.h>
 #include <cxx/units.h>
-#include <cxx/util.h>
+#include <cxx/utility.h>
 #include <elf/elf.h>
 #include <libkernel/print.h>
 #include <tar/tar.h>

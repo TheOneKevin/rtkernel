@@ -1,9 +1,12 @@
-#include <platform/platform.h>
+#include <stdio.h>
 #include <user/print.h>
-#include <user/thread.h>
 #include <user/rpc.h>
+#include <user/thread.h>
+
+#include <cstring>
 
 #include "core/constants.h"
+#include "platform/platform.h"
 
 namespace platform {
    platform::regs::MemoryMap PeripheralMemoryMap;
@@ -20,21 +23,55 @@ namespace user::internal {
    char* out_buf_ptr;
 } // namespace user::internal
 
+FILE* stdout;
+FILE* stderr;
+static FILE __stdout_obj;
+static FILE __stderr_obj;
+static char env[256];
+
+extern "C" char* getenv(const char* name) {
+   /*
+   if(!std::strcmp(name, "LIBUNWIND_PRINT_APIS")) return env;
+   if(!std::strcmp(name, "LIBUNWIND_PRINT_UNWINDING")) return env;
+   if(!std::strcmp(name, "LIBUNWIND_PRINT_DWARF")) return env;
+   */
+   (void)env;
+   return NULL;
+}
+
+extern "C" void putchar_(char c) { user::internal::stdout_(c, nullptr); }
+
+extern "C" int fflush(FILE* fp) {
+   if (fp != stdout && fp != stderr) return 0;
+   user::internal::stdout_('\n', nullptr);
+   return 0;
+}
+
+extern "C" void _Exit(int ec) {
+   if (ec != 0) {
+      user::print("Exiting with error code %d\r\n", ec);
+   }
+   user::thread::exit();
+}
+
 user::rpc::_server_impl& user::rpc::server() {
    static rpc::_server_impl global_server{};
    return global_server;
 }
 
-extern "C" [[noreturn]] void _start(void) {
+extern "C" [[noreturn]]
+void _start(void) {
+   stdout = &__stdout_obj;
+   stderr = &__stderr_obj;
    // Initialize the I/O buffers before anything else
    cxx::memset(user::internal::stream_buffer, 0, user::internal::PrintBufferSize);
    user::internal::out_buf_ptr = user::internal::stream_buffer;
    // Run .init_array
    uint64_t ctor_start_addr = reinterpret_cast<uint64_t>(&__init_array_start);
    uint64_t ctor_end_addr = reinterpret_cast<uint64_t>(&__init_array_end);
-   for(auto p = ctor_start_addr; p < ctor_end_addr; p += sizeof(void*)) {
+   for (auto p = ctor_start_addr; p < ctor_end_addr; p += sizeof(void*)) {
       uint64_t fn_addr = *reinterpret_cast<uint64_t*>(p);
-      reinterpret_cast<void(*)()>(fn_addr)();
+      reinterpret_cast<void (*)()>(fn_addr)();
    }
    // Set up userspace heap
    __program_segment_end = core::UserHeapRange.start;

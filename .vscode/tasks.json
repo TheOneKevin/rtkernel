@@ -7,40 +7,21 @@
       // Task to re-run CMake, will remove the build directory
       // ==================================================================== //
       {
-         "label": "(Re)-Configure CMake project",
+         "label": "Re-Configure CMake project",
          "type": "shell",
          "osx": {
             "command": [
-               "rm -rf build &&",
-               "cmake",
-               "-DCMAKE_C_COMPILER=/opt/homebrew/opt/llvm@17/bin/clang",
-               "-DCMAKE_CXX_COMPILER=/opt/homebrew/opt/llvm@17/bin/clang++",
-               "-DCMAKE_ASM_COMPILER=/opt/homebrew/opt/llvm@17/bin/llvm-mc",
-               "-DMY_OBJCOPY_EXEC_PATH=/opt/homebrew/opt/llvm@17/bin/llvm-objcopy",
-               "-DENABLE_LOGS=ON",
+               "cmake . -B build",
                "-DENABLE_USER_LOGS=OFF",
+               "-DENABLE_O3=ON",
+               "-DENABLE_DEBUG=OFF",
                "-DENABLE_UART3_DEBUG=OFF",
-               "-DENABLE_ASSERTS=ON",
-               "-DENABLE_LTO=ON",
-               "-DOPTLEVEL='-O3'",
-               "-DCACHEMODE='bcache'",
                "-DDEFAULT_BOOTARGS='init=bin/k4/initd logmask=0'",
-               "-DLOADER_LOGMASK=1",
-               ". -B build"
             ]
          },
          "linux": {
             "command": [
-               "rm -rf build &&",
-               "cmake",
-               "-DCMAKE_C_COMPILER=/usr/bin/clang-17",
-               "-DCMAKE_CXX_COMPILER=/usr/bin/clang++-17",
-               "-DCMAKE_ASM_COMPILER=/usr/bin/llvm-mc-17",
-               "-DMY_OBJCOPY_EXEC_PATH=/usr/bin/llvm-objcopy-17",
-               "-DENABLE_ASSERTS=ON",
-               "-DENABLE_LOGS=ON",
-               "-DOPTLEVEL='-Og'",
-               " . -B build"
+               "cmake . -B build"
             ]
          },
          "options": {
@@ -57,11 +38,11 @@
          "osx": {
             "command": [
                "PATH=/opt/homebrew/opt/gnu-tar/libexec/gnubin:$PATH &&",
-               "make -C build -j16 --no-print-directory"
+               "make -C build -j24 --no-print-directory"
             ]
          },
          "linux": {
-            "command": "make -C build -j16 --no-print-directory"
+            "command": "make -C build -j24 --no-print-directory"
          },
          "options": {
             "cwd": "${workspaceFolder}"

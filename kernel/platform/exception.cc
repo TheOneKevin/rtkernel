@@ -1,7 +1,7 @@
 #include "platform/exception.h"
 
 #include <cxx/string.h>
-#include <cxx/util.h>
+#include <cxx/utility.h>
 #include <libkernel/assert.h>
 #include <libkernel/print.h>
 #include <stdint.h>
@@ -79,8 +79,10 @@ static uint64_t dump_table_value(uint64_t va, int level) {
 
    // 2. Check VA and grab all the table addresses via recursive mappings.
    // Note: Some of these tables (except L0) may not even exist yet, so be careful.
-   if (!(prefix == 0 || prefix == 0xFFFF))
+   if (!(prefix == 0 || prefix == 0xFFFF)) {
       libkernel::log(LL::ERROR, "The given virtual address is non-canonical!\r\n");
+      return 0;
+   }
    auto l0 = reinterpret_cast<uint64_t*>(idx_to_va(prefix, 511, 511, 511, 511));
    auto l1 = reinterpret_cast<uint64_t*>(idx_to_va(prefix, 511, 511, 511, l0idx));
    auto l2 = reinterpret_cast<uint64_t*>(idx_to_va(prefix, 511, 511, l0idx, l1idx));

@@ -1,0 +1,88 @@
+lib_message("Cloning the libc repository...")
+
+# Clone the repository and make the directory available
+FetchContent_Declare(
+   libc_repo
+   GIT_REPOSITORY https://github.com/embeddedartistry/libc.git
+   GIT_TAG ca1324c2488cc2ca310243bdce705cb107766a56
+   GIT_SUBMODULES openlibm printf
+   GIT_SUBMODULES_RECURSE OFF
+   EXCLUDE_FROM_ALL
+)
+FetchContent_GetProperties(libc_repo)
+if(NOT libc_repo_POPULATED)
+   FetchContent_Populate(libc_repo)
+endif()
+
+# Apply patch
+lib_message("Applying patches...")
+execute_process(
+   COMMAND git apply ${CMAKE_CURRENT_LIST_DIR}/.patch
+   WORKING_DIRECTORY ${libc_repo_SOURCE_DIR}
+)
+
+################################################################################
+# Define the target + Manually add the sources
+################################################################################
+
+file(
+   GLOB LIBC_GLOB_SOURCES
+   "${libc_repo_SOURCE_DIR}/src/ctype/*.c"
+   "${libc_repo_SOURCE_DIR}/src/stdlib/*.c"
+   "${libc_repo_SOURCE_DIR}/src/stdio/*.c"
+   "${libc_repo_SOURCE_DIR}/src/string/*.c"
+   "${libc_repo_SOURCE_DIR}/src/wchar/*.c"
+   "${libc_repo_SOURCE_DIR}/openlibm/src/s_*.c"
+)
+list(REMOVE_ITEM LIBC_GLOB_SOURCES "${libc_repo_SOURCE_DIR}/openlibm/src/s_atanl.c")
+list(REMOVE_ITEM LIBC_GLOB_SOURCES "${libc_repo_SOURCE_DIR}/src/stdio/putchar_native.c")
+list(REMOVE_ITEM LIBC_GLOB_SOURCES "${libc_repo_SOURCE_DIR}/src/stdio/putchar.c")
+
+add_library(c STATIC
+
+   "${libc_repo_SOURCE_DIR}/printf/src/printf/printf.c"
+
+   "${libc_repo_SOURCE_DIR}/arch/aarch64/src/__aeabi_atexit.c"
+
+   "${libc_repo_SOURCE_DIR}/src/crt/_Exit.c"
+   "${libc_repo_SOURCE_DIR}/src/crt/abort.c"
+   "${libc_repo_SOURCE_DIR}/src/crt/at_exit.c"
+   "${libc_repo_SOURCE_DIR}/src/crt/at_quick_exit.c"
+   "${libc_repo_SOURCE_DIR}/src/crt/crt.c"
+   "${libc_repo_SOURCE_DIR}/src/crt/cxa_atexit.c"
+   "${libc_repo_SOURCE_DIR}/src/crt/exit.c"
+   "${libc_repo_SOURCE_DIR}/src/crt/quick_exit.c"
+
+   "${libc_repo_SOURCE_DIR}/src/assert/assert.c"
+   "${libc_repo_SOURCE_DIR}/src/locale/langinfo.c"
+   "${libc_repo_SOURCE_DIR}/src/stdio/fprintf.c"
+
+   "${libc_repo_SOURCE_DIR}/src/support/fls.c"
+   "${libc_repo_SOURCE_DIR}/src/support/flsl.c"
+   "${libc_repo_SOURCE_DIR}/src/support/flsll.c"
+
+   "${libc_repo_SOURCE_DIR}/openlibm/aarch64/fenv.c"
+
+   ${LIBC_GLOB_SOURCES}
+)
+
+################################################################################
+# Expose any compile definitions + system headers
+################################################################################
+
+target_compile_definitions(
+   c
+   PRIVATE USERSPACE
+   PRIVATE __BSD_VISIBLE=1
+   PUBLIC PRINTF_ALIAS_STANDARD_FUNCTION_NAMES_HARD=1
+)
+
+target_include_directories(c SYSTEM PUBLIC
+   "${libc_repo_SOURCE_DIR}/include"
+   "${libc_repo_SOURCE_DIR}/arch/aarch64/include"
+   "${libc_repo_SOURCE_DIR}/openlibm/include"
+   "${libc_repo_SOURCE_DIR}/openlibm/src"
+   "${libc_repo_SOURCE_DIR}/printf/src/"
+)
+target_link_options(c PRIVATE ${STANDARD_LINKER_FLAGS})
+target_compile_options(c PRIVATE ${USER_CXX_FLAGS} -Wno-everything)

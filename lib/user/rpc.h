@@ -1,10 +1,10 @@
 #pragma once
 
-#include <cxx/hash_map.h>
 #include <mimalloc/mimalloc.h>
-#include <user/print.h>
 
-#include "cxx/__internal/tuple.h"
+#include <unordered_map>
+
+#include "user/print.h"
 #include "user/private/rpc_pack.h"
 #include "user/private/rpc_priv.h"
 #include "user/syscalls.h"
@@ -31,7 +31,7 @@ namespace user::rpc {
       template <auto Function, typename... Args>
          requires user::internal::is_function_pointer<Function>
       decltype(auto) invoke(Args&&... args) {
-         using namespace cxx;
+         using namespace std;
          using namespace user::internal;
 
          // 1. Do validation on Function and args
@@ -104,25 +104,24 @@ namespace user::rpc {
          constexpr auto func_hash = _hash_sv_cv(func_name);
 
          // 2. Add the handler to the hashmap if it doesn't exist
-         if (handlers_.find(func_hash) != nullptr) {
+         if (handlers_.find(func_hash) != handlers_.end()) {
             user::log("Handler for function %s # %llX already exists!\r\n", func_name.data(),
                       func_hash);
             assert(false);
          }
          user::log("Registering handler for function %s # %llX\r\n", func_name.data(), func_hash);
-         handlers_.insert(func_hash,
-                          cxx::pair<handler_t, bool>(_handler_wrapper<Function>, deferred));
+         handlers_[func_hash] = std::pair<handler_t, bool>(_handler_wrapper<Function>, deferred);
 
          // 3. Find the size of the function parameter buffer
          using Traits = function_traits<decltype(Function)>;
          using ArgsTuple = typename Traits::args_tuple;
          constexpr auto size = internal::msg_size_from_args<ArgsTuple>(
-               cxx::make_index_sequence<cxx::tuple_size_v<ArgsTuple>>{});
+               std::make_index_sequence<std::tuple_size_v<ArgsTuple>>{});
          assert(size != msg_size_t::dynamic_size, "Cannot handle dynamic size parameters yet!");
 
          // 4. Update the maximum parameter buffer size, keeping note that
          // the function hash takes up an entire `size_t` bytes at the start.
-         max_param_size_ = cxx::max(max_param_size_, size_t(size) + sizeof(size_t));
+         max_param_size_ = std::max(max_param_size_, size_t(size) + sizeof(size_t));
       }
 
       void listen_once() {
@@ -146,15 +145,16 @@ namespace user::rpc {
 
          // 4. Find the handler and call it_server
          auto handler = handlers_.find(func_hash);
-         if (handler == nullptr) {
+         if (handler == handlers_.end()) {
             user::log("Handler for function %llX not found!\r\n", func_hash);
             assert(false);
          }
+         const auto [fn, is_deferred] = handler->second;
          sender_tid_ = sender_id;
-         auto result = handler->value.first(sender_id, handler->value.second, message);
+         auto result = fn(sender_id, is_deferred, message);
          sender_tid_ = tid_t::INVALID;
          assert(result >= 0, "Reply failed");
-         if(buf_cap_ < message.capacity()) {
+         if (buf_cap_ < message.capacity()) {
             max_param_size_ = message.capacity();
          }
          // FIXME(kevin): Check if the message replied was truncated
@@ -165,7 +165,7 @@ namespace user::rpc {
       auto sender_tid() const { return sender_tid_; }
 
    private:
-      cxx::HashMap<size_t, cxx::pair<handler_t, bool>> handlers_;
+      std::unordered_map<size_t, std::pair<handler_t, bool>> handlers_;
       /// @brief Maximum message size
       size_t max_param_size_;
       /// @brief Capacity of the buffer

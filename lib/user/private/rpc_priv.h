@@ -1,10 +1,6 @@
 #pragma once
 
-#include <cxx/array.h>
-#include <cxx/string_view.h>
-#include <cxx/type_traits.h>
-#include <cxx/utility.h>
-#include <stddef.h>
+#include <utility>
 
 #include "user/private/type_name.h"
 #include "user/private/rpc_pack.h"
@@ -40,7 +36,7 @@ namespace user::rpc {
 namespace user::internal {
    // Type trait to check if types are compatible (can be converted)
    template <typename From, typename To>
-   using is_compatible = cxx::is_convertible<cxx::remove_cvref_t<From>, cxx::remove_cvref_t<To>>;
+   using is_compatible = std::is_convertible<std::remove_cvref_t<From>, std::remove_cvref_t<To>>;
 
    // Primary template for function traits
    template <typename T>
@@ -50,11 +46,11 @@ namespace user::internal {
    template <typename R, typename... Args>
    struct function_traits<R (*)(Args...)> {
       using return_type = R;
-      using args_tuple = cxx::tuple<Args...>;
+      using args_tuple = std::tuple<Args...>;
       static constexpr size_t arity = sizeof...(Args);
 
       template <size_t N>
-      using arg_type = cxx::tuple_element_t<N, args_tuple>;
+      using arg_type = std::tuple_element_t<N, args_tuple>;
    };
 
    // Specialization for member functions
@@ -67,28 +63,28 @@ namespace user::internal {
 
    // Helper to check if all argument types are compatible
    template <typename U, typename V, size_t... I>
-   constexpr bool are_args_compatible_impl(cxx::index_sequence<I...>) {
-      return (is_compatible<cxx::tuple_element_t<I, U>, cxx::tuple_element_t<I, V>>::value && ...);
+   constexpr bool are_args_compatible_impl(std::index_sequence<I...>) {
+      return (is_compatible<std::tuple_element_t<I, U>, std::tuple_element_t<I, V>>::value && ...);
    }
 
    // Checks if the two tuples of argument types are compatible
    template <typename U, typename V>
    constexpr bool are_args_compatible() {
-      static_assert(cxx::tuple_size_v<U> == cxx::tuple_size_v<V>, "Argument count mismatch");
-      return are_args_compatible_impl<U, V>(cxx::make_index_sequence<cxx::tuple_size_v<U>>{});
+      static_assert(std::tuple_size_v<U> == std::tuple_size_v<V>, "Argument count mismatch");
+      return are_args_compatible_impl<U, V>(std::make_index_sequence<std::tuple_size_v<U>>{});
    }
 
    // Decays the type of the functor `V` into it's non-ref non-ptr type
    template <auto V>
-   using decay_functor = typename cxx::remove_pointer_t<cxx::decay_t<decltype(V)>>;
+   using decay_functor = typename std::remove_pointer_t<std::decay_t<decltype(V)>>;
 
    // Checks if the given `V` has type of a functor
    template <auto V>
-   concept is_function_pointer = cxx::is_function_v<decay_functor<V>> ||
-                                 cxx::is_member_function_pointer_v<decay_functor<V>>;
+   concept is_function_pointer = std::is_function_v<decay_functor<V>> ||
+                                 std::is_member_function_pointer_v<decay_functor<V>>;
 
    // FNV-1a hash function taking a string_view and returning compile-time the hash
-   constexpr size_t _hash_sv_cv(cxx::string_view str) {
+   constexpr size_t _hash_sv_cv(std::string_view str) {
       size_t hash_basis = 14695981039346656037ULL;
       for (auto i = 0U; i < str.size(); i++) {
          hash_basis ^= static_cast<unsigned char>(str[i]);
@@ -99,16 +95,16 @@ namespace user::internal {
 
    // Helper to get message pack size of tuple elements at compile time
    template <typename Tuple, size_t... Is>
-   constexpr rpc::msg_size_t msg_size_from_args(cxx::index_sequence<Is...>) {
-      return (rpc::pack_size<cxx::tuple_element_t<Is, Tuple>>() + ... + rpc::msg_size_t(0));
+   constexpr rpc::msg_size_t msg_size_from_args(std::index_sequence<Is...>) {
+      return (rpc::pack_size<std::tuple_element_t<Is, Tuple>>() + ... + rpc::msg_size_t(0));
    }
 
    /**
     * @brief ...
     */
    template <auto Function, typename Tuple, size_t... I>
-   auto unpack_and_invoke(rpc::MessageStream& stream, Tuple&&, cxx::index_sequence<I...>) {
-      return Function(unpack<cxx::tuple_element_t<I, cxx::remove_reference_t<Tuple>>>(stream)...);
+   auto unpack_and_invoke(rpc::MessageStream& stream, Tuple&&, std::index_sequence<I...>) {
+      return Function(unpack<std::tuple_element_t<I, std::remove_reference_t<Tuple>>>(stream)...);
    }
 
    /**
@@ -124,16 +120,16 @@ namespace user::internal {
       using ArgsTuple = Traits::args_tuple;
       using ReturnTy = typename Traits::return_type;
       constexpr auto fn_name = type_name<rpc::ns<Function>>();
-      user::log("Server invoked: %s\r\n", cxx::string{fn_name}.c_str());
+      user::log("Server invoked: %s\r\n", std::string{fn_name}.c_str());
       if (defer) {
          unpack_and_invoke<Function>(message, ArgsTuple{},
-                                     cxx::make_index_sequence<cxx::tuple_size_v<ArgsTuple>>{});
+                                     std::make_index_sequence<std::tuple_size_v<ArgsTuple>>{});
          return 0;
       } else {
          return rpc::defer_reply<ReturnTy>(
-               tid, cxx::forward<ReturnTy>(unpack_and_invoke<Function>(
+               tid, std::forward<ReturnTy>(unpack_and_invoke<Function>(
                           message, ArgsTuple{},
-                          cxx::make_index_sequence<cxx::tuple_size_v<ArgsTuple>>{})));
+                          std::make_index_sequence<std::tuple_size_v<ArgsTuple>>{})));
       }
    }
 

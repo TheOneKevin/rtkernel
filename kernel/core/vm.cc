@@ -1,9 +1,8 @@
 #include "core/vm.h"
 
-#include <cxx/new.h>
 #include <cxx/string.h>
 #include <cxx/units.h>
-#include <cxx/util.h>
+#include <cxx/utility.h>
 #include <libkernel/assert.h>
 #include <libkernel/print.h>
 #include <libkernel/status.h>

@@ -2,14 +2,15 @@
 # Compilation option definition and parsing
 ################################################################################
 
-option(ENABLE_LOGS "Enable logging messages in the kernel" OFF)
+option(ENABLE_LOGS "Enable logging messages in the kernel" ON)
 option(ENABLE_USER_LOGS "Enable logging messages in the userspace" OFF)
-option(ENABLE_ASSERTS "Enable kernel asserts" OFF)
-option(ENABLE_O3 "Enable -O3 optimization. Overrides OPTLEVEL" OFF)
+option(ENABLE_ASSERTS "Enable kernel asserts" ON)
+option(ENABLE_O3 "Enable -O3 optimization. Overrides OPTLEVEL" ON)
 option(ENABLE_LTO "Enable inter-module optimization" ON)
-option(ENABLE_DEBUG "When off, defines NDEBUG. When on, emits debug symbols." ON)
+option(ENABLE_DEBUG "When off, defines NDEBUG. When on, emits debug symbols." OFF)
 option(ENABLE_UART3_DEBUG "When on, uses UART3 for debug output. Same port config as UART1." OFF)
 option(ENABLE_CLANG_OVERRIDE "When on, does not attempt to search for Clang version." OFF)
+option(ENABLE_USERSPACE_EXCEPTIONS "When on, builds libcxx with libunwind" ON)
 
 set(OPTLEVEL "-O0" CACHE STRING "Set optimization level. Valid options: -O1/2/3/g/s")
 set(CACHEMODE "bcache" CACHE STRING "Choose between nocache, icache, dcache, bcache")

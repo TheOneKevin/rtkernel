@@ -280,12 +280,14 @@ def print_log(entry: LogData, app: AppState, indent = False):
    top = green('┏')
    mid = green('┃')
    bot = green('┗')
-   emp = ' '
+   emp = green(' ')
    print(mid if indent else top if app.args.show_all else emp, end=' ')
    if entry.pretty_line:
       print(entry.pretty_line)
    elif not app.args.show_all:
       print(entry.line)
+   else:
+      print(purple("?"))
    if app.args.show_all:
       details = [entry.line] + entry.hexdump
       N = len(details)

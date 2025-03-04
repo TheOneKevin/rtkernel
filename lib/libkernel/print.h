@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cxx/source_location.h>
-#include <cxx/util.h>
+#include <cxx/utility.h>
 
 /**
  * @brief Kernel log message types. This is not really a log level because

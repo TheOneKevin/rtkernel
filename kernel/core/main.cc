@@ -1,4 +1,3 @@
-#include <cxx/new.h>
 #include <cxx/string.h>
 #include <cxx/units.h>
 #include <libkernel/assert.h>

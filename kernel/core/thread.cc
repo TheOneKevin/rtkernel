@@ -1,7 +1,6 @@
 #include "core/thread.h"
 
 #include <cxx/linked_list.h>
-#include <cxx/new.h>
 #include <cxx/sprintf.h>
 #include <cxx/string.h>
 #include <cxx/units.h>
@@ -189,7 +188,7 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
    uint64_t elf_end_addr = 0;
    for (auto& ph : image.get_pheaders()) {
       // Set the thread's TLS pointer
-      if (ph.p_type == PT_TLS) thread->tls_address = ph.p_vaddr;
+      if (ph.p_type == PT_TLS) thread->tls_address = ph.p_vaddr - 16;
       // All the code below is for LOAD sections
       if (ph.p_type != PT_LOAD) continue;
       core::mem::Region::Flags flags{};
@@ -205,6 +204,7 @@ Result<int64_t> core::thread::create(const char* name, void* image_ptr, int prio
       if (!result) return destroy_and_return(result.status(), thread);
       elf_end_addr = cxx::max(elf_end_addr, v.end);
    }
+   libkernel::log(LL::DEBUG, "TLS pointer %llX\r\n", thread->tls_address);
    assert(elf_end_addr < UserHeapRange.start);
 
    // 5. Add the following sections to the task address space, allocating as needed
