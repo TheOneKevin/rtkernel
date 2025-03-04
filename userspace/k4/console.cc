@@ -36,15 +36,15 @@ static void parse_and_run_cmd() {
    char *cmd = cmd_buffer;
 
    char result_buf[64] = {0};
-   const char* result_buf_ptr;
+   const char *result_buf_ptr;
 
    DisplayPayload payload{.buffer{}};
    LineBufferBuilder builder{(uint8_t *)&payload.buffer, sizeof(payload.buffer)};
-   const char *action = cxx::strtok(cmd, delim);
+   const char *action = std::strtok(cmd, delim);
 
    if (cxx::strcmp(action, "tr") == 0) {
-      char *train_str = cxx::strtok(nullptr, delim);
-      char *speed_str = cxx::strtok(nullptr, delim);
+      char *train_str = std::strtok(nullptr, delim);
+      char *speed_str = std::strtok(nullptr, delim);
 
       if (!train_str || !speed_str) {
          result_buf_ptr = "Invalid command. Guess you want: tr <train> <speed>";
@@ -70,7 +70,7 @@ static void parse_and_run_cmd() {
       result_buf_ptr = result_buf;
 
    } else if (cxx::strcmp(action, "rv") == 0) {
-      char *train_str = cxx::strtok(nullptr, delim);
+      char *train_str = std::strtok(nullptr, delim);
       if (!train_str) {
          result_buf_ptr = "Invalid command. Guess you want: rv <train>";
          goto done;
@@ -88,8 +88,8 @@ static void parse_and_run_cmd() {
       result_buf_ptr = result_buf;
 
    } else if (cxx::strcmp(action, "sw") == 0) {
-      char *sw_str = cxx::strtok(nullptr, delim);
-      char *dir_str = cxx::strtok(nullptr, delim);
+      char *sw_str = std::strtok(nullptr, delim);
+      char *dir_str = std::strtok(nullptr, delim);
 
       if (!sw_str || !dir_str) {
          result_buf_ptr = "Invalid command. Guess you want: sw <switch> <dir>";
@@ -130,7 +130,6 @@ static void parse_and_run_cmd() {
 done:
    builder.moveCursor(result_left_coords);
    builder.clearLine();
-   user::print(result_buf_ptr);
    builder.add(result_buf_ptr);
    builder.moveCursor(result_right_coords);
    builder.add('|');

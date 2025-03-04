@@ -1,29 +1,30 @@
-#include <cxx/linked_list.h>
 #include <user/print.h>
 #include <user/rpc.h>
+
+#include <list>
 
 #include "interface.h"
 
 using namespace user;
 
-constexpr int MaxClientNum = 10;
 static tid_t my_tid = tid_t::INVALID;
 
 #define SERVERLOG(fmt, ...) user::print("[RPS_Server (TID: %d)] " fmt, my_tid, ##__VA_ARGS__)
 
 enum class State { WAITING, PLAYED, EXITED };
 
-struct RPSClient : public cxx::IntrusiveListNode<RPSClient> {
+struct RPSClient {
    tid_t tid;
    State state;
    Play play;
+
+   RPSClient(tid_t tid) : tid{tid}, state{State::WAITING}, play{Play::ROCK} {}
 };
 
 static int rounds = 1;
 static RPSClient* player1 = nullptr;
 static RPSClient* player2 = nullptr;
-static cxx::IntrusiveList<RPSClient> rps_client_queue;
-static cxx::IntrusiveList<RPSClient> rps_client_freelist;
+static std::list<RPSClient*> rps_client_queue;
 
 //===----------------------------------------------------------------------===//
 // Static helper functions
@@ -32,14 +33,14 @@ static cxx::IntrusiveList<RPSClient> rps_client_freelist;
 static void check_and_exit_ack() {
    if (player1 && player1->state == State::EXITED) {
       rpc::defer_reply(player1->tid, RT{.is_rtcode = true, .rtcode = RTcode::EXIT});
-      rps_client_freelist.push_back(player1);
+      delete player1;
       player1 = nullptr;
       SERVERLOG("Notify Player 1 to exit\r\n");
    }
 
    if (player2 && player2->state == State::EXITED) {
       rpc::defer_reply(player2->tid, RT{.is_rtcode = true, .rtcode = RTcode::EXIT});
-      rps_client_freelist.push_back(player2);
+      delete player2;
       player2 = nullptr;
       SERVERLOG("Notify Player 2 to exit\r\n");
    }
@@ -101,10 +102,12 @@ static inline void try_get_next_player() {
    if (rps_client_queue.empty()) return;
 
    if (!player1) {
-      player1 = rps_client_queue.pop_front();
+      player1 = rps_client_queue.front();
+      rps_client_queue.pop_front();
       SERVERLOG("Thread %d goes up as Player 1\r\n", player1->tid);
    } else {
-      player2 = rps_client_queue.pop_front();
+      player2 = rps_client_queue.front();
+      rps_client_queue.pop_front();
       SERVERLOG("Thread %d goes up as Player 2\r\n", player2->tid);
    }
 }
@@ -116,9 +119,8 @@ static inline void try_get_next_player() {
 RT RegisterToGame(tid_t tid) {
    check_and_exit_ack();
 
-   RPSClient* client = rps_client_freelist.pop_front();
-   assert(client, "No more free RPSClient object");
-   client->tid = tid;
+   RPSClient* client = new RPSClient{tid};
+   assert(client, "Fail to allocate memory for RPSClient");
 
    if (player1 && player2) {
       rps_client_queue.push_back(client);
@@ -174,12 +176,13 @@ RT ClientExit(tid_t tid) {
 
    if (!is_player1 && !is_player2) {
       // Caller exits when in the queue
-      RPSClient* leave_client = nullptr;
-      for (auto* client : rps_client_queue) {
-         if (client->tid == tid) leave_client = client;
+      for (auto it = rps_client_queue.begin(); it != rps_client_queue.end(); ++it) {
+         if ((*it)->tid == tid) {
+            rps_client_queue.erase(it);
+            delete *it;
+            break;
+         }
       }
-      rps_client_queue.remove(leave_client);
-      rps_client_freelist.push_back(leave_client);
       SERVERLOG("Thread %d exits from the queue\r\n", tid);
 
    } else if (is_player1) {
@@ -192,7 +195,7 @@ RT ClientExit(tid_t tid) {
          player2->state = State::EXITED;
       }
 
-      rps_client_freelist.push_back(player1);
+      delete player1;
       player1 = nullptr;
       SERVERLOG("Thread %d (as player 1) exits from the game\r\n", tid);
 
@@ -202,7 +205,7 @@ RT ClientExit(tid_t tid) {
          player1->state = State::EXITED;
       }
 
-      rps_client_freelist.push_back(player2);
+      delete player2;
       player2 = nullptr;
       SERVERLOG("Thread %d (as player 2) exits from the game\r\n", tid);
    }
@@ -225,12 +228,6 @@ void main() {
    tid_t init_tid = thread::get_parent_tid();
    tid_t ns_tid = rpc::client{init_tid}.invoke<GetNameServerTid>();
    rpc::client{ns_tid}.invoke<RegisterAs>(RpsServerName);
-
-   // Initialize the RPS client pool
-   RPSClient client_pool[MaxClientNum];
-   for (int i = 0; i < MaxClientNum; ++i) {
-      rps_client_freelist.push_back(client_pool + i);
-   }
 
    while (true) user::rpc::server().listen_once();
 }

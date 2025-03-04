@@ -1,18 +1,19 @@
-#include <cxx/hash_map.h>
 #include <user/assert.h>
 #include <user/print.h>
 #include <user/rpc.h>
 
+#include <unordered_map>
+
 #include "interface.h"
 
-static cxx::HashMap<int64_t, TestParams> client_params;
+static std::unordered_map<tid_t, TestParams> client_params;
 
 TestParams GetTestParams() {
    tid_t sender_tid = user::rpc::server().sender_tid();
-   auto params = client_params.find((int64_t)sender_tid);
+   auto params = client_params.find(sender_tid);
 
-   if (params) {
-      return params->value;
+   if (params != client_params.end()) {
+      return params->second;
    } else {
       return TestParams{
             .msg_size = -1,
@@ -35,10 +36,8 @@ static void run_test(int test_id, int msg_size, bool send_first) {
    assert(receiver_tid != tid_t::INVALID, "Failed to create receiver thread");
 
    // For both sender and receiver query
-   client_params.insert((int64_t)sender_tid,
-                        TestParams{msg_size, send_first, receiver_tid, test_id});
-   client_params.insert((int64_t)receiver_tid,
-                        TestParams{msg_size, send_first, receiver_tid, test_id});
+   client_params[sender_tid] = TestParams{msg_size, send_first, receiver_tid, test_id};
+   client_params[receiver_tid] = TestParams{msg_size, send_first, receiver_tid, test_id};
 
    user::print("Running Test: Sender = %d, Receiver = %d, MsgSize = %d, SendFirst = %s\r\n",
                sender_tid, receiver_tid, msg_size, send_first ? "Yes" : "No");
@@ -56,6 +55,9 @@ void main() {
    user::rpc::server().add_handler<NotifyTestDone>();
 
    run_test(1, 4, true);
-   run_test(2, 64, true);;
-   run_test(3, 256, true);
+   run_test(2, 4, false);
+   run_test(3, 64, true);
+   run_test(4, 64, false);
+   run_test(5, 256, true);
+   run_test(6, 256, false);
 }
