@@ -32,7 +32,7 @@ tid_t InitdSystemStart(InitOptions options) {
 
    if (options.idle) {
       // Create the idle thread
-      tid_t idle_tid = user::thread::create(IdlePriority, "bin/system/idle");
+      tid_t idle_tid = user::thread::create(IdlePriority, "bin/system/idled");
       assert(idle_tid != tid_t::INVALID, "Failed to create idle thread");
    }
 

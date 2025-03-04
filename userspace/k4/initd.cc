@@ -5,7 +5,7 @@
 using namespace user;
 
 void main() {
-   initd_system_start();
+   InitdSystemStart();
 
    // Create the display task and wait for nsd registration
    tid_t display_tid = thread::create(3, "bin/k4/display");
