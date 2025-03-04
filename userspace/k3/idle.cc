@@ -1,11 +1,7 @@
-#include <cxx/units.h>
-#include <user/rpc.h>
-#include <user/thread.h>
+#include <core/constants.h>
+#include <user/print.h>
 
-#include "interface.h"
-#include "user/print.h"
-
-using namespace user;
+constexpr int64_t TickLength = (int64_t)core::KernelTickInterval;
 
 static uint64_t read_time() {
    uint64_t time = platform::PeripheralMemoryMap.SysTimer.CHI.val();
@@ -20,7 +16,7 @@ void main() {
 
    while (true) {
       auto start = read_time();
-      thread::yield();
+      user::thread::yield();
       asm volatile("wfi");
       auto delta = read_time() - start;
       auto busy_approx = cxx::max<int64_t>((int64_t)delta - TickLength, 0LL);
@@ -29,7 +25,6 @@ void main() {
 
       const int64_t idle_time_num = total_time - busy_time;
       const int64_t percent = (idle_time_num * 1000ULL) / total_time;
-
-      print("Idle Time: %lld.%lld%% (%06lld)\r", percent/10, percent%10, delta);
+      user::print("Idle Time: %lld.%lld%% (%06lld)\r", percent / 10, percent % 10, delta);
    }
 }
