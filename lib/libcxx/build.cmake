@@ -8,7 +8,7 @@ FetchContent_Declare(
    libcpp_repo
    GIT_REPOSITORY https://github.com/embeddedartistry/libcpp.git
    GIT_TAG 578dbdf9fbdad2e412759763606c181a9b159506
-   GIT_SUBMODULES libcxx libcxxabi embedded-unwind
+   GIT_SUBMODULES libcxx libcxxabi
    GIT_SUBMODULES_RECURSE OFF
    EXCLUDE_FROM_ALL
 )
@@ -79,8 +79,6 @@ set(libcxx_files
    ${libcpp_repo_SOURCE_DIR}/src/c++/stdexcept.cpp
 
    ${libcpp_repo_SOURCE_DIR}/libcxx/src/experimental/memory_resource.cpp
-
-   ${libcpp_repo_SOURCE_DIR}/embedded-unwind/src/Unwind-sjlj_threadx.c
 )
 
 ################################################################################
@@ -93,12 +91,10 @@ set(libcxx_system_includes
    ${libcpp_repo_SOURCE_DIR}/include/c++abi/
    ${libcpp_repo_SOURCE_DIR}/libcxx/include
    ${libcpp_repo_SOURCE_DIR}/libcxxabi/include
-)
-
-set(libcxx_private_includes
-   ${libcpp_repo_SOURCE_DIR}/embedded-unwind/include
    ${libcpp_repo_SOURCE_DIR}/extensions
 )
+
+set(libcxx_private_includes )
 
 ################################################################################
 # Define compile flags
@@ -193,4 +189,4 @@ target_link_options(
 target_compile_options(cxxabi PRIVATE ${libcxxabi_compile_flags})
 target_compile_options(cxx PRIVATE ${libcxx_compile_flags})
 target_link_libraries(cxxabi c)
-target_link_libraries(cxx cxxabi c)
+target_link_libraries(cxx c)

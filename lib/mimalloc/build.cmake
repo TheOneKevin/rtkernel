@@ -35,7 +35,7 @@ endforeach()
 ################################################################################
 
 add_library(
-   mimalloc OBJECT
+   mimalloc STATIC
    "${mimalloc_repo_SOURCE_DIR}/src/static.cc"
 )
 target_compile_definitions(mimalloc PRIVATE USERSPACE)
@@ -54,8 +54,7 @@ target_link_options(
 )
 target_compile_options(
    mimalloc PRIVATE
-   $<$<COMPILE_LANGUAGE:CXX>:${USER_CXX_FLAGS}>
+   ${USER_CXX_FLAGS}
    -Wno-c++11-narrowing -Wno-unused-function
-   -mcpu=cortex-a72+fp
 )
 target_link_libraries(mimalloc cxx)

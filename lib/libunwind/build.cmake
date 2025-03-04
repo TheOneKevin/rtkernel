@@ -79,4 +79,4 @@ target_compile_options(
    -D__aarch64__
 )
 
-target_link_libraries(unwind cxx)
+target_link_libraries(unwind cxxabi cxx)

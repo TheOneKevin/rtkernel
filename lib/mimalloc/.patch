@@ -1,40 +1,3 @@
-diff --git a/include/mimalloc.h b/include/mimalloc.h
-index bd91db4..5d8170d 100644
---- a/include/mimalloc.h
-+++ b/include/mimalloc.h
-@@ -458,13 +458,16 @@ mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_heap_alloc_new_n(mi_h
- // (note: see `mimalloc-new-delete.h` for overriding the new/delete operators globally)
- // ---------------------------------------------------------------------------------------------
- #ifdef __cplusplus
--
--#include <cstddef>     // std::size_t
--#include <cstdint>     // PTRDIFF_MAX
--#if (__cplusplus >= 201103L) || (_MSC_VER > 1900)  // C++11
--#include <type_traits> // std::true_type
--#include <utility>     // std::forward
--#endif
-+#include "stddef.h"
-+#include "stdint.h"
-+#include <cxx/utility.h>
-+#include <cxx/type_traits.h>
-+namespace std {
-+   using size_t = size_t;
-+   using ptrdiff_t = ptrdiff_t;
-+   using cxx::true_type;
-+   using cxx::forward;
-+}
- 
- template<class T> struct _mi_stl_allocator_common {
-   typedef T                 value_type;
-@@ -519,7 +522,7 @@ template<class T1,class T2> bool operator==(const mi_stl_allocator<T1>& , const
- template<class T1,class T2> bool operator!=(const mi_stl_allocator<T1>& , const mi_stl_allocator<T2>& ) mi_attr_noexcept { return false; }
- 
- 
--#if (__cplusplus >= 201103L) || (_MSC_VER >= 1900)  // C++11
-+#if 0  // C++11
- #define MI_HAS_HEAP_STL_ALLOCATOR 1
- 
- #include <memory>      // std::shared_ptr
 diff --git a/include/mimalloc/atomic.h b/include/mimalloc/atomic.h
 index 0d7aaf7..8377dc2 100644
 --- a/include/mimalloc/atomic.h
@@ -106,31 +69,6 @@ index e7e7b50..4443cd2 100644
  #define mi_decl_cache_align     __attribute__((aligned(MI_CACHE_LINE)))
  #define mi_decl_weak            __attribute__((weak))
  #define mi_decl_hidden          __attribute__((visibility("hidden")))
-diff --git a/src/alloc-posix.c b/src/alloc-posix.c
-index 225752f..fc3cf48 100644
---- a/src/alloc-posix.c
-+++ b/src/alloc-posix.c
-@@ -141,17 +141,9 @@ mi_decl_nodiscard mi_decl_restrict unsigned char* mi_mbsdup(const unsigned char*
- }
- 
- int mi_dupenv_s(char** buf, size_t* size, const char* name) mi_attr_noexcept {
--  if (buf==NULL || name==NULL) return EINVAL;
--  if (size != NULL) *size = 0;
--  char* p = getenv(name);        // mscver warning 4996
--  if (p==NULL) {
--    *buf = NULL;
--  }
--  else {
--    *buf = mi_strdup(p);
--    if (*buf==NULL) return ENOMEM;
--    if (size != NULL) *size = _mi_strlen(p);
--  }
-+  MI_UNUSED(buf);
-+  MI_UNUSED(size);
-+  MI_UNUSED(name);
-   return 0;
- }
- 
 diff --git a/src/alloc.c b/src/alloc.c
 index ffa7b8b..4ad3618 100644
 --- a/src/alloc.c
@@ -166,19 +104,6 @@ index ffa7b8b..4ad3618 100644
  #include <new>
  static bool mi_try_new_handler(bool nothrow) {
    #if defined(_MSC_VER) || (__cplusplus >= 201103L)
-diff --git a/src/init.c b/src/init.c
-index a2d01db..1ba5ea8 100644
---- a/src/init.c
-+++ b/src/init.c
-@@ -8,8 +8,6 @@ terms of the MIT license. A copy of the license can be found in the file
- #include "mimalloc/internal.h"
- #include "mimalloc/prim.h"
- 
--#include <string.h>  // memcpy, memset
--#include <stdlib.h>  // atexit
- 
- 
- // Empty page used to initialize the small free pages array
 diff --git a/src/options.c b/src/options.c
 index d7fa666..498602b 100644
 --- a/src/options.c
