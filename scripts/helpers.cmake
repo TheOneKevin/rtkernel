@@ -129,6 +129,32 @@ function(try_detect_tools)
    if(LLVM_OBJCOPY_17)
       set(MY_OBJCOPY_EXEC_PATH ${LLVM_OBJCOPY_17} PARENT_SCOPE)
    endif()
+
+   # Find llvm-ar-17
+   find_program(LLVM_AR_17
+      NAMES llvm-ar-17 llvm-ar
+      HINTS ${CLANG_HINT_PATHS}
+      VALIDATOR _check_llvm_version
+      NO_DEFAULT_PATH
+   )
+   if(LLVM_AR_17)
+      set(CMAKE_AR ${LLVM_AR_17} PARENT_SCOPE)
+      set(CMAKE_C_ARCHIVE_CREATE "<CMAKE_AR> qc --format=gnu <TARGET> <OBJECTS>")
+      set(CMAKE_CXX_ARCHIVE_CREATE "<CMAKE_AR> qc --format=gnu <TARGET> <OBJECTS>")
+   endif()
+
+   # Find llvm-ranlib-17
+   find_program(LLVM_RANLIB_17
+      NAMES llvm-ranlib-17 llvm-ranlib
+      HINTS ${CLANG_HINT_PATHS}
+      VALIDATOR _check_llvm_version
+      NO_DEFAULT_PATH
+   )
+   if(LLVM_RANLIB_17)
+      set(CMAKE_RANLIB ${LLVM_RANLIB_17} PARENT_SCOPE)
+      set(CMAKE_C_ARCHIVE_FINISH "<CMAKE_RANLIB> <TARGET>")
+      set(CMAKE_CXX_ARCHIVE_FINISH "<CMAKE_RANLIB> <TARGET>")
+   endif()
 endfunction()
 
 function(check_tool_versions)
@@ -144,6 +170,8 @@ function(check_tool_versions)
    endif()
    validate_tool("LLVM MC 17" ${CMAKE_ASM_COMPILER} _check_llvm_version)
    validate_tool("LLVM Objcopy 17" ${MY_OBJCOPY_EXEC_PATH} _check_llvm_version)
+   validate_tool("LLVM AR 17" ${CMAKE_AR} _check_llvm_version)
+   validate_tool("LLVM Ranlib 17" ${CMAKE_RANLIB} _check_llvm_version)
 endfunction()
 
 ################################################################################
