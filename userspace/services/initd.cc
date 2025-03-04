@@ -8,7 +8,7 @@ static tid_t nameserver_tid = tid_t::INVALID;
 
 tid_t GetNameServerTid() { return nameserver_tid; }
 
-void initd_system_start(InitOptions options) {
+tid_t InitdSystemStart(InitOptions options) {
    // Init thread now is able to handle the get parameters request
    user::rpc::server().add_handler<GetNameServerTid>();
 
@@ -35,4 +35,6 @@ void initd_system_start(InitOptions options) {
       tid_t idle_tid = user::thread::create(IdlePriority, "bin/system/idle");
       assert(idle_tid != tid_t::INVALID, "Failed to create idle thread");
    }
+
+   return nameserver_tid;
 }

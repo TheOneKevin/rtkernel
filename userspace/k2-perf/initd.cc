@@ -5,11 +5,10 @@
 
 #include "interface.h"
 
-static user::rpc::server server;
 static cxx::HashMap<int64_t, TestParams> client_params;
 
 TestParams GetTestParams() {
-   tid_t sender_tid = server.sender_tid();
+   tid_t sender_tid = user::rpc::server().sender_tid();
    auto params = client_params.find((int64_t)sender_tid);
 
    if (params) {
@@ -45,16 +44,16 @@ static void run_test(int test_id, int msg_size, bool send_first) {
                sender_tid, receiver_tid, msg_size, send_first ? "Yes" : "No");
 
    // Listen for both sender and receiver to get the test params
-   server.listen_once();
-   server.listen_once();
+   user::rpc::server().listen_once();
+   user::rpc::server().listen_once();
 
    // Listen for test done
-   server.listen_once();
+   user::rpc::server().listen_once();
 }
 
 void main() {
-   server.add_handler<GetTestParams>();
-   server.add_handler<NotifyTestDone>();
+   user::rpc::server().add_handler<GetTestParams>();
+   user::rpc::server().add_handler<NotifyTestDone>();
 
    run_test(1, 4, true);
    run_test(2, 64, true);;

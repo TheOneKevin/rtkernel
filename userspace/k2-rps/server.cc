@@ -7,9 +7,7 @@
 using namespace user;
 
 constexpr int MaxClientNum = 10;
-
 static tid_t my_tid = tid_t::INVALID;
-static rpc::server server;
 
 #define SERVERLOG(fmt, ...) user::print("[RPS_Server (TID: %d)] " fmt, my_tid, ##__VA_ARGS__)
 
@@ -219,9 +217,9 @@ void main() {
    my_tid = user::thread::get_tid();
    SERVERLOG("Starts\r\n");
 
-   server.add_handler<RegisterToGame>(true);
-   server.add_handler<ClientPlay>(true);
-   server.add_handler<ClientExit>();
+   user::rpc::server().add_handler<RegisterToGame>(true);
+   user::rpc::server().add_handler<ClientPlay>(true);
+   user::rpc::server().add_handler<ClientExit>();
 
    // Get name server from initd and register itself
    tid_t init_tid = thread::get_parent_tid();
@@ -234,5 +232,5 @@ void main() {
       rps_client_freelist.push_back(client_pool + i);
    }
 
-   while (true) server.listen_once();
+   while (true) user::rpc::server().listen_once();
 }

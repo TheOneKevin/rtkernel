@@ -18,13 +18,13 @@ constexpr TaskName IOServerName = TaskName{"iod"};
 //===----------------------------------------------------------------------===//
 
 struct InitOptions {
-   bool clock_server;
-   bool io_server;
-   bool idle;
+   bool clock_server = true;
+   bool io_server = true;
+   bool idle = true;
 };
 
 tid_t GetNameServerTid();
-void initd_system_start(InitOptions options = {true, true, true});
+tid_t InitdSystemStart(InitOptions options = {});
 
 //===----------------------------------------------------------------------===//
 // nsd
