@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cxx/source_location.h>
-#include <cxx/util.h>
+#include <cxx/utility.h>
 #include <libkernel/print.h>
 #include <platform/arch.h>
 

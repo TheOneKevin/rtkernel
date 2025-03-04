@@ -63,8 +63,8 @@ add_executable(rtkernel "")
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/loader/build.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/build.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/lib/build.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/userspace/build.cmake)
-include(${CMAKE_CURRENT_SOURCE_DIR}/lib/mimalloc/build.cmake)
 
 add_custom_target(
    rtloader.img ALL

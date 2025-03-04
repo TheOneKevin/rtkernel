@@ -2,6 +2,9 @@
 #include <user/print.h>
 #include <user/thread.h>
 #include "core/constants.h"
+#include <stdio.h>
+#include <mimalloc/mimalloc.h>
+#include <cstring>
 
 namespace platform {
    platform::regs::MemoryMap PeripheralMemoryMap;
@@ -18,7 +21,42 @@ namespace user::internal {
    char* out_buf_ptr;
 } // namespace user::internal
 
+FILE* stdout;
+FILE* stderr;
+static FILE __stdout_obj;
+static FILE __stderr_obj;
+static char env[256];
+
+extern "C" char* getenv(const char* name) { 
+   /*
+   if(!std::strcmp(name, "LIBUNWIND_PRINT_APIS")) return env;
+   if(!std::strcmp(name, "LIBUNWIND_PRINT_UNWINDING")) return env;
+   if(!std::strcmp(name, "LIBUNWIND_PRINT_DWARF")) return env;
+   */
+  (void) env;
+   return NULL;
+}
+
+extern "C" void putchar_(char c) {
+   user::internal::stdout_(c, nullptr);
+}
+
+extern "C" int fflush(FILE* fp) {
+   if(fp != stdout && fp != stderr) return 0;
+   user::internal::stdout_('\n', nullptr);
+   return 0;
+}
+
+extern "C" void _Exit(int ec) {
+   if(ec != 0) {
+      user::print("Exiting with error code %d\r\n", ec);
+   }
+   user::thread::exit();
+}
+
 extern "C" [[noreturn]] void _start(void) {
+   stdout = &__stdout_obj;
+   stderr = &__stderr_obj;
    // Initialize the I/O buffers before anything else
    cxx::memset(user::internal::stream_buffer, 0, user::internal::PrintBufferSize);
    user::internal::out_buf_ptr = user::internal::stream_buffer;

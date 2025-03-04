@@ -1,0 +1,69 @@
+diff --git a/include/stdio.h b/include/stdio.h
+index a232701..386ef03 100644
+--- a/include/stdio.h
++++ b/include/stdio.h
+@@ -61,6 +61,10 @@ typedef struct __sFILE_fake FILE;
+ #define __FILE_defined
+ #endif
+ 
++extern FILE* stdin;
++extern FILE* stdout;
++extern FILE* stderr;
++
+ /// Moving from mpaland/printf to eyalroz/printf required
+ /// a shift from _putchar() to putchar_() for the printf output
+ /// implementation. This definition supplies a shim so existing code
+diff --git a/src/stdio/fprintf.c b/src/stdio/fprintf.c
+new file mode 100644
+index 0000000..82ce1d4
+--- /dev/null
++++ b/src/stdio/fprintf.c
+@@ -0,0 +1,13 @@
++#include <stdio.h>
++
++#include <printf/printf.h>
++
++int fprintf(FILE* __restrict file, const char* __restrict fmt, ...) {
++   if(file != stdout && file != stderr) return 0;
++   va_list args;
++   va_start(args, fmt);
++   int ret = -1;
++   ret = vprintf(fmt, args);
++   va_end(args);
++   return ret;
++}
+diff --git a/src/stdlib/calloc.c b/src/stdlib/calloc.c
+index ae5ac3b..f35fbef 100644
+--- a/src/stdlib/calloc.c
++++ b/src/stdlib/calloc.c
+@@ -8,7 +8,7 @@
+  */
+ #define MUL_NO_OVERFLOW (1UL << (sizeof(size_t) * 4))
+ 
+-void* calloc(size_t num, size_t size)
++__attribute__((weak)) void* calloc(size_t num, size_t size)
+ {
+ 	/* num * size unsigned integer wrapping check */
+ 	if((num >= MUL_NO_OVERFLOW || size >= MUL_NO_OVERFLOW) && num > 0 && SIZE_MAX / num < size)
+diff --git a/src/stdlib/realloc.c b/src/stdlib/realloc.c
+index 3cdba79..fc1bd78 100644
+--- a/src/stdlib/realloc.c
++++ b/src/stdlib/realloc.c
+@@ -1,7 +1,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
+-void* realloc(void* ptr, size_t size)
++__attribute__((weak)) void* realloc(void* ptr, size_t size)
+ {
+ 	void* new_data = NULL;
+ 
+@@ -23,7 +23,7 @@ void* realloc(void* ptr, size_t size)
+ 	return new_data;
+ }
+ 
+-void* reallocf(void* ptr, size_t size)
++__attribute__((weak)) void* reallocf(void* ptr, size_t size)
+ {
+ 	void* p = realloc(ptr, size);
+ 

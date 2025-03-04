@@ -1,7 +1,7 @@
 #include "core/slab.h"
 
 #include <cxx/units.h>
-#include <cxx/util.h>
+#include <cxx/utility.h>
 #include <libkernel/print.h>
 #include "core/vm.h"
 #include "platform/arch.h"

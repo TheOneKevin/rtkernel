@@ -1,40 +1,3 @@
-diff --git a/include/mimalloc.h b/include/mimalloc.h
-index bd91db4..5d8170d 100644
---- a/include/mimalloc.h
-+++ b/include/mimalloc.h
-@@ -458,13 +458,16 @@ mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_heap_alloc_new_n(mi_h
- // (note: see `mimalloc-new-delete.h` for overriding the new/delete operators globally)
- // ---------------------------------------------------------------------------------------------
- #ifdef __cplusplus
--
--#include <cstddef>     // std::size_t
--#include <cstdint>     // PTRDIFF_MAX
--#if (__cplusplus >= 201103L) || (_MSC_VER > 1900)  // C++11
--#include <type_traits> // std::true_type
--#include <utility>     // std::forward
--#endif
-+#include "stddef.h"
-+#include "stdint.h"
-+#include <cxx/util.h>
-+#include <cxx/type_traits.h>
-+namespace std {
-+   using size_t = size_t;
-+   using ptrdiff_t = ptrdiff_t;
-+   using cxx::true_type;
-+   using cxx::forward;
-+}
- 
- template<class T> struct _mi_stl_allocator_common {
-   typedef T                 value_type;
-@@ -519,7 +522,7 @@ template<class T1,class T2> bool operator==(const mi_stl_allocator<T1>& , const
- template<class T1,class T2> bool operator!=(const mi_stl_allocator<T1>& , const mi_stl_allocator<T2>& ) mi_attr_noexcept { return false; }
- 
- 
--#if (__cplusplus >= 201103L) || (_MSC_VER >= 1900)  // C++11
-+#if 0  // C++11
- #define MI_HAS_HEAP_STL_ALLOCATOR 1
- 
- #include <memory>      // std::shared_ptr
 diff --git a/include/mimalloc/atomic.h b/include/mimalloc/atomic.h
 index 0d7aaf7..8377dc2 100644
 --- a/include/mimalloc/atomic.h
@@ -93,31 +56,19 @@ index 0d7aaf7..8377dc2 100644
  
  #include <mutex>
  #define mi_lock_t  std::mutex
-diff --git a/src/alloc-posix.c b/src/alloc-posix.c
-index 225752f..fc3cf48 100644
---- a/src/alloc-posix.c
-+++ b/src/alloc-posix.c
-@@ -141,17 +141,9 @@ mi_decl_nodiscard mi_decl_restrict unsigned char* mi_mbsdup(const unsigned char*
- }
- 
- int mi_dupenv_s(char** buf, size_t* size, const char* name) mi_attr_noexcept {
--  if (buf==NULL || name==NULL) return EINVAL;
--  if (size != NULL) *size = 0;
--  char* p = getenv(name);        // mscver warning 4996
--  if (p==NULL) {
--    *buf = NULL;
--  }
--  else {
--    *buf = mi_strdup(p);
--    if (*buf==NULL) return ENOMEM;
--    if (size != NULL) *size = _mi_strlen(p);
--  }
-+  MI_UNUSED(buf);
-+  MI_UNUSED(size);
-+  MI_UNUSED(name);
-   return 0;
- }
- 
+diff --git a/include/mimalloc/internal.h b/include/mimalloc/internal.h
+index e7e7b50..4443cd2 100644
+--- a/include/mimalloc/internal.h
++++ b/include/mimalloc/internal.h
+@@ -34,7 +34,7 @@ terms of the MIT license. A copy of the license can be found in the file
+ #define mi_decl_hidden
+ #elif (defined(__GNUC__) && (__GNUC__ >= 3)) || defined(__clang__) // includes clang and icc
+ #define mi_decl_noinline        __attribute__((noinline))
+-#define mi_decl_thread          __thread
++#define mi_decl_thread          
+ #define mi_decl_cache_align     __attribute__((aligned(MI_CACHE_LINE)))
+ #define mi_decl_weak            __attribute__((weak))
+ #define mi_decl_hidden          __attribute__((visibility("hidden")))
 diff --git a/src/alloc.c b/src/alloc.c
 index ffa7b8b..4ad3618 100644
 --- a/src/alloc.c
@@ -153,21 +104,8 @@ index ffa7b8b..4ad3618 100644
  #include <new>
  static bool mi_try_new_handler(bool nothrow) {
    #if defined(_MSC_VER) || (__cplusplus >= 201103L)
-diff --git a/src/init.c b/src/init.c
-index a2d01db..1ba5ea8 100644
---- a/src/init.c
-+++ b/src/init.c
-@@ -8,8 +8,6 @@ terms of the MIT license. A copy of the license can be found in the file
- #include "mimalloc/internal.h"
- #include "mimalloc/prim.h"
- 
--#include <string.h>  // memcpy, memset
--#include <stdlib.h>  // atexit
- 
- 
- // Empty page used to initialize the small free pages array
 diff --git a/src/options.c b/src/options.c
-index d7fa666..b80bf76 100644
+index d7fa666..498602b 100644
 --- a/src/options.c
 +++ b/src/options.c
 @@ -210,7 +210,7 @@ mi_decl_nodiscard long mi_option_get(mi_option_t option) {
@@ -197,16 +135,18 @@ index d7fa666..b80bf76 100644
      if (!mi_recurse_enter()) return;
      out = mi_out_get_default(&arg);
      if (prefix != NULL) out(prefix, arg);
-@@ -480,7 +480,7 @@ void _mi_warning_message(const char* fmt, ...) {
+@@ -479,8 +479,9 @@ void _mi_warning_message(const char* fmt, ...) {
+ 
  
  #if MI_DEBUG
++#include <user/print.h>
  void _mi_assert_fail(const char* assertion, const char* fname, unsigned line, const char* func ) {
 -  _mi_fprintf(NULL, NULL, "mimalloc: assertion failed: at \"%s\":%u, %s\n  assertion: \"%s\"\n", fname, line, (func==NULL?"":func), assertion);
 +  user::print("mimalloc: assertion failed: at \"%s\":%u, %s\n  assertion: \"%s\"\n", fname, line, (func==NULL?"":func), assertion);
    abort();
  }
  #endif
-@@ -533,85 +533,3 @@ void _mi_error_message(int err, const char* fmt, ...) {
+@@ -533,85 +534,3 @@ void _mi_error_message(int err, const char* fmt, ...) {
      mi_error_default(err);
    }
  }
@@ -293,7 +233,7 @@ index d7fa666..b80bf76 100644
 -  }
 -}
 diff --git a/src/prim/prim.c b/src/prim/prim.c
-index 2002853f..ba77deb5 100644
+index 2002853..ba77deb 100644
 --- a/src/prim/prim.c
 +++ b/src/prim/prim.c
 @@ -22,7 +22,7 @@ terms of the MIT license. A copy of the license can be found in the file

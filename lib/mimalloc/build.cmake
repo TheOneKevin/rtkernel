@@ -1,11 +1,14 @@
-message(STATUS "Cloning the mimalloc repository...")
+lib_message("Cloning the mimalloc repository...")
 
-# Clone the mimalloc repository and make the directory available
+################################################################################
+# Download and patch repository
+################################################################################
+
 FetchContent_Declare(
    mimalloc_repo
    GIT_REPOSITORY https://github.com/microsoft/mimalloc.git
    GIT_SHALLOW 1
-   GIT_TAG 1d8348b4117d3536a0e1c30126961f7ed6eb62fa
+   GIT_TAG v2.1.9
    EXCLUDE_FROM_ALL
 )
 FetchContent_GetProperties(mimalloc_repo)
@@ -14,6 +17,7 @@ if(NOT mimalloc_repo_POPULATED)
 endif()
 
 # Apply patch
+lib_message("Applying patches...")
 execute_process(
    COMMAND git apply ${CMAKE_CURRENT_LIST_DIR}/.patch
    WORKING_DIRECTORY ${mimalloc_repo_SOURCE_DIR}
@@ -26,17 +30,23 @@ foreach(OVERLAY_FILE ${OVERLAY_FILES})
    file(COPY ${OVERLAY_FILE} DESTINATION ${mimalloc_repo_SOURCE_DIR})
 endforeach()
 
-# Create custom target
+################################################################################
+# Create the target and expose any includes/defines
+################################################################################
+
 add_library(
-   mimalloc OBJECT
+   mimalloc STATIC
    "${mimalloc_repo_SOURCE_DIR}/src/static.cc"
 )
 target_compile_definitions(mimalloc PRIVATE USERSPACE)
+target_compile_definitions(mimalloc PRIVATE MI_MALLOC_OVERRIDE)
 target_include_directories(
-   mimalloc PRIVATE
-   "${mimalloc_repo_SOURCE_DIR}/include"
+   mimalloc
+   PRIVATE
    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/include/"
    "${CMAKE_CURRENT_SOURCE_DIR}/lib"
+   PUBLIC
+   "${mimalloc_repo_SOURCE_DIR}/include"
 )
 target_link_options(
    mimalloc PRIVATE
@@ -44,7 +54,7 @@ target_link_options(
 )
 target_compile_options(
    mimalloc PRIVATE
-   $<$<COMPILE_LANGUAGE:CXX>:${STANDARD_CXX_FLAGS}>
+   ${USER_CXX_FLAGS}
    -Wno-c++11-narrowing -Wno-unused-function
-   -mcpu=cortex-a72+fp
 )
+target_link_libraries(mimalloc cxx)

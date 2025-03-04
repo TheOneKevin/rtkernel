@@ -1,4 +1,3 @@
-#include <cxx/hash_map.h>
 #include <user/rpc.h>
 #include <user/thread.h>
 
