@@ -238,3 +238,76 @@ function(add_user_program target_path)
    list(APPEND targets ${target_name})
    set_property(GLOBAL PROPERTY USER_PROGRAM_TARGETS ${targets})
 endfunction()
+
+################################################################################
+# Apply patches to repository
+# Parameters:
+#  - SOURCE_DIR: The directory to apply the patch to
+#  - PATCH_FILE: Path to the patch file
+################################################################################
+
+function(try_apply_patch)
+   # Parse arguments
+   set(oneValueArgs SOURCE_DIR PATCH_FILE)
+   cmake_parse_arguments(PARSE_ARGV 0 ARG "" "${oneValueArgs}" "")
+
+   # Check for required arguments and sanity
+   if(NOT ARG_SOURCE_DIR)
+      message(FATAL_ERROR "try_apply_patch: SOURCE_DIR argument is required")
+   endif()
+   if(NOT ARG_PATCH_FILE)
+      message(FATAL_ERROR "try_apply_patch: PATCH_FILE argument is required")
+   endif()
+   if(NOT EXISTS "${ARG_SOURCE_DIR}")
+      message(FATAL_ERROR "try_apply_patch: Source directory '${ARG_SOURCE_DIR}' does not exist")
+   endif()
+   if(NOT EXISTS "${ARG_PATCH_FILE}")
+      message(FATAL_ERROR "try_apply_patch: Patch file '${ARG_PATCH_FILE}' does not exist")
+   endif()
+
+   # Create patch marker filename (based on patch file hash to ensure uniqueness)
+   file(MD5 "${ARG_PATCH_FILE}" patch_hash)
+   get_filename_component(patch_name "${ARG_PATCH_FILE}" NAME)
+   set(patch_marker "${ARG_SOURCE_DIR}/.patch_${patch_name}_${patch_hash}")
+
+   # Check if patch has already been applied
+   if(EXISTS "${patch_marker}")
+      message(STATUS "Patch '${patch_name}' already applied")
+      return()
+   endif()
+
+   # Apply the patch
+   message(STATUS "Applying patch: ${patch_name}")
+   execute_process(
+      COMMAND git apply --check "${ARG_PATCH_FILE}"
+      WORKING_DIRECTORY "${ARG_SOURCE_DIR}"
+      RESULT_VARIABLE check_result
+      ERROR_VARIABLE check_error
+      OUTPUT_QUIET
+   )
+   # If patch check fails, we won't apply it
+   if(NOT check_result EQUAL 0)
+      message(FATAL_ERROR "Patch '${patch_name}' cannot be applied: ${check_error}")
+   endif()
+
+   # Actually apply the patch
+   execute_process(
+      COMMAND git apply "${ARG_PATCH_FILE}"
+      WORKING_DIRECTORY "${ARG_SOURCE_DIR}"
+      RESULT_VARIABLE patch_result
+      ERROR_VARIABLE patch_error
+      OUTPUT_VARIABLE patch_output
+   )
+
+   # Check for errors and warning
+   if(NOT patch_result EQUAL 0)
+      message(FATAL_ERROR "Failed to apply patch '${patch_name}': ${patch_error}")
+   endif()
+   if(patch_error)
+      message(WARNING "Patch '${patch_name}' applied with warnings: ${patch_error}")
+   endif()
+
+   # Create marker file to indicate this patch has been applied
+   file(WRITE "${patch_marker}" "Patch applied on: ${CMAKE_CURRENT_LIST_FILE}")
+   message(STATUS "Successfully applied patch: ${patch_name}")
+endfunction()

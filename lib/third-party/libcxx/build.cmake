@@ -1,5 +1,3 @@
-lib_message("Cloning the libcxx repositories (this will be slow)...")
-
 ################################################################################
 # Download and patch repository
 ################################################################################
@@ -14,14 +12,13 @@ FetchContent_Declare(
 )
 FetchContent_GetProperties(libcpp_repo)
 if(NOT libcpp_repo_POPULATED)
+   lib_message("Cloning the libcxx repositories (this will be slow)...")
    FetchContent_Populate(libcpp_repo)
+   try_apply_patch(
+      SOURCE_DIR "${libcpp_repo_SOURCE_DIR}/libcxx"
+      PATCH_FILE "${CMAKE_CURRENT_LIST_DIR}/libcxx.patch"
+   )
 endif()
-
-lib_message("Applying patches...")
-execute_process(
-   COMMAND git apply ${CMAKE_CURRENT_LIST_DIR}/libcxx.patch
-   WORKING_DIRECTORY ${libcpp_repo_SOURCE_DIR}/libcxx
-)
 
 ################################################################################
 # Manually add the sources
@@ -78,6 +75,11 @@ set(libcxx_files
    ${libcpp_repo_SOURCE_DIR}/src/c++/random.cpp
    ${libcpp_repo_SOURCE_DIR}/src/c++/stdexcept.cpp
 
+   # ${libcpp_repo_SOURCE_DIR}/libcxx/src/iostream.cpp
+   # ${libcpp_repo_SOURCE_DIR}/libcxx/src/filesystem/directory_iterator.cpp'
+	# ${libcpp_repo_SOURCE_DIR}/libcxx/src/filesystem/operations.cpp
+   # ${libcpp_repo_SOURCE_DIR}/libcxx/src/filesystem/int128_builtins.cpp
+
    ${libcpp_repo_SOURCE_DIR}/libcxx/src/experimental/memory_resource.cpp
 )
 
@@ -112,7 +114,6 @@ set(libcxx_compile_flags
 
    -fvisibility-inlines-hidden
    -fvisibility=hidden
-   -U__STRICT_ANSI__
 )
 
 if(ENABLE_USERSPACE_EXCEPTIONS)

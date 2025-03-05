@@ -1,5 +1,3 @@
-lib_message("Cloning the mimalloc repository...")
-
 ################################################################################
 # Download and patch repository
 ################################################################################
@@ -13,22 +11,19 @@ FetchContent_Declare(
 )
 FetchContent_GetProperties(mimalloc_repo)
 if(NOT mimalloc_repo_POPULATED)
+   lib_message("Cloning the mimalloc repository...")
    FetchContent_Populate(mimalloc_repo)
+   try_apply_patch(
+      SOURCE_DIR "${mimalloc_repo_SOURCE_DIR}"
+      PATCH_FILE "${CMAKE_CURRENT_LIST_DIR}/.patch"
+   )
+   # Copy overlay files
+   file(GLOB OVERLAY_FILES "${CMAKE_CURRENT_LIST_DIR}/*")
+   foreach(OVERLAY_FILE ${OVERLAY_FILES})
+      message(STATUS "Copying ${OVERLAY_FILE}")
+      file(COPY ${OVERLAY_FILE} DESTINATION ${mimalloc_repo_SOURCE_DIR})
+   endforeach()
 endif()
-
-# Apply patch
-lib_message("Applying patches...")
-execute_process(
-   COMMAND git apply ${CMAKE_CURRENT_LIST_DIR}/.patch
-   WORKING_DIRECTORY ${mimalloc_repo_SOURCE_DIR}
-)
-
-# Copy overlay files
-file(GLOB OVERLAY_FILES "${CMAKE_CURRENT_LIST_DIR}/*")
-foreach(OVERLAY_FILE ${OVERLAY_FILES})
-   message(STATUS "Copying ${OVERLAY_FILE}")
-   file(COPY ${OVERLAY_FILE} DESTINATION ${mimalloc_repo_SOURCE_DIR})
-endforeach()
 
 ################################################################################
 # Create the target and expose any includes/defines

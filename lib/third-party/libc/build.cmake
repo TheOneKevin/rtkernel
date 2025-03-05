@@ -1,6 +1,7 @@
-lib_message("Cloning the libc repository...")
+################################################################################
+# Download and patch repository
+################################################################################
 
-# Clone the repository and make the directory available
 FetchContent_Declare(
    libc_repo
    GIT_REPOSITORY https://github.com/embeddedartistry/libc.git
@@ -11,15 +12,13 @@ FetchContent_Declare(
 )
 FetchContent_GetProperties(libc_repo)
 if(NOT libc_repo_POPULATED)
+   lib_message("Cloning the libc repository...")
    FetchContent_Populate(libc_repo)
+   try_apply_patch(
+      SOURCE_DIR "${libc_repo_SOURCE_DIR}"
+      PATCH_FILE "${CMAKE_CURRENT_LIST_DIR}/.patch"
+   )
 endif()
-
-# Apply patch
-lib_message("Applying patches...")
-execute_process(
-   COMMAND git apply ${CMAKE_CURRENT_LIST_DIR}/.patch
-   WORKING_DIRECTORY ${libc_repo_SOURCE_DIR}
-)
 
 ################################################################################
 # Define the target + Manually add the sources

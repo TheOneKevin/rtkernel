@@ -10,14 +10,13 @@ FetchContent_Declare(
 )
 FetchContent_GetProperties(libunwind_repo)
 if(NOT libunwind_repo_POPULATED)
+   lib_message("Cloning the libunwind repository...")
    FetchContent_Populate(libunwind_repo)
+   try_apply_patch(
+      SOURCE_DIR "${libunwind_repo_SOURCE_DIR}"
+      PATCH_FILE "${CMAKE_CURRENT_LIST_DIR}/.patch"
+   )
 endif()
-
-lib_message("Applying patches...")
-execute_process(
-   COMMAND git apply ${CMAKE_CURRENT_LIST_DIR}/.patch
-   WORKING_DIRECTORY ${libunwind_repo_SOURCE_DIR}
-)
 
 ################################################################################
 # Manually add the sources
