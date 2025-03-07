@@ -54,11 +54,6 @@ extern "C" void _Exit(int ec) {
    user::thread::exit();
 }
 
-user::rpc::_server_impl& user::rpc::server() {
-   static rpc::_server_impl global_server{};
-   return global_server;
-}
-
 extern "C" [[noreturn]]
 void _start(void) {
    stdout = &__stdout_obj;

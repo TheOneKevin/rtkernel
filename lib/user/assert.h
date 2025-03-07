@@ -4,6 +4,8 @@
 #include <user/print.h>
 #include <user/thread.h>
 
+namespace {
+
 [[maybe_unused]]
 static void assert(bool condition,
                    std::source_location const& loc = std::source_location::current()) {
@@ -29,4 +31,6 @@ static void assert(bool condition, const char* message,
             loc.file_name(), loc.line(), loc.function_name(), user::thread::get_tid(), message);
       user::thread::exit();
    }
+}
+
 }

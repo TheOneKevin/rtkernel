@@ -1,37 +1,12 @@
+// IWYU pragma: private, include "user/rpc.h"
 #pragma once
 
+#include <string_view>
+#include <tuple>
+#include <type_traits>
 #include <utility>
 
-#include "user/private/type_name.h"
 #include "user/private/rpc_pack.h"
-#include "user/syscalls.h"
-
-namespace user::rpc {
-
-   /**
-    * @brief Wrapper around type `T` so that `type_name()` can grab the entire
-    * type name. For instance, if `T` was a function, we can now grab the name
-    * of the function, instead of the anonymous signature.
-    */
-   template <auto T>
-   struct ns {};
-
-   /**
-    * @brief 
-    * 
-    * @tparam ReturnTy 
-    * @param tid 
-    * @param result 
-    * @return int64_t 
-    */
-   template <typename ReturnTy>
-   int64_t defer_reply(tid_t tid, ReturnTy&& result) {
-      MessageStream reply{pack_size<ReturnTy>()};
-      pack<ReturnTy>(reply, result);
-      return user::syscalls::Reply(tid, reply.data(), reply.size());
-   }
-
-} // namespace user::rpc
 
 namespace user::internal {
    // Type trait to check if types are compatible (can be converted)
@@ -70,8 +45,8 @@ namespace user::internal {
    // Checks if the two tuples of argument types are compatible
    template <typename U, typename V>
    constexpr bool are_args_compatible() {
-      static_assert(std::tuple_size_v<U> == std::tuple_size_v<V>, "Argument count mismatch");
-      return are_args_compatible_impl<U, V>(std::make_index_sequence<std::tuple_size_v<U>>{});
+      return std::tuple_size_v<U> == std::tuple_size_v<V> &&
+             are_args_compatible_impl<U, V>(std::make_index_sequence<std::tuple_size_v<U>>{});
    }
 
    // Decays the type of the functor `V` into it's non-ref non-ptr type
@@ -82,6 +57,11 @@ namespace user::internal {
    template <auto V>
    concept is_function_pointer = std::is_function_v<decay_functor<V>> ||
                                  std::is_member_function_pointer_v<decay_functor<V>>;
+
+   // Checks if the given `V` is a void(...) function
+   template <auto V>
+   concept is_void_function = is_function_pointer<V> &&
+                              std::is_void_v<typename function_traits<decltype(V)>::return_type>;
 
    // FNV-1a hash function taking a string_view and returning compile-time the hash
    constexpr size_t _hash_sv_cv(std::string_view str) {
@@ -95,42 +75,60 @@ namespace user::internal {
 
    // Helper to get message pack size of tuple elements at compile time
    template <typename Tuple, size_t... Is>
-   constexpr rpc::msg_size_t msg_size_from_args(std::index_sequence<Is...>) {
+   constexpr rpc::msg_size_t msg_size_from_args_impl(std::index_sequence<Is...>) {
       return (rpc::pack_size<std::tuple_element_t<Is, Tuple>>() + ... + rpc::msg_size_t(0));
    }
 
-   /**
-    * @brief ...
-    */
+   // Unpack the given tuple and invoke the function
    template <auto Function, typename Tuple, size_t... I>
-   auto unpack_and_invoke(rpc::MessageStream& stream, Tuple&&, std::index_sequence<I...>) {
+   auto unpack_and_invoke_impl(rpc::MessageStream& stream, Tuple&&, std::index_sequence<I...>) {
       return Function(unpack<std::tuple_element_t<I, std::remove_reference_t<Tuple>>>(stream)...);
    }
 
-   /**
-    * @brief Wrapper to call the actual handler, given by `Function`, when
-    * a message arrives in the message stream `message`. The parameters
-    * will be in the stream, and need to be unpacked, before forwarding
-    * them to the function.
-    */
+   // Determines if there's 1 argument, and it is a MessageBuffer
+   template <auto F>
+      requires(function_traits<decltype(F)>::arity == 1)
+   static constexpr bool is_arg0_mb() {
+      return rpc::MessageBufferTraits<std::tuple_element_t<
+            0, typename function_traits<decltype(F)>::args_tuple>>::is_message_buffer;
+   }
+
+   template <auto F>
+      requires(function_traits<decltype(F)>::arity != 1)
+   static constexpr bool is_arg0_mb() {
+      return false;
+   }
+
+   // Given the function, grab the argument size, including handling if arg0 is MBT
    template <auto Function>
-      requires user::internal::is_function_pointer<Function>
-   int64_t _handler_wrapper(tid_t tid, bool defer, rpc::MessageStream& message) {
+      requires is_function_pointer<Function>
+   constexpr rpc::msg_size_t msg_size_from_args() {
       using Traits = function_traits<decltype(Function)>;
-      using ArgsTuple = Traits::args_tuple;
-      using ReturnTy = typename Traits::return_type;
-      constexpr auto fn_name = type_name<rpc::ns<Function>>();
-      user::log("Server invoked: %s\r\n", std::string{fn_name}.c_str());
-      if (defer) {
-         unpack_and_invoke<Function>(message, ArgsTuple{},
-                                     std::make_index_sequence<std::tuple_size_v<ArgsTuple>>{});
-         return 0;
+      using T = typename Traits::args_tuple;
+      if constexpr (is_arg0_mb<Function>()) {
+         using Arg0 = std::tuple_element_t<0, T>;
+         using Arg0MBT = rpc::MessageBufferTraits<Arg0>;
+         return rpc::msg_size_t{Arg0MBT::N};
       } else {
-         return rpc::defer_reply<ReturnTy>(
-               tid, std::forward<ReturnTy>(unpack_and_invoke<Function>(
-                          message, ArgsTuple{},
-                          std::make_index_sequence<std::tuple_size_v<ArgsTuple>>{})));
+         return msg_size_from_args_impl<T>(std::make_index_sequence<std::tuple_size_v<T>>{}) +
+                /* Add the function hash to the size here */
+                rpc::msg_size_t{sizeof(uint64_t)};
       }
    }
 
+   // Wrapper to simplify calling unpack_and_invoke_impl(...)
+   template <auto Function>
+   auto unpack_and_invoke(rpc::MessageStream& stream) {
+      using Traits = function_traits<decltype(Function)>;
+      using ArgsTuple = Traits::args_tuple;
+      // First, we must check if the argument is an MBT? If so, handle specially
+      if constexpr (is_arg0_mb<Function>()) {
+         std::tuple_element_t<0, ArgsTuple> buf{std::move(stream)};
+         buf.resize(buf.metadata().size);
+         return Function(buf);
+      } else {
+         return unpack_and_invoke_impl<Function>(
+               stream, ArgsTuple{}, std::make_index_sequence<std::tuple_size_v<ArgsTuple>>{});
+      }
+   }
 } // namespace user::internal

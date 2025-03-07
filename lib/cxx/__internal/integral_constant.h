@@ -1,3 +1,4 @@
+// IWYU pragma: private, include "cxx/type_traits.h"
 #pragma once
 
 // ref: https://github.com/llvm-mirror/libcxx

@@ -20,7 +20,7 @@ namespace user::thread {
     * @return auto
     */
    [[noreturn]]
-   static inline auto exit() {
+   static inline auto exit() noexcept {
       user::syscalls::Exit();
    }
 
@@ -29,14 +29,14 @@ namespace user::thread {
     *
     * @return auto
     */
-   static inline auto yield() { user::syscalls::Yield(); }
+   static inline auto yield() noexcept { user::syscalls::Yield(); }
 
    /**
     * @brief Get the task ID of the current thread. This is faster than issuing
     * a system call because our thread ID will be cached forever.
     */
    [[maybe_unused]]
-   static auto get_tid() {
+   static auto get_tid() noexcept {
       static tid_t tid = tid_t::INVALID;
       if (tid == tid_t::INVALID) [[unlikely]]
          tid = user::syscalls::MyTid();
@@ -48,7 +48,7 @@ namespace user::thread {
     * a system call because the parent ID will be cached forever.
     */
    [[maybe_unused]]
-   static auto get_parent_tid() {
+   static auto get_parent_tid() noexcept {
       static tid_t tid = tid_t::INVALID;
       if (tid == tid_t::INVALID) [[unlikely]]
          tid = user::syscalls::MyParentTid();
