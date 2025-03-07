@@ -69,7 +69,7 @@ target_link_options(unwind PRIVATE ${STANDARD_LINKER_FLAGS})
 
 target_compile_options(
    unwind PRIVATE
-   ${USER_CXX_FLAGS}
+   ${USER_CXX_FLAGS} ${USERLIB_EXTRA_COMPILE_FLAGS}
    -fno-lto
    # Private options only when building this library
    -UNDEBUG

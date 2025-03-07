@@ -16,7 +16,7 @@ static void panic(const char* message,
    platform::arch::halt();
 }
 
-#ifdef ENABLE_ASSERTS
+#ifdef ENABLE_KERNEL_ASSERTS
 [[maybe_unused]]
 static void assert(bool condition,
                    std::source_location const& loc = std::source_location::current()) {

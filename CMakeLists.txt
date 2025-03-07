@@ -1,7 +1,57 @@
 cmake_minimum_required(VERSION 3.22)
 
 ################################################################################
-# Define CMake options and set up toolchain
+# Define CMake options
+################################################################################
+
+# Kernel boolean options
+option(ENABLE_KERNEL_LOGS "Enable logging messages in the kernel" ON)
+option(ENABLE_KERNEL_ASSERTS "Enable kernel asserts" ON)
+option(ENABLE_KERNEL_O3 "Enable -O3 optimization for the kernel only. Overrides KOPTLEVEL" ON)
+
+# Kernel string options
+set(KOPTLEVEL "-O0" CACHE STRING "Set optimization level. Valid options: -O0/1/2/3/g/s")
+set(CACHEMODE "bcache" CACHE STRING "Enables CPU caches. Choose between nocache, icache, dcache, bcache")
+set(DEFAULT_BOOTARGS "init=bin/initd logmask=7" CACHE STRING "Define default bootargs for the loader to parse.")
+set(LOADER_LOGMASK "7" CACHE STRING "Define an 8-bit integer in base-10 representing the logmask for the loader before bootargs are parsed.")
+
+# Userspace boolean options
+option(ENABLE_USER_LOGS "Enable logging messages in the userspace" ON)
+
+# Userspace string options
+set(UOPTLEVEL "-O3" CACHE STRING "Set optimization level. Valid options: -O0/1/2/3/g/s")
+
+# Global boolean options
+option(ENABLE_LTO "Enable inter-module optimization globally." ON)
+option(ENABLE_DEBUG "When off, defines NDEBUG. When on, emits debug symbols." OFF)
+option(ENABLE_UART3_DEBUG "When on, uses UART3 for debug output. Same port config as UART1." OFF)
+option(ENABLE_CLANG_OVERRIDE "When on, does not attempt to search for Clang version." OFF)
+
+# Global string options
+set(MY_OBJCOPY_EXEC_PATH "" CACHE STRING "Define custom LLVM Objcopy command if CMake cannot find one.")
+set(MY_LINKER_OVERRIDE "" CACHE STRING "Override with a custom Clang binary to use as linker.")
+
+################################################################################
+# Define some global variables
+################################################################################
+
+# Gather the kernel library sources
+file(GLOB KERNEL_LIB_SOURCES
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/libkernel/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/elf/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/tar/*.cc"
+)
+
+set(GLOBAL_COMPILE_FLAGS)
+set(KERNEL_COMPILE_DEFINITIONS)
+set(USER_COMPILE_DEFINITIONS)
+set(KERNEL_EXTRA_COMPILE_FLAGS)
+set(USER_EXTRA_COMPILE_FLAGS)
+set(USERLIB_EXTRA_COMPILE_FLAGS -O3)
+
+################################################################################
+# Parse CMake options and set up toolchain
 ################################################################################
 
 # Set the C++ standard and export compile_commands.json
@@ -33,37 +83,17 @@ check_tool_versions()
 include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain.cmake)
 
 ################################################################################
-# Define some shared variables
-################################################################################
-
-# Gather the kernel library sources
-file(GLOB KERNEL_LIB_SOURCES
-   "${CMAKE_CURRENT_SOURCE_DIR}/lib/libkernel/*.cc"
-   "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/*.cc"
-   "${CMAKE_CURRENT_SOURCE_DIR}/lib/elf/*.cc"
-   "${CMAKE_CURRENT_SOURCE_DIR}/lib/tar/*.cc"
-)
-
-# Gather the kernel library sources
-file(GLOB USER_LIB_SOURCES
-   "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/*.cc"
-   "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/__internal/*.cc"
-   "${CMAKE_CURRENT_SOURCE_DIR}/lib/elf/*.cc"
-   "${CMAKE_CURRENT_SOURCE_DIR}/lib/tar/*.cc"
-   "${CMAKE_CURRENT_SOURCE_DIR}/lib/user/*.cc"
-   "${CMAKE_CURRENT_SOURCE_DIR}/lib/user/private/*.cc"
-)
-
-################################################################################
 # Define our targets
 ################################################################################
 
 add_executable(rtloader "")
 add_executable(rtkernel "")
+target_compile_definitions(rtloader PRIVATE ${KERNEL_COMPILE_DEFINITIONS})
+target_compile_definitions(rtkernel PRIVATE ${KERNEL_COMPILE_DEFINITIONS})
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/loader/build.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/build.cmake)
-include(${CMAKE_CURRENT_SOURCE_DIR}/lib/third-party/build.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/lib/build.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/userspace/build.cmake)
 
 add_custom_target(
@@ -98,9 +128,9 @@ foreach(target IN LISTS INITRD_TARGETS)
    get_target_property(target_loc ${target} RUNTIME_OUTPUT_DIRECTORY)
    get_target_property(target_name ${target} OUTPUT_NAME)
    if(${target_loc} STREQUAL "target_loc-NOTFOUND" OR ${target_name} STREQUAL "target_name-NOTFOUND")
-      opt_message("? ${target} ?")
+      info_message("? ${target} ?")
    else()
       file(RELATIVE_PATH target_path "${CMAKE_BINARY_DIR}" "${target_loc}/${target_name}")
-      opt_message("+ ${target_path}")
+      info_message("+ ${target_path}")
    endif()
 endforeach()

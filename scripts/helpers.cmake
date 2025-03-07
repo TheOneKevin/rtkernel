@@ -1,4 +1,70 @@
 ################################################################################
+# Add new userspace program function
+################################################################################
+
+# Define a global property to store all user program targets
+define_property(GLOBAL
+   PROPERTY USER_PROGRAM_TARGETS
+   BRIEF_DOCS "List of all user program targets"
+   FULL_DOCS "Global list of all targets created with add_user_program function"
+)
+
+# Define a new user program to add to the ramdisk
+function(add_user_program target_path)
+   # Extract the source files from the remaining arguments
+   cmake_parse_arguments(ARG "" "" "FILES" ${ARGN})
+   # Replace '/' in the target_path with '_'
+   string(REPLACE "/" "_" target_name ${target_path})
+   get_filename_component(target_dir_component "${target_path}.x" DIRECTORY)
+   get_filename_component(target_file_component "${target_path}.x" NAME_WLE)
+   # Create an executable target with the given name and source files
+   add_executable(${target_name} ${ARG_FILES})
+   # Add the current source directory as an include path
+   target_include_directories(
+      ${target_name} PRIVATE
+      "${CMAKE_CURRENT_LIST_DIR}/"
+   )
+   # Set the user programs to output to /bin/
+   set_target_properties(
+      ${target_name}
+      PROPERTIES
+      OUTPUT_NAME "${target_file_component}"
+      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/${target_dir_component}"
+   )
+   # Add the USERSPACE define to the compilation
+   target_compile_definitions(
+      ${target_name} PRIVATE USERSPACE ${USER_COMPILE_DEFINITIONS}
+   )
+   # Set compile and linker flags
+   target_link_options(
+      ${target_name} PRIVATE
+      ${STANDARD_LINKER_FLAGS}
+      LINKER:-T${CMAKE_CURRENT_SOURCE_DIR}/lib/user/linker.ld
+   )
+   target_compile_options(
+      ${target_name} PRIVATE
+      $<$<COMPILE_LANGUAGE:CXX>:${USER_CXX_FLAGS}>
+      $<$<COMPILE_LANGUAGE:CXX>:${USER_EXTRA_COMPILE_FLAGS}>
+      # FIXME(kevin): ... do something about this ...
+      # -mgeneral-regs-only
+   )
+   # Link against the mimalloc library
+   target_link_libraries(${target_name} user)
+   # Add this target to our global list
+   get_property(targets GLOBAL PROPERTY USER_PROGRAM_TARGETS)
+   list(APPEND targets ${target_name})
+   set_property(GLOBAL PROPERTY USER_PROGRAM_TARGETS ${targets})
+endfunction()
+
+# Helper function to get all user programs
+function(get_all_user_programs output_var)
+   get_property(targets
+      GLOBAL
+      PROPERTY USER_PROGRAM_TARGETS)
+   set(${output_var} ${targets} PARENT_SCOPE)
+endfunction()
+
+################################################################################
 # Colourized outputs and opt_message() function
 # https://stackoverflow.com/questions/18968979/how-to-make-colorized-message-with-cmake
 ################################################################################
@@ -28,7 +94,7 @@ function(opt_message)
 endfunction()
 
 function(info_message)
-   message(STATUS "${Blue}${ARGV}${ColourReset}")
+   message(STATUS "${Cyan}${ARGV}${ColourReset}")
 endfunction()
 
 function(lib_message)
@@ -73,7 +139,7 @@ function(validate_tool common_name compiler validator)
    if(NOT result)
       message(FATAL_ERROR "Cannot find ${common_name} at ${compiler}.")
    else()
-      info_message("Found ${compiler}")
+      message(STATUS "Found ${compiler}")
    endif()
 endfunction()
 
@@ -175,71 +241,6 @@ function(check_tool_versions)
 endfunction()
 
 ################################################################################
-# Add new userspace program function
-################################################################################
-
-# Define a global property to store all user program targets
-define_property(GLOBAL
-   PROPERTY USER_PROGRAM_TARGETS
-   BRIEF_DOCS "List of all user program targets"
-   FULL_DOCS "Global list of all targets created with add_user_program function"
-)
-
-# Helper function to get all user programs
-function(get_all_user_programs output_var)
-   get_property(targets
-      GLOBAL
-      PROPERTY USER_PROGRAM_TARGETS)
-   set(${output_var} ${targets} PARENT_SCOPE)
-endfunction()
-
-function(add_user_program target_path)
-   # Extract the source files from the remaining arguments
-   cmake_parse_arguments(ARG "" "" "FILES" ${ARGN})
-   # Replace '/' in the target_path with '_'
-   string(REPLACE "/" "_" target_name ${target_path})
-   get_filename_component(target_dir_component "${target_path}.x" DIRECTORY)
-   get_filename_component(target_file_component "${target_path}.x" NAME_WLE)
-   # Create an executable target with the given name and source files
-   add_executable(${target_name} ${ARG_FILES} ${USER_LIB_SOURCES})
-   # Add the current source directory as an include path
-   target_include_directories(
-      ${target_name} PRIVATE
-      "${CMAKE_CURRENT_LIST_DIR}/"
-      "${CMAKE_CURRENT_SOURCE_DIR}/kernel/include/"
-      "${CMAKE_CURRENT_SOURCE_DIR}/lib"
-      "${CMAKE_CURRENT_SOURCE_DIR}/userspace/services/include/"
-   )
-   # Set the user programs to output to /bin/
-   set_target_properties(
-      ${target_name}
-      PROPERTIES
-      OUTPUT_NAME "${target_file_component}"
-      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/${target_dir_component}"
-   )
-   # Add the USERSPACE define to the compilation
-   target_compile_definitions(${target_name} PRIVATE USERSPACE)
-   # Set compile and linker flags
-   target_link_options(
-      ${target_name} PRIVATE
-      ${STANDARD_LINKER_FLAGS}
-      LINKER:-T${CMAKE_CURRENT_SOURCE_DIR}/lib/user/linker.ld
-   )
-   target_compile_options(
-      ${target_name} PRIVATE
-      $<$<COMPILE_LANGUAGE:CXX>:${USER_CXX_FLAGS}>
-      # FIXME(kevin): ... do something about this ...
-      # -mgeneral-regs-only
-   )
-   # Link against the mimalloc library
-   target_link_libraries(${target_name} mimalloc cxx unwind)
-   # Add this target to our global list
-   get_property(targets GLOBAL PROPERTY USER_PROGRAM_TARGETS)
-   list(APPEND targets ${target_name})
-   set_property(GLOBAL PROPERTY USER_PROGRAM_TARGETS ${targets})
-endfunction()
-
-################################################################################
 # Apply patches to repository
 # Parameters:
 #  - SOURCE_DIR: The directory to apply the patch to
@@ -274,6 +275,28 @@ function(try_apply_patch)
    if(EXISTS "${patch_marker}")
       message(STATUS "Patch '${patch_name}' already applied")
       return()
+   endif()
+
+   # Reset the git directory
+   execute_process(
+      COMMAND git reset --hard HEAD
+      WORKING_DIRECTORY "${ARG_SOURCE_DIR}"
+      RESULT_VARIABLE check_result
+      ERROR_VARIABLE check_error
+      OUTPUT_QUIET
+   )
+   if(NOT check_result EQUAL 0)
+      message(FATAL_ERROR "Git reset failed: ${check_error}")
+   endif()
+   execute_process(
+      COMMAND git clean -fdx
+      WORKING_DIRECTORY "${ARG_SOURCE_DIR}"
+      RESULT_VARIABLE check_result
+      ERROR_VARIABLE check_error
+      OUTPUT_QUIET
+   )
+   if(NOT check_result EQUAL 0)
+      message(FATAL_ERROR "Git clean failed: ${check_error}")
    endif()
 
    # Apply the patch

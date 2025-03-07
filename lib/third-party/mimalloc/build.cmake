@@ -20,7 +20,7 @@ if(NOT mimalloc_repo_POPULATED)
    # Copy overlay files
    file(GLOB OVERLAY_FILES "${CMAKE_CURRENT_LIST_DIR}/*")
    foreach(OVERLAY_FILE ${OVERLAY_FILES})
-      message(STATUS "Copying ${OVERLAY_FILE}")
+      message(VERBOSE "Copying ${OVERLAY_FILE}")
       file(COPY ${OVERLAY_FILE} DESTINATION ${mimalloc_repo_SOURCE_DIR})
    endforeach()
 endif()
@@ -49,7 +49,7 @@ target_link_options(
 )
 target_compile_options(
    mimalloc PRIVATE
-   ${USER_CXX_FLAGS}
+   ${USER_CXX_FLAGS} ${USERLIB_EXTRA_COMPILE_FLAGS}
    -Wno-c++11-narrowing -Wno-unused-function
 )
 target_link_libraries(mimalloc cxx)

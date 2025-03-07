@@ -103,40 +103,26 @@ set(libcxx_private_includes )
 ################################################################################
 
 set(libcxxabi_compile_flags
-   ${USER_CXX_FLAGS}
+   ${USER_CXX_FLAGS} ${USERLIB_EXTRA_COMPILE_FLAGS}
    -Wno-everything
    -fno-lto
 )
 
 set(libcxx_compile_flags
-   ${USER_CXX_FLAGS}
+   ${USER_CXX_FLAGS} ${USERLIB_EXTRA_COMPILE_FLAGS}
    -Wno-everything
-
    -fvisibility-inlines-hidden
    -fvisibility=hidden
 )
 
-if(ENABLE_USERSPACE_EXCEPTIONS)
-   opt_message("Enabled userspace exceptions")
-   list(
-      APPEND libcxxabi_files
-      ${libcpp_repo_SOURCE_DIR}/libcxxabi/src/cxa_exception.cpp
-      ${libcpp_repo_SOURCE_DIR}/libcxxabi/src/cxa_exception_storage.cpp
-      # We always use our CXA Personality because the standard one doesn't support GCC
-      ${libcpp_repo_SOURCE_DIR}/src/c++abi/cxa_personality.cpp
-   )
-   list(APPEND libcxxabi_compile_flags -funwind-tables)
-   # If host machine is ARM, then define __USING_SJLJ_EXCEPTIONS__ ?
-else()
-   opt_message("Disabled userspace exceptions")
-   list(
-      APPEND libcxxabi_files
-      ${libcpp_repo_SOURCE_DIR}/libcxxabi/src/cxa_noexception.cpp
-   )
-   list(APPEND libcxx_compile_flags -fno-exceptions)
-   # FIXME(kevin): Move definition to target_compile_definitions
-   list(APPEND libcxxabi_compile_flags -fno-exceptions -D_LIBCXXABI_NO_EXCEPTIONS)
-endif()
+opt_message("Enabled userspace exceptions")
+list(
+   APPEND libcxxabi_files
+   ${libcpp_repo_SOURCE_DIR}/libcxxabi/src/cxa_exception.cpp
+   ${libcpp_repo_SOURCE_DIR}/libcxxabi/src/cxa_exception_storage.cpp
+   # We always use our CXA Personality because the standard one doesn't support GCC
+   ${libcpp_repo_SOURCE_DIR}/src/c++abi/cxa_personality.cpp
+)
 
 ################################################################################
 # Define targets and expose any compile definitions
