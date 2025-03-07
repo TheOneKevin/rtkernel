@@ -32,7 +32,7 @@ static void hexdump(uint8_t* buf, unsigned rows) {
 #else
    for (unsigned row = 0; row < rows; row++) {
       libkernel::log(
-            LL::DEBUG,
+            LL::VERBOSE,
             "%02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X | "
             "%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c\r\n",
             (int)buf[0], (int)buf[1], (int)buf[2], (int)buf[3], (int)buf[4], (int)buf[5],

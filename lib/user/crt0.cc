@@ -49,13 +49,14 @@ extern "C" int fflush(FILE* fp) {
 
 extern "C" void _Exit(int ec) {
    if (ec != 0) {
-      user::print("Exiting with error code %d\r\n", ec);
+      user::print("[%lld] Exiting with error code %d\r\n", user::thread::get_tid(), ec);
    }
    user::thread::exit();
 }
 
 extern "C" [[noreturn]]
 void _start(void) {
+   (void) user::thread::get_tid();
    stdout = &__stdout_obj;
    stderr = &__stderr_obj;
    // Initialize the I/O buffers before anything else
