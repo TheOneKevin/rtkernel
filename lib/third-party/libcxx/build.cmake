@@ -76,8 +76,8 @@ set(libcxx_files
    ${libcpp_repo_SOURCE_DIR}/src/c++/stdexcept.cpp
 
    # ${libcpp_repo_SOURCE_DIR}/libcxx/src/iostream.cpp
-   # ${libcpp_repo_SOURCE_DIR}/libcxx/src/filesystem/directory_iterator.cpp'
-	# ${libcpp_repo_SOURCE_DIR}/libcxx/src/filesystem/operations.cpp
+   # ${libcpp_repo_SOURCE_DIR}/libcxx/src/filesystem/directory_iterator.cpp
+	${libcpp_repo_SOURCE_DIR}/libcxx/src/filesystem/operations.cpp
    # ${libcpp_repo_SOURCE_DIR}/libcxx/src/filesystem/int128_builtins.cpp
 
    ${libcpp_repo_SOURCE_DIR}/libcxx/src/experimental/memory_resource.cpp

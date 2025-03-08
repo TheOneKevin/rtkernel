@@ -121,8 +121,3 @@ _server_impl& user::rpc::server() {
    static _server_impl global_server{};
    return global_server;
 }
-
-client& user::rpc::nsclient() {
-   static rpc::client ns_client{tid_t{0}};
-   return ns_client;
-}

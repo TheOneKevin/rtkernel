@@ -1,10 +1,13 @@
 #include <cxx/linked_list.h>
 #include <cxx/units.h>
-#include <user/print.h>
 #include <user/rpc.h>
+#include <user/services.h>
 #include <user/thread.h>
 
-#include "services/interface.h"
+#include <cassert>
+
+#include "core/constants.h"
+#include "rpc_wrapper/interface.h"
 
 using namespace user;
 constexpr int64_t TickLength = (int64_t)core::KernelTickInterval;
@@ -19,30 +22,28 @@ static uint64_t start_time_us = 0;
 static uint64_t cur_time_us = 0;
 static cxx::IntrusiveList<TasksToDelay> task_queue;
 
-int Time() {
+int rpc_wrapper::clock::Time() {
    if (!initialized) return -1;
    return (cur_time_us - start_time_us) / 10_ms;
 }
 
-int Delay(int ticks) {
+void Deferred_Delay(int ticks) {
    auto task = new TasksToDelay{
          .id = rpc::server().sender_tid(),
          .wakeup_time = cur_time_us + ticks * (uint64_t)TickLength,
    };
    task_queue.push_back(task);
-   return 0;
 }
 
-int DelayUntil(int absolute_time) {
+void Deferred_DelayUntil(int absolute_time) {
    auto task = new TasksToDelay{
          .id = rpc::server().sender_tid(),
          .wakeup_time = (uint64_t)(absolute_time * (uint64_t)TickLength),
    };
    task_queue.push_back(task);
-   return 0;
 }
 
-int UpdateTime(int new_time) {
+int rpc_wrapper::clock::UpdateTime(int new_time) {
    if (!initialized) {
       start_time_us = new_time;
       initialized = true;
@@ -58,8 +59,8 @@ int UpdateTime(int new_time) {
       auto task = *it;
       ++it;
       if (task->wakeup_time <= cur_time_us) {
-         auto status = rpc::defer_reply<int>(task->id, (int)cur_time_us);
-         assert(status >= 0, "Wake up thread failed");
+         auto status = rpc::defer_reply_unsafe<int>(task->id, (int)cur_time_us);
+         assert(status >= 0 && "Wake up thread failed");
          task_queue.remove(task);
          delete task;
       }
@@ -68,22 +69,21 @@ int UpdateTime(int new_time) {
 }
 
 void main() {
-   // Ask the init thread for the name server's ID, then register self
-   auto id = rpc::client{thread::get_parent_tid()}.invoke<GetNameServerTid>();
+   using namespace rpc_wrapper::ns;
+   using namespace rpc_wrapper::clock;
 
    // Start the child thread
-   auto clock_notifier_tid = thread::create(NotifierPriority, "bin/system/clocknotifyd");
-   assert(clock_notifier_tid != tid_t::INVALID, "Failed to create clock notifier");
+   thread::create(NotifierPriority, "bin/system/clocknotifyd");
 
    // Add handlers for RPC server
    rpc::server().add_handler<Time>();
-   rpc::server().add_handler<Delay>(true);
-   rpc::server().add_handler<DelayUntil>(true);
+   rpc::server().add_deferred<Delay, Deferred_Delay>();
+   rpc::server().add_deferred<DelayUntil, Deferred_DelayUntil>();
    rpc::server().add_handler<UpdateTime>();
 
    // Listen for 1 update from the clock notifier, before making self visible
    rpc::server().listen_once();
-   rpc::client{id}.invoke<RegisterAs>(TaskName{"clockd"});
+   services::register_as("/dev/rtc");
 
    while (true) rpc::server().listen_once();
 }

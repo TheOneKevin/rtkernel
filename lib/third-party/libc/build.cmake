@@ -18,6 +18,11 @@ if(NOT libc_repo_POPULATED)
       SOURCE_DIR "${libc_repo_SOURCE_DIR}"
       PATCH_FILE "${CMAKE_CURRENT_LIST_DIR}/.patch"
    )
+   file(GLOB OVERLAY_FILES "${CMAKE_CURRENT_LIST_DIR}/include/*")
+   foreach(OVERLAY_FILE ${OVERLAY_FILES})
+      message(VERBOSE "Copying ${OVERLAY_FILE}")
+      file(COPY ${OVERLAY_FILE} DESTINATION ${libc_repo_SOURCE_DIR}/include)
+   endforeach()
 endif()
 
 ################################################################################

@@ -3,6 +3,7 @@ add_user_program(
    FILES
    "${CMAKE_CURRENT_LIST_DIR}/initd.cc"
    "${CMAKE_CURRENT_LIST_DIR}/../../services/initd.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/../../services/abi.cc"
 )
 
 add_user_program(

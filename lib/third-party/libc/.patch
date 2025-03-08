@@ -1,21 +1,68 @@
 diff --git a/include/stdio.h b/include/stdio.h
-index a232701..386ef03 100644
+index a232701..c17f65b 100644
 --- a/include/stdio.h
 +++ b/include/stdio.h
-@@ -61,6 +61,10 @@ typedef struct __sFILE_fake FILE;
+@@ -5,6 +5,7 @@
+ #include <stdarg.h>
+ #include <stddef.h>
+ #include <wctype.h> //TODO: eliminate need for this header here (refactor types?)
++#include <bits/types.h>
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -29,38 +30,22 @@ typedef union _G_fpos64_t
+ 	double __align;
+ } fpos_t;
+ 
+-/*
+- * Stdio buffers.
+- */
+-struct __sbuf
+-{
+-	unsigned char* _base;
+-	int _size;
+-};
+-
+-/*
+- * struct __sFILE_fake is the start of a struct __sFILE, with only the
+- * minimal fields allocated.  In __sinit() we really allocate the 3
+- * standard streams, etc., and point away from this fake.
+- */
+-struct __sFILE_fake
+-{
+-	unsigned char* _p; /* current position in (some) buffer */
+-	int _r; /* read space left for getc() */
+-	int _w; /* write space left for putc() */
+-	short _flags; /* flags, below; this FILE is free if 0 */
+-	short _file; /* fileno, if Unix descriptor, else -1 */
+-	struct __sbuf _bf; /* the buffer (at least 1 byte, if !NULL) */
+-	int _lbfsize; /* 0 or -_bf._size, for inline putc */
+-
+-	struct _reent* _data;
+-};
+-
+ #if !defined(__FILE_defined)
+ typedef struct __sFILE_fake FILE;
  #define __FILE_defined
  #endif
  
 +extern FILE* stdin;
 +extern FILE* stdout;
 +extern FILE* stderr;
++#define SEEK_SET 0
++#define SEEK_CUR 1
++#define SEEK_END 2
++#define _IOFBF 0
++#define _IOLBF 1
++#define _IONBF 2
++#define BUFSIZ 8192
 +
  /// Moving from mpaland/printf to eyalroz/printf required
  /// a shift from _putchar() to putchar_() for the printf output
  /// implementation. This definition supplies a shim so existing code
 diff --git a/src/stdio/fprintf.c b/src/stdio/fprintf.c
 new file mode 100644
-index 0000000..82ce1d4
+index 0000000..7797d71
 --- /dev/null
 +++ b/src/stdio/fprintf.c
 @@ -0,0 +1,13 @@

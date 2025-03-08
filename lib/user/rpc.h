@@ -1,11 +1,6 @@
 #pragma once
 
 #include "user/private/rpc_impl.h"
-#include "user/rpc.h"
-
-//===----------------------------------------------------------------------===//
-// Class and function declarations
-//===----------------------------------------------------------------------===//
 
 namespace user::rpc {
 
@@ -57,10 +52,5 @@ namespace user::rpc {
     * @brief Grab the global instance of the RPC server
     */
    internal::_server_impl& server();
-
-   /**
-    * @brief Grabs the client to communicate to the name server
-    */
-   client& nsclient();
 
 } // namespace user::rpc

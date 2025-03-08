@@ -1,30 +1,24 @@
-#include <user/rpc.h>
-
-#include "services/interface.h"
-
-using namespace user;
-
-rpc::client iodc{tid_t::INVALID};
-
-static void my_puts(char const* str) {
-   while (*str) iodc.invoke<Putc>(0, *str++);
-}
+#include <cctype>
+#include <cstdio>
 
 static void my_gets() {
    int cpos = 0;
    while (true) {
-      auto c = (char)iodc.invoke<Getc>(0);
+      auto c = std::getc(stdin);
       if (c == '\b' || c == 127) {
          if (cpos > 0) {
-            my_puts("\b \033[D");
+            std::printf("\b \033[D");
+            std::fflush(stdout);
             cpos--;
          }
       } else if (c == '\r') {
-         my_puts("\r\n> ");
+         std::printf("\r\n> ");
+         std::fflush(stdout);
          cpos = 0;
-      } else {
+      } else if(std::isprint(c)) {
          if (cpos < 80) {
-            iodc.invoke<Putc>(0, c);
+            std::putchar(c);
+            std::fflush(stdout);
             cpos++;
          }
       }
@@ -32,12 +26,8 @@ static void my_gets() {
 }
 
 void main() {
-   auto ns = rpc::client{thread::get_parent_tid()}.invoke<GetNameServerTid>();
-   rpc::client nsc{ns};
-   tid_t iod = nsc.invoke<WhoIs>(TaskName{"iod"});
-   user::log("Found IO daemon at: %lld\r\n", iod);
-   iodc.set_tid(iod);
-   my_puts("Hello, World!\r\n");
-   my_puts("We will now attempt to read from the console.\r\n> ");
+   std::printf("Hello, World!\r\n");
+   std::printf("We will now attempt to read from the console.\r\n> ");
+   std::fflush(stdout);
    my_gets();
 }

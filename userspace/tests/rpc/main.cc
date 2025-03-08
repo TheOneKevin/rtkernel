@@ -1,6 +1,6 @@
 #include <cxx/string.h>
 #include <string.h>
-#include <user/assert.h>
+#include <cassert>
 #include <user/rpc.h>
 #include <user/thread.h>
 

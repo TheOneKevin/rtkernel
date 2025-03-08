@@ -124,7 +124,6 @@ namespace user::rpc {
          SizeTy size;
       };
       static constexpr auto MetadataSize = sizeof(Metadata);
-      //static_assert(MetadataSize == 8);
       static_assert(N > MetadataSize);
 
    public:
@@ -163,13 +162,15 @@ namespace user::rpc {
       /// @brief Append array of size `sz` at `data` into the buffer. Will resize.
       void append(void const* data, size_t sz) {
          const auto new_size = size() + sz;
-         if(new_size > capacity()) {
+         if (new_size > capacity()) {
             throw std::out_of_range{"Out of range append"};
          }
          auto top = this->data() + size();
          memcpy(top, data, sz);
          resize(new_size);
       }
+      /// @brief Insert 1 character of `data` into the buffer
+      void append(const char data) { append(&data, 1); }
       /// @brief Returns the size of the data
       auto size() const { return stream_->size() - MetadataSize; }
       /// @brief Returns the effective capacity (<= N)

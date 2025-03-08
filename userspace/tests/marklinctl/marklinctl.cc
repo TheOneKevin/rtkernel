@@ -1,10 +1,13 @@
-#include <user/rpc.h>
+#include <cxx/units.h>
+#include <user/services.h>
 
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <memory>
 
-#include "services/interface.h"
-
-using namespace user;
+#include "stdio.h"
 
 static const char* const welcome_text =
       "  __  __            _    _ _        _____ _   _ \r\n"
@@ -14,27 +17,18 @@ static const char* const welcome_text =
       " | |  | | (_| | |  |   <| | | | | | |____| |_| |\r\n"
       " |_|  |_|\\__,_|_|  |_|\\_\\_|_|_| |_|\\_____|\\__|_|\r\n";
 
-rpc::client iodc{tid_t::INVALID};
-
-static void _print_fn(char c, char**) { iodc.invoke<Putc>(0, c); }
-
-static int my_printf(const char* fmt, ...) {
-   va_list args;
-   va_start(args, fmt);
-   int ret = -1;
-   ret = cxx::vformat<_print_fn>(nullptr, fmt, args);
-   va_end(args);
-   return ret;
-}
+static FILE* marklin;
 
 static void my_gets(char* out, size_t limit) {
-   my_printf("> ");
+   std::printf("> ");
+   std::fflush(stdout);
    size_t cpos = 0;
    while (true) {
-      auto c = static_cast<char>(iodc.invoke<Getc>(0));
+      auto c = std::getc(stdin);
       if (c == '\b' || c == 127) {
          if (cpos > 0) {
-            my_printf("\b \033[D");
+            std::printf("\b \033[D");
+            std::fflush(stdout);
             out[--cpos] = 0;
          }
       } else if (c == '\r' || c == '\n') {
@@ -42,7 +36,8 @@ static void my_gets(char* out, size_t limit) {
          return;
       } else if (std::isprint(c)) {
          if (cpos < limit) {
-            iodc.invoke<Putc>(0, c);
+            std::putc(c, stdout);
+            std::fflush(stdout);
             out[cpos++] = c;
          }
       }
@@ -60,16 +55,6 @@ static bool parse_byte(char const* str, uint8_t* out) {
    return true;
 }
 
-template <typename T>
-struct smart_ptr {
-   smart_ptr(size_t N) { ptr_ = new T[N]; }
-   ~smart_ptr() { delete[] ptr_; }
-   T* operator()() { return ptr_; }
-
-private:
-   T* ptr_;
-};
-
 static bool parse_command(char* pch) {
    if (pch[1] != ' ' && pch[1] != 0) {
       return false;
@@ -84,20 +69,21 @@ static bool parse_command(char* pch) {
          int N = std::atoi(pch);
          if (N <= 0) return false;
          // 2. Allocate a buffer and parse the bytes
-         smart_ptr<uint8_t> tx_buf(N);
+         std::unique_ptr<uint8_t[]> tx_buf{new uint8_t[N]};
          int i;
          for (i = 0; i < N; i++) {
             pch = std::strtok(nullptr, " ");
-            if (pch == nullptr || !parse_byte(pch, &tx_buf()[i])) return false;
+            if (pch == nullptr || !parse_byte(pch, &tx_buf[i])) return false;
          }
          if (i != N) return false;
          // 3. Now we have a valid write command, write it to the output
-         my_printf("Writing %d bytes to UART3:\r\n", N);
+         std::printf("Writing %d bytes to UART3:\r\n", N);
          for (int i = 0; i < N; i++) {
-            iodc.invoke<Putc>(3, (char)tx_buf()[i]);
-            my_printf("%02x ", tx_buf()[i]);
+            putc((char)tx_buf[i], marklin);
+            fflush(marklin);
+            std::printf("%02x ", tx_buf[i]);
          }
-         my_printf("\r\n");
+         std::printf("\r\n");
          return true;
       }
       // Command format: r N
@@ -105,20 +91,20 @@ static bool parse_command(char* pch) {
          // 1. Parse the "N" parameter
          pch = std::strtok(nullptr, " ");
          int N = std::atoi(pch);
-         my_printf("Waiting for %d bytes of input, timeout in 1 second.\r\n", N);
+         std::printf("Waiting for %d bytes of input, timeout in 1 second.\r\n", N);
          // 2. Grab the characters one at a time
          for (int i = 0; i < N; i++) {
-            int rc = iodc.invoke<GetcTimeout>(3, (int)10_ms);
+            int rc = user::services::getc(marklin, 1_s);
             if (rc < 0) {
-               my_printf("Byte %d timeout\r\n", i);
+               std::printf("Byte %d timeout\r\n", i);
             } else {
-               my_printf("Byte %d = %02x\r\n", i, rc);
+               std::printf("Byte %d = %02x\r\n", i, rc);
             }
          }
          return true;
       }
       case '?': {
-         my_printf(
+         std::printf(
                "Help:\r\n"
                "\tw N args...  Write N bytes to UART3. `args...` must be space-separated hex.\r\n"
                "\tr N          Read N bytes from UART3. The timeout will be 10 ms.\r\n"
@@ -131,19 +117,15 @@ static bool parse_command(char* pch) {
 }
 
 void main() {
-   auto ns = rpc::client{thread::get_parent_tid()}.invoke<GetNameServerTid>();
-   rpc::client nsc{ns};
-   tid_t iod = nsc.invoke<WhoIs>(TaskName{"iod"});
-   user::log("Found IO daemon at: %lld\r\n", iod);
-   iodc.set_tid(iod);
-
-   my_printf("\r\n%s\r\nType ? for help message.\r\n", welcome_text);
+   std::printf("\r\n%s\r\nType ? for help message.\r\n", welcome_text);
+   user::services::who_is("/dev/ttyS3");
+   marklin = fopen("/dev/ttyS3", "rw");
    auto buffer = new char[80];
    while (true) {
       my_gets(buffer, 80);
-      my_printf("\r\n");
+      std::printf("\r\n");
       if (!parse_command(buffer)) {
-         my_printf("Invalid command.\r\n");
+         std::printf("Invalid command.\r\n");
       }
    }
    delete[] buffer;

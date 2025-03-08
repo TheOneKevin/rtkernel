@@ -3,38 +3,25 @@
 #include <cxx/format.h>
 #include <user/thread.h>
 
-#include "platform/platform.h"
+#include <cstdio>
+#include <cstring>
 
 namespace user {
    namespace internal {
-      constexpr int PrintBufferSize = 512;
-      static void stdout_(char c, char**) {
-         using namespace platform;
-         extern char stream_buffer[PrintBufferSize];
-         extern char* out_buf_ptr;
-         *out_buf_ptr++ = c;
-         if (c == '\n' || c == '\r' || (out_buf_ptr - stream_buffer) >= PrintBufferSize) {
-            *out_buf_ptr = 0;
-            out_buf_ptr = stream_buffer;
-            for (unsigned i = 0; i < PrintBufferSize && stream_buffer[i]; i++) {
-#ifdef UART3_DEBUG
-               while (PeripheralMemoryMap.UART3.FR->tx_fifo_full);
-               PeripheralMemoryMap.UART3.DR->data = static_cast<uint8_t>(stream_buffer[i]);
-#else
-               while (PeripheralMemoryMap.UART0.FR->tx_fifo_full);
-               PeripheralMemoryMap.UART0.DR->data = static_cast<uint8_t>(stream_buffer[i]);
-#endif
-            }
-         }
-      }
-
+      // Put character as a log (instead of stdout/err)
+      extern "C" WEAK void putchar_log_(char c);
+      // Redirect to the C library output
+      static void stdout_(char c, char**) { putchar(c); }
+      // Redirect to the log stream
+      static void stdlog_(char c, char**) { putchar_log_(c); }
+      // Print function name straight into the output stream for logging
       constexpr void print_fn_name(std::source_location const& loc) {
          enum class State { BEGIN, FOUND_SPACE, END };
          auto name = loc.function_name();
-         char buf[cxx::strlen(name) + 1];
+         char buf[std::strlen(name) + 1];
          State state = State::BEGIN;
          int j = 0;
-         for (auto i = 0U; i < cxx::strlen(name); i++) {
+         for (auto i = 0U; i < std::strlen(name); i++) {
             auto ch = name[i];
             if (state == State::BEGIN && ch == ' ')
                state = State::FOUND_SPACE;
@@ -48,7 +35,7 @@ namespace user {
             }
          }
          buf[j] = 0;
-         cxx::format<stdout_>(nullptr, "\x1b[38;5;213m\e[1m%s\e[0m: ", buf);
+         cxx::format<stdlog_>(nullptr, "\x1b[38;5;213m\e[1m%s\e[0m: ", buf);
       }
    } // namespace internal
 
@@ -68,9 +55,9 @@ namespace user {
       log(const char* format, Ts&&... ts,
           const std::source_location& loc = std::source_location::current()) {
          const auto id = thread::get_tid();
-         cxx::format<internal::stdout_>(nullptr, "\x1b[38;5;213m[%03d]\e[0m ", id);
+         cxx::format<internal::stdlog_>(nullptr, "\x1b[38;5;213m[%03d]\e[0m ", id);
          internal::print_fn_name(loc);
-         print(format, cxx::forward<Ts>(ts)...);
+         cxx::format<internal::stdlog_>(nullptr, format, std::forward<Ts>(ts)...);
       }
    };
 

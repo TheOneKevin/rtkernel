@@ -1,29 +1,22 @@
-add_user_program(
-   system/iod
-   FILES "${CMAKE_CURRENT_LIST_DIR}/iod.cc"
-)
-
-add_user_program(
-   system/ionotifyd
-   FILES "${CMAKE_CURRENT_LIST_DIR}/ionotifyd.cc"
-)
+include(${CMAKE_CURRENT_LIST_DIR}/dev/ttyS/build.cmake)
 
 add_user_program(
    system/clockd
-   FILES "${CMAKE_CURRENT_LIST_DIR}/clockd.cc"
+   FILES
+   "${CMAKE_CURRENT_LIST_DIR}/clockd.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/abi.cc"
 )
 
 add_user_program(
    system/clocknotifyd
-   FILES "${CMAKE_CURRENT_LIST_DIR}/clocknotifyd.cc"
+   FILES
+   "${CMAKE_CURRENT_LIST_DIR}/clocknotifyd.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/abi.cc"
 )
 
 add_user_program(
-   system/nsd
-   FILES "${CMAKE_CURRENT_LIST_DIR}/nsd.cc"
-)
-
-add_user_program(
-   system/idled
-   FILES "${CMAKE_CURRENT_LIST_DIR}/idled.cc"
+   system/idle
+   FILES
+   "${CMAKE_CURRENT_LIST_DIR}/idle.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/abi.cc"
 )

@@ -1,5 +1,4 @@
 #include <cxx/string.h>
-#include <user/assert.h>
 #include <user/rpc.h>
 #include <user/thread.h>
 
@@ -78,8 +77,7 @@ void main() {
       rpc::server().add_handler<reply128>();
       rpc::server().add_handler<reply256>();
       rpc::server().add_handler<reply_error>();
-      auto id = thread::create(2, "bin/tests/rpcperf");
-      assert(id != tid_t::INVALID);
+      thread::create(2, "bin/tests/rpcperf");
       while (true) rpc::server().listen_once();
    } else {
       auto tid = thread::get_parent_tid();
