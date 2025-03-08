@@ -3,6 +3,8 @@
 #include <cxx/string.h>
 #include <tar/tar.h>
 
+#include <stdexcept>
+
 #include "core/constants.h"
 #include "user/syscalls.h"
 
@@ -15,8 +17,12 @@ tid_t user::thread::create(int priority, const char* thread_name) {
          break;
       }
    }
-   if (!image) return tid_t::INVALID;
+   if (!image) {
+      throw std::invalid_argument{"Cannot find the thread image"};
+   }
    auto tid = user::syscalls::Create(priority, reinterpret_cast<uint64_t>(image));
-   if(tid < 0) return tid_t::INVALID;
+   if (tid < 0) {
+      throw std::invalid_argument{"Create() syscall failed"};
+   }
    return static_cast<tid_t>(tid);
 }

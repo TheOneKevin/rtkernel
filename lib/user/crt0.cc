@@ -54,9 +54,22 @@ extern "C" void _Exit(int ec) {
    user::thread::exit();
 }
 
+extern "C" void __assert_fail(const char* expr, const char* file, unsigned int line,
+                              const char* function) {
+   /*
+   user::print(
+      "Assert failed at %s:%d\r\n"
+      "              in \"%s\"\r\n"
+      "              TID %lld\r\n",
+      loc.file_name(), loc.line(), loc.function_name(), user::thread::get_tid());
+   */
+   printf("Assertion failed: %s (%s: %s: %u)\n", expr, file, function, line);
+   abort();
+}
+
 extern "C" [[noreturn]]
 void _start(void) {
-   (void) user::thread::get_tid();
+   (void)user::thread::get_tid();
    stdout = &__stdout_obj;
    stderr = &__stderr_obj;
    // Initialize the I/O buffers before anything else

@@ -11,7 +11,6 @@ namespace user::thread {
     * @param thread_name
     * @return int
     */
-   [[nodiscard]]
    tid_t create(int priority, const char* thread_name);
 
    /**
