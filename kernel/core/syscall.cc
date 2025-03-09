@@ -19,12 +19,17 @@ using IState = core::thread::Ipc::State;
 // Static helper functions
 //===----------------------------------------------------------------------===//
 
+[[maybe_unused]]
 static constexpr uint8_t clean(uint8_t c) {
    if (c >= 32 && c <= 126) return c;
    return '.';
 }
 
 static void hexdump(uint8_t* buf, unsigned rows) {
+#ifdef NDEBUG
+   (void)buf;
+   (void)rows;
+#else
    for (unsigned row = 0; row < rows; row++) {
       libkernel::log(
             LL::DEBUG,
@@ -38,6 +43,7 @@ static void hexdump(uint8_t* buf, unsigned rows) {
             clean(buf[12]), clean(buf[13]), clean(buf[14]), clean(buf[15]));
       buf += 16;
    }
+#endif
 }
 
 //===----------------------------------------------------------------------===//
@@ -77,6 +83,8 @@ void core::syscalls::Yield() {
    auto cur = cur_thread();
    cur->remove_from_scheduler();
    cur->add_to_scheduler();
+   cur->get_runtime_perf().end_measure();
+   cur->get_reschedule_perf().start_measure();
 }
 
 void core::syscalls::Exit() {
@@ -121,11 +129,19 @@ void core::syscalls::Send(tid_t tid, const void* msg, size_t msglen, void* reply
    caller->state = TState::IPC_WAIT;
    caller->ipc.state = IState::AWAIT_RECEIVE;
    recv->mailbox.push_back(caller);
+
+   // 4. Update the perf monitors
+   caller->get_ipc_block_perf().start_measure();
+   caller->get_runtime_perf().end_measure();
+   caller->get_reschedule_perf().start_measure();
+
+   // 5. If the receiver is waiting for a message, wake it up
    if (recv->ipc.state == IState::AWAIT_SEND) {
       assert(recv->state == TState::IPC_WAIT);
       recv->add_to_scheduler();
       recv->ipc.state = IState::SENT;
       recv->state = TState::IPC_DEFERRED;
+      recv->get_ipc_block_perf().end_measure();
    }
 }
 
@@ -143,6 +159,9 @@ void core::syscalls::Receive(tid_t* tid, void* msg, size_t msglen) {
       caller->remove_from_scheduler();
       caller->state = TState::IPC_WAIT;
       caller->ipc.state = Ipc::State::AWAIT_SEND;
+      caller->get_ipc_block_perf().start_measure();
+      caller->get_runtime_perf().end_measure();
+      caller->get_reschedule_perf().start_measure();
       return;
    }
 
@@ -183,6 +202,9 @@ void core::syscalls::Reply(tid_t tid, void* reply, size_t replylen) {
    sender->add_to_scheduler();
    sender->state = TState::IPC_DEFERRED;
    sender->ipc.state = IState::REPLIED;
+
+   // 5. Update the perf monitors
+   sender->get_ipc_block_perf().end_measure();
 }
 
 void core::syscalls::AwaitEvent(int event_id) {
@@ -190,10 +212,7 @@ void core::syscalls::AwaitEvent(int event_id) {
 
    auto cur = cur_thread();
    auto result = event::install(static_cast<uint32_t>(event_id), cur);
-
-   if (result) {
-      cur->remove_from_scheduler();
-   } else if (result.status() != E::NO_OPERATION) {
+   if (result.status() != E::OK) {
       cur->set_retcode(static_cast<uint64_t>(-1));
    }
 }

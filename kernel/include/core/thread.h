@@ -1,18 +1,15 @@
 #pragma once
 
 #include <cxx/linked_list.h>
-#include <libkernel/assert.h>
+#include <elf/elf.h>
+#include <libkernel/measure.h>
 
 #include "core/vm.h"
-#include "elf/elf.h"
 #include "platform/exception.h"
 
 namespace core::thread {
 
    using tid_t = int64_t;
-   constexpr int MaxPriorityNum = 32;
-   constexpr int MaxThreadsNum = 64;
-   constexpr auto MaxMessageLength = 256;
    struct Thread;
 
    /**
@@ -95,6 +92,7 @@ namespace core::thread {
       uint64_t priority;
       /// @brief The state of the thread, see the `Thread::State` enum
       State state;
+
       /// @brief Thread's entry address, here for ease of access
       uint64_t entry_address;
       /// @brief Address for thread's fake TLS section, 0 if there is no TLS
@@ -105,6 +103,7 @@ namespace core::thread {
       mem::AddressSpace aspace;
       /// @brief The ELF image of the thread
       elf::Parser image;
+
       /// @brief IPC context
       Ipc ipc;
       /// @brief Threads waiting to send IPC to this thread
@@ -152,6 +151,12 @@ namespace core::thread {
        * @brief Dump the thread name and state as a printable string.
        */
       char const* dump(bool print_state = false) const;
+
+   public:
+      libkernel::PerfMonitor& get_event_block_perf() const;
+      libkernel::PerfMonitor& get_ipc_block_perf() const;
+      libkernel::PerfMonitor& get_runtime_perf() const;
+      libkernel::PerfMonitor& get_reschedule_perf() const;
    };
 
    /**

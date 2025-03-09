@@ -27,7 +27,11 @@ static uint64_t n_totalPages;
 namespace core::mem {
    PageList pfndb_freelist{};
    PageList InitrdVmo{};
+   PageList PerfVmo{};
 } // namespace core::mem
+
+extern "C" int perf_monitor_start_;
+extern "C" int perf_monitor_end_;
 
 //===----------------------------------------------------------------------===//
 // Physical memory allocator code + helpers
@@ -61,6 +65,17 @@ void core::mem::init(loader::LoaderData& args) {
    // Print some early statistics about the allocator
    libkernel::log("PMM initialized with %lld/%lld free pages (%lld allocated)\r\n", n_freePages,
                   n_totalPages, n_totalPages - n_freePages);
+
+   // Now populate the performance monitor VMO
+   uint64_t perf_start_vaddrs = reinterpret_cast<uint64_t>(&perf_monitor_start_);
+   uint64_t perf_end_vaddrs = reinterpret_cast<uint64_t>(&perf_monitor_end_);
+   libkernel::log("Perf start: 0x%llX, Perf end: 0x%llX\r\n", perf_start_vaddrs, perf_end_vaddrs);
+   for (auto addrs = perf_start_vaddrs; addrs < perf_end_vaddrs; addrs += 4_KiB) {
+      auto pfn = traverse(addrs).phys_addr;
+      auto page = phys_to_pfn(pfn * 4_KiB);
+      PerfVmo.push_back(page);
+      page->flags = 1;
+   }
 }
 
 Result<uint64_t> core::mem::alloc_page(PageList& out) {
@@ -205,6 +220,24 @@ Result<void> Region::commit(uint64_t address) {
    return E::OK;
 }
 
+void Region::activate(bool flush) {
+   // 1. If the region grows down, allocate the last page first
+   const auto grows_down = flags_.lazy_commit && flags_.grows_down;
+   auto addr = !grows_down ? base_ : base_ + size_ - 4_KiB;
+   // 2. Dump the region
+   dump();
+   // 3. For each page in the region, allocate it to the `addr` pointer
+   for (auto page : *pages_) {
+      const auto pd = get_page_descriptor(page_to_paddr(page));
+      auto result = map(addr, pd, aspace_->mmu_pages_);
+      assert(result, "Failed to map page");
+      addr = grows_down ? addr - 4_KiB : addr + 4_KiB;
+   }
+   if (flush) {
+      platform::arch::flush_tlb();
+   }
+}
+
 //===----------------------------------------------------------------------===//
 // AddressSpace::*
 //===----------------------------------------------------------------------===//
@@ -216,30 +249,18 @@ AddressSpace::AddressSpace(Page* l0table)
 
 void AddressSpace::activate() {
    assert(&(thread::cur_thread()->aspace) == this);
-   for (auto region : regions_) {
-      // 1. If the region grows down, allocate the last page first
-      const auto grows_down = region->flags_.lazy_commit && region->flags_.grows_down;
-      auto addr = !grows_down ? region->base_ : region->base_ + region->size_ - 4_KiB;
-      // 2. Dump the region
-      region->dump();
-      // 3. For each page in the region, allocate it to the `addr` pointer
-      for (auto page : *region->pages_) {
-         const auto pd = region->get_page_descriptor(page_to_paddr(page));
-         auto result = map(addr, pd, mmu_pages_);
-         assert(result, "Failed to map page");
-         addr = grows_down ? addr - 4_KiB : addr + 4_KiB;
-      }
-   }
+   for (auto region : regions_) region->activate(false);
    platform::arch::flush_tlb();
 }
 
-Result<Region*> AddressSpace::add_region(char const* name, uint64_t base, uint64_t size,
-                                         Region::Flags flags) {
+Result<Region*> AddressSpace::add_region(char const* name, Range range, Region::Flags flags) {
    // 1. Adjust the flags for the region
    if (!flags.is_device) flags.shared = 0;
    if (flags.writable) flags.readable = 1;
    if (!flags.lazy_commit) flags.grows_down = 0;
    // 2a. Allocate the region object
+   const auto base = range.start;
+   const auto size = range.end - range.start;
    Region* region;
    {
       auto buf = core::slab::alloc<Region>();
@@ -249,7 +270,7 @@ Result<Region*> AddressSpace::add_region(char const* name, uint64_t base, uint64
    // 2b. Allocate the page object for the region
    PageList* pages;
    {
-      auto buf = core::slab::alloc<Page>();
+      auto buf = core::slab::alloc<PageList>();
       if (!buf) return slab::free(region), buf.status();
       pages = new (buf.unwrap()) PageList();
    }

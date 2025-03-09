@@ -4,7 +4,7 @@
 #include <libkernel/status.h>
 #include <stdint.h>
 
-#include "user/syscalls.h"
+#include "core/constants.h"
 
 namespace platform::exception {
 
@@ -41,7 +41,7 @@ namespace platform::exception {
     * @param event The event to be installed.
     * @return The IRQ ID that the event is mapped to if succeed.
     */
-   Result<IrqID> install_irq(user::syscalls::Event event);
+   Result<IrqID> install_irq(Event event);
 
    /**
     * @brief Handles a generic error when an exception fails. Serves as a

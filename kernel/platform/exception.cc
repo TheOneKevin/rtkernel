@@ -11,23 +11,34 @@
 #include "core/vm.h"
 #include "libkernel/status.h"
 #include "platform/arch.h"
-#include "user/syscalls.h"
 
-using platform::exception::Frame;
-using namespace user::syscalls;
 using core::thread::tid_t;
+using platform::exception::Frame;
+
+// Send = 0, Receive = 1, Reply = 2
+DECLARE_KCOUNTERS(all_ipc_perfs, 3)
+DECLARE_KCOUNTERS(all_syscalls_perfs, 1)
 
 static const char* const exception_kind_names[] = {
-      "Synchronous exception (current EL, SP0)", "IRQ exception (current EL, SP0)",
-      "FIQ exception (current EL, SP0)", "SError exception (current EL, SP0)",
-      "Synchronous exception (current EL, SPx)", "IRQ exception (current EL, SPx)",
-      "FIQ exception (current EL, SPx)", "SError exception (current EL, SPx)",
-      "Synchronous exception (lower EL, AArch64)", "IRQ exception (lower EL, AArch64)",
-      "FIQ exception (lower EL, AArch64)", "SError exception (lower EL, AArch64)",
-      "Synchronous exception (lower EL, AArch32)", "IRQ exception (lower EL, AArch32)",
-      "FIQ exception (lower EL, AArch32)", "SError exception (lower EL, AArch32)",
+      "Synchronous exception (current EL, SP0)",
+      "IRQ exception (current EL, SP0)",
+      "FIQ exception (current EL, SP0)",
+      "SError exception (current EL, SP0)",
+      "Synchronous exception (current EL, SPx)",
+      "IRQ exception (current EL, SPx)",
+      "FIQ exception (current EL, SPx)",
+      "SError exception (current EL, SPx)",
+      "Synchronous exception (lower EL, AArch64)",
+      "IRQ exception (lower EL, AArch64)",
+      "FIQ exception (lower EL, AArch64)",
+      "SError exception (lower EL, AArch64)",
+      "Synchronous exception (lower EL, AArch32)",
+      "IRQ exception (lower EL, AArch32)",
+      "FIQ exception (lower EL, AArch32)",
+      "SError exception (lower EL, AArch32)",
       // Last entry is an invalid entry
-      "Unknown exception class"};
+      "Unknown exception class",
+};
 
 //===----------------------------------------------------------------------===//
 // Public exception API
@@ -232,43 +243,51 @@ static bool handle_user_mem_fault(uint64_t iss) {
 }
 
 static Result<void> handle_syscall(uint16_t raw_id, Frame* frame) {
-   if (raw_id >= static_cast<uint16_t>(ID::TOTAL_SYSCALL_COUNT)) {
+   if (raw_id >= static_cast<uint16_t>(Syscall::LAST_MEMBER)) {
       libkernel::log(LL::ERROR, "Invalid syscall ID: %d\r\n", raw_id);
       return E::INVALID;
    }
 
-   switch (static_cast<ID>(raw_id)) {
-      case ID::THREAD_CREATE:
+   all_syscalls_perfs[0].start_measure();
+   switch (static_cast<Syscall>(raw_id)) {
+      case Syscall::THREAD_CREATE:
          core::syscalls::Create(frame->x[0], frame->x[1]);
          break;
-      case ID::THREAD_MY_TID:
+      case Syscall::THREAD_MY_TID:
          core::syscalls::MyTid();
          break;
-      case ID::THREAD_MY_PARENT_TID:
+      case Syscall::THREAD_MY_PARENT_TID:
          core::syscalls::MyParentTid();
          break;
-      case ID::THREAD_YIELD:
+      case Syscall::THREAD_YIELD:
          core::syscalls::Yield();
          break;
-      case ID::THREAD_EXIT:
+      case Syscall::THREAD_EXIT:
          core::syscalls::Exit();
          break;
-      case ID::THREAD_SEND:
+      case Syscall::THREAD_SEND:
+         all_ipc_perfs[0].start_measure();
          core::syscalls::Send((tid_t)frame->x[0], (const void*)frame->x[1], (size_t)frame->x[2],
                               (void*)frame->x[3], (size_t)frame->x[4]);
+         all_ipc_perfs[0].end_measure();
          break;
-      case ID::THREAD_RECEIVE:
+      case Syscall::THREAD_RECEIVE:
+         all_ipc_perfs[1].start_measure();
          core::syscalls::Receive((tid_t*)frame->x[0], (void*)frame->x[1], (size_t)frame->x[2]);
+         all_ipc_perfs[1].end_measure();
          break;
-      case ID::THREAD_REPLY:
+      case Syscall::THREAD_REPLY:
+         all_ipc_perfs[2].start_measure();
          core::syscalls::Reply((tid_t)frame->x[0], (void*)frame->x[1], (size_t)frame->x[2]);
+         all_ipc_perfs[2].end_measure();
          break;
-      case ID::AWAIT_EVENT:
+      case Syscall::AWAIT_EVENT:
          core::syscalls::AwaitEvent((int)frame->x[0]);
          break;
       default:
-         break;
+         return E::INVALID;
    }
+   all_syscalls_perfs[0].end_measure();
    core::thread::schedule();
    return E::OK;
 }
