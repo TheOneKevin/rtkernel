@@ -3,6 +3,23 @@
 ################################################################################
 
 FetchContent_Declare(
+   newlib_overlay_repo
+   GIT_REPOSITORY https://github.com/bminor/newlib.git
+   GIT_TAG newlib-4.5.0
+   # GIT_SHALLOW 1
+   EXCLUDE_FROM_ALL
+)
+FetchContent_GetProperties(newlib_overlay_repo)
+if(NOT newlib_overlay_repo_POPULATED)
+   lib_message("Cloning newlib overlay (this will be slow)...")
+   FetchContent_Populate(newlib_overlay_repo)
+   try_apply_patch(
+      SOURCE_DIR "${newlib_overlay_repo_SOURCE_DIR}"
+      PATCH_FILE "${CMAKE_CURRENT_LIST_DIR}/newlib.patch"
+   )
+endif()
+
+FetchContent_Declare(
    libc_repo
    GIT_REPOSITORY https://github.com/embeddedartistry/libc.git
    GIT_TAG ca1324c2488cc2ca310243bdce705cb107766a56
@@ -16,13 +33,32 @@ if(NOT libc_repo_POPULATED)
    FetchContent_Populate(libc_repo)
    try_apply_patch(
       SOURCE_DIR "${libc_repo_SOURCE_DIR}"
-      PATCH_FILE "${CMAKE_CURRENT_LIST_DIR}/.patch"
+      PATCH_FILE "${CMAKE_CURRENT_LIST_DIR}/libc.patch"
    )
-   file(GLOB OVERLAY_FILES "${CMAKE_CURRENT_LIST_DIR}/include/*")
+   file(GLOB OVERLAY_FILES
+      "${CMAKE_CURRENT_LIST_DIR}/include/*"
+      "${newlib_overlay_repo_SOURCE_DIR}/newlib/libc/include/_ansi.h"
+      "${newlib_overlay_repo_SOURCE_DIR}/newlib/libc/include/_newlib_version.h"
+      "${newlib_overlay_repo_SOURCE_DIR}/newlib/libc/include/newlib.h"
+      "${newlib_overlay_repo_SOURCE_DIR}/newlib/libc/include/time.h"
+      "${newlib_overlay_repo_SOURCE_DIR}/newlib/libc/include/unistd.h"
+   )
    foreach(OVERLAY_FILE ${OVERLAY_FILES})
       message(VERBOSE "Copying ${OVERLAY_FILE}")
       file(COPY ${OVERLAY_FILE} DESTINATION ${libc_repo_SOURCE_DIR}/include)
    endforeach()
+   file(
+      COPY
+      "${newlib_overlay_repo_SOURCE_DIR}/newlib/libc/include/sys"
+      DESTINATION
+      "${libc_repo_SOURCE_DIR}/include/"
+   )
+   file(
+      COPY
+      "${newlib_overlay_repo_SOURCE_DIR}/newlib/libc/include/machine"
+      DESTINATION
+      "${libc_repo_SOURCE_DIR}/include/"
+   )
 endif()
 
 ################################################################################
@@ -79,6 +115,7 @@ target_compile_definitions(
    PRIVATE USERSPACE
    PRIVATE __BSD_VISIBLE=1
    PUBLIC PRINTF_ALIAS_STANDARD_FUNCTION_NAMES_HARD=1
+   PUBLIC _SYS__STDINT_H
 )
 
 target_include_directories(c SYSTEM PUBLIC

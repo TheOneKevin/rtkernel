@@ -74,46 +74,20 @@ index 40d351e9b..c2079a610 100644
  #endif
  
 diff --git a/src/filesystem/filesystem_common.h b/src/filesystem/filesystem_common.h
-index fe5c42f5e..0dd938461 100644
+index fe5c42f5e..4b4cc77bb 100644
 --- a/src/filesystem/filesystem_common.h
 +++ b/src/filesystem/filesystem_common.h
-@@ -16,11 +16,13 @@
- #include "cstdlib"
- #include "climits"
+@@ -18,9 +18,7 @@
  
-+#if 0
  #include <unistd.h>
  #include <sys/stat.h>
- #include <sys/statvfs.h>
+-#include <sys/statvfs.h>
  #include <sys/time.h> // for ::utimes as used in __last_write_time
- #include <fcntl.h>    /* values for fchmodat */
-+#endif
+-#include <fcntl.h>    /* values for fchmodat */
  
  #include "../include/apple_availability.h"
  
-@@ -37,6 +39,21 @@
- #pragma GCC diagnostic ignored "-Wunused-function"
- #endif
- 
-+typedef int mode_t;
-+struct stat {
-+   timespec st_mtim;
-+   timespec st_atim;
-+   int st_dev;
-+   int st_ino;
-+   int st_uid;
-+   int st_gid;
-+   int st_rdev;
-+   int st_size;
-+   int st_mode;
-+   int st_blksize;
-+   int st_blocks;
-+};
-+
- _LIBCPP_BEGIN_NAMESPACE_FILESYSTEM
- 
- namespace detail {
-@@ -400,11 +417,7 @@ bool posix_utimes(const path& p, std::array<TimeSpec, 2> const& TS,
+@@ -400,11 +398,7 @@ bool posix_utimes(const path& p, std::array<TimeSpec, 2> const& TS,
    };
    struct ::timeval ConvertedTS[2] = {{TS[0].tv_sec, Convert(TS[0].tv_nsec)},
                                       {TS[1].tv_sec, Convert(TS[1].tv_nsec)}};
@@ -127,10 +101,10 @@ index fe5c42f5e..0dd938461 100644
  
  #if defined(_LIBCPP_USE_UTIMENSAT)
 diff --git a/src/filesystem/operations.cpp b/src/filesystem/operations.cpp
-index 4e6cb1427..2e2a33f52 100644
+index 4e6cb1427..ec5fd8612 100644
 --- a/src/filesystem/operations.cpp
 +++ b/src/filesystem/operations.cpp
-@@ -7,23 +7,20 @@
+@@ -7,23 +7,16 @@
  //===----------------------------------------------------------------------===//
  
  #include "filesystem"
@@ -147,16 +121,14 @@ index 4e6cb1427..2e2a33f52 100644
  #include "filesystem_common.h"
  
  #include <unistd.h>
-+#if 0
  #include <sys/stat.h>
- #include <sys/statvfs.h>
+-#include <sys/statvfs.h>
  #include <time.h>
- #include <fcntl.h> /* values for fchmodat */
-+#endif
+-#include <fcntl.h> /* values for fchmodat */
  
  #if defined(__linux__)
  #include <linux/version.h>
-@@ -312,6 +309,7 @@ string_view_t createView(PosPtr S, PosPtr E) noexcept {
+@@ -312,6 +305,7 @@ string_view_t createView(PosPtr S, PosPtr E) noexcept {
  
  //                       POSIX HELPERS
  
@@ -164,7 +136,7 @@ index 4e6cb1427..2e2a33f52 100644
  namespace detail {
  namespace {
  
-@@ -477,6 +475,7 @@ file_status FileDescriptor::refresh_status(error_code& ec) {
+@@ -477,6 +471,7 @@ file_status FileDescriptor::refresh_status(error_code& ec) {
  }
  } // namespace
  } // end namespace detail
@@ -172,7 +144,7 @@ index 4e6cb1427..2e2a33f52 100644
  
  using detail::capture_errno;
  using detail::ErrorHandler;
-@@ -488,6 +487,7 @@ using parser::string_view_t;
+@@ -488,6 +483,7 @@ using parser::string_view_t;
  
  const bool _FilesystemClock::is_steady;
  
@@ -180,7 +152,7 @@ index 4e6cb1427..2e2a33f52 100644
  _FilesystemClock::time_point _FilesystemClock::now() noexcept {
    typedef chrono::duration<rep> __secs;
  #if defined(_LIBCPP_USE_CLOCK_GETTIME) && defined(CLOCK_REALTIME)
-@@ -504,6 +504,7 @@ _FilesystemClock::time_point _FilesystemClock::now() noexcept {
+@@ -504,6 +500,7 @@ _FilesystemClock::time_point _FilesystemClock::now() noexcept {
    return time_point(__secs(tv.tv_sec) + __microsecs(tv.tv_usec));
  #endif // _LIBCPP_USE_CLOCK_GETTIME && CLOCK_REALTIME
  }
@@ -188,7 +160,7 @@ index 4e6cb1427..2e2a33f52 100644
  
  filesystem_error::~filesystem_error() {}
  
-@@ -561,6 +562,7 @@ path __canonical(path const& orig_p, error_code* ec) {
+@@ -561,6 +558,7 @@ path __canonical(path const& orig_p, error_code* ec) {
  #endif
  }
  
@@ -196,7 +168,7 @@ index 4e6cb1427..2e2a33f52 100644
  void __copy(const path& from, const path& to, copy_options options,
              error_code* ec) {
    ErrorHandler<void> err("copy", ec, &from, &to);
-@@ -916,6 +918,7 @@ void __create_symlink(path const& from, path const& to, error_code* ec) {
+@@ -916,6 +914,7 @@ void __create_symlink(path const& from, path const& to, error_code* ec) {
    if (::symlink(from.c_str(), to.c_str()) == -1)
      return err.report(capture_errno());
  }
@@ -204,7 +176,7 @@ index 4e6cb1427..2e2a33f52 100644
  
  path __current_path(error_code* ec) {
    ErrorHandler<path> err("current_path", ec);
-@@ -937,6 +940,7 @@ void __current_path(const path& p, error_code* ec) {
+@@ -937,6 +936,7 @@ void __current_path(const path& p, error_code* ec) {
      err.report(capture_errno());
  }
  
@@ -212,7 +184,7 @@ index 4e6cb1427..2e2a33f52 100644
  bool __equivalent(const path& p1, const path& p2, error_code* ec) {
    ErrorHandler<bool> err("equivalent", ec, &p1, &p2);
  
-@@ -1237,6 +1241,7 @@ path __temp_directory_path(error_code* ec) {
+@@ -1237,6 +1237,7 @@ path __temp_directory_path(error_code* ec) {
  
    return p;
  }
@@ -220,7 +192,7 @@ index 4e6cb1427..2e2a33f52 100644
  
  path __weakly_canonical(const path& p, error_code* ec) {
    ErrorHandler<path> err("weakly_canonical", ec, &p);
-@@ -1681,6 +1686,7 @@ path::iterator& path::iterator::__decrement() {
+@@ -1681,6 +1682,7 @@ path::iterator& path::iterator::__decrement() {
  ///////////////////////////////////////////////////////////////////////////////
  //                           directory entry definitions
  ///////////////////////////////////////////////////////////////////////////////
@@ -228,7 +200,7 @@ index 4e6cb1427..2e2a33f52 100644
  
  #ifndef _LIBCPP_WIN32API
  error_code directory_entry::__do_refresh() noexcept {
-@@ -1778,5 +1784,6 @@ error_code directory_entry::__do_refresh() noexcept {
+@@ -1778,5 +1780,6 @@ error_code directory_entry::__do_refresh() noexcept {
    return failure_ec;
  }
  #endif

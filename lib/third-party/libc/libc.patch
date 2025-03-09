@@ -1,3 +1,14 @@
+diff --git a/include/limits.h b/include/limits.h
+index 1c705fa..dd9bc23 100644
+--- a/include/limits.h
++++ b/include/limits.h
+@@ -69,4 +69,6 @@
+ /*! Maximum multibyte length of a character across all locales */
+ #define MB_LEN_MAX 4
+ 
++#define PATH_MAX 256
++
+ #endif // LIMITS_H__
 diff --git a/include/stdio.h b/include/stdio.h
 index a232701..c17f65b 100644
 --- a/include/stdio.h
@@ -60,6 +71,19 @@ index a232701..c17f65b 100644
  /// Moving from mpaland/printf to eyalroz/printf required
  /// a shift from _putchar() to putchar_() for the printf output
  /// implementation. This definition supplies a shim so existing code
+diff --git a/include/stdlib.h b/include/stdlib.h
+index 7b7b96f..e38a7e0 100644
+--- a/include/stdlib.h
++++ b/include/stdlib.h
+@@ -826,6 +826,8 @@ int posix_memalign(void** memptr, size_t alignment, size_t size);
+ void* aligned_alloc(size_t align, size_t size);
+ #endif
+ 
++char *realpath(const char *file_name, char *resolved_name);
++
+ #ifdef __cplusplus
+ }
+ #endif //__cplusplus
 diff --git a/src/stdio/fprintf.c b/src/stdio/fprintf.c
 new file mode 100644
 index 0000000..7797d71

@@ -15,6 +15,10 @@ if(NOT libcpp_repo_POPULATED)
    lib_message("Cloning the libcxx repositories (this will be slow)...")
    FetchContent_Populate(libcpp_repo)
    try_apply_patch(
+      SOURCE_DIR "${libcpp_repo_SOURCE_DIR}/"
+      PATCH_FILE "${CMAKE_CURRENT_LIST_DIR}/libcpp-repo.patch"
+   )
+   try_apply_patch(
       SOURCE_DIR "${libcpp_repo_SOURCE_DIR}/libcxx"
       PATCH_FILE "${CMAKE_CURRENT_LIST_DIR}/libcxx.patch"
    )
@@ -75,8 +79,8 @@ set(libcxx_files
    ${libcpp_repo_SOURCE_DIR}/src/c++/random.cpp
    ${libcpp_repo_SOURCE_DIR}/src/c++/stdexcept.cpp
 
-   # ${libcpp_repo_SOURCE_DIR}/libcxx/src/iostream.cpp
-   # ${libcpp_repo_SOURCE_DIR}/libcxx/src/filesystem/directory_iterator.cpp
+   ${libcpp_repo_SOURCE_DIR}/libcxx/src/iostream.cpp
+   ${libcpp_repo_SOURCE_DIR}/libcxx/src/filesystem/directory_iterator.cpp
 	${libcpp_repo_SOURCE_DIR}/libcxx/src/filesystem/operations.cpp
    # ${libcpp_repo_SOURCE_DIR}/libcxx/src/filesystem/int128_builtins.cpp
 
