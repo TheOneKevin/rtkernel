@@ -221,8 +221,8 @@ static void executeProcess(const std::string& path) {
    if (g_file_data.find(path) != g_file_data.end()) {
       // Launch the program by name
       int priority = 10; // Default priority
-      user::thread::create(priority, path.c_str());
-      user::thread::exit();
+      auto id = user::thread::create(priority, path.c_str());
+      user::thread::wait_for(id);
 
       // In a real implementation, we might want to wait for the process
       // to complete before returning to the shell prompt

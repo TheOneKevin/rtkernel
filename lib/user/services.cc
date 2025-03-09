@@ -50,7 +50,6 @@ public:
 
    FileDesc* allocate() {
       if (free_fds_.empty()) {
-         user::log("uh oh\r\n");
          throw std::runtime_error{"out of file descriptors"};
       }
       auto fd = free_fds_.pop_front();
@@ -250,7 +249,7 @@ FILE* user::services::fdopen(int fd, const char*) {
          return NULL;
       }
       file->buffer = new TxPacket();
-      file->rx_buffer = new cxx::CircularFifo<32, char>();
+      file->rx_buffer = new FILE::RingBufferT();
       file->buffer_ptr = 0;
       file->client = &client;
       file->channel = fdir.channel;

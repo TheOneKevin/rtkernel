@@ -1,5 +1,5 @@
 add_user_program(
-   tests/pty
+   tests/ptytest
    FILES
    "${CMAKE_CURRENT_LIST_DIR}/main.cc"
 )

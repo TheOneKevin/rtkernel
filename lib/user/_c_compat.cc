@@ -100,7 +100,7 @@ FILE* fopen(const char* restrict filename, const char* restrict mode) {
       return NULL;
    }
    int fd = user::services::open(filename);
-   if(fd == -1) {
+   if (fd == -1) {
       return NULL;
    }
    return user::services::fdopen(fd, mode);
@@ -149,12 +149,7 @@ int putchar(int c) { return putchar_(c), c; }
 // C/C++ ABI
 //===----------------------------------------------------------------------===//
 
-void _Exit(int ec) {
-   if (ec != 0) {
-      user::log("Exiting with error code %d\r\n", ec);
-   }
-   user::thread::exit();
-}
+void _Exit(int ec) { user::thread::exit(ec); }
 
 void __assert_fail(const char* expr, const char* file, unsigned int line, const char* function) {
    /*

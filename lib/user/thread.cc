@@ -100,3 +100,23 @@ tid_t user::thread::create(int priority, std::string_view thread_name, thread::a
    client_.invoke<internal::_get_thread_args>(buffer_);
    return ret;
 }
+
+void user::internal::_signal_thread_exit(int err) {
+   (void) err;
+}
+
+void user::thread::wait_for(tid_t child) {
+   // FIXME(kevin): This logic is helplessly broken
+   user::rpc::server().listen_once();
+}
+
+void user::thread::exit(int ec) noexcept {
+   if (ec != 0) {
+      user::log("Exiting with error code %d\r\n", ec);
+   }
+   try {
+      user::rpc::client{get_parent_tid()}.invoke<user::internal::_signal_thread_exit>(ec);
+   } catch (...) {
+   }
+   syscalls::Exit();
+}

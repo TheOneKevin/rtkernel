@@ -20,11 +20,13 @@
  * along with any I/O buffers involved.
  */
 struct _IO_FILE {
+   using RingBufferT = cxx::CircularFifo<256, char>;
+
    /// @brief Pointer to the allocated transmit buffer
    rpc_wrapper::io::TxPacket* buffer;
    // FIXME(kevin): Do we need both buffer and rx_buffer?
    /// @brief Buffer to received message.
-   cxx::CircularFifo<32, char>* rx_buffer;
+   RingBufferT* rx_buffer;
    /// @brief Current place in the buffer
    size_t buffer_ptr;
    /// @brief The underlying RPC client to send TX packets to
