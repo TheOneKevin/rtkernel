@@ -3,6 +3,7 @@
 #include <user/rpc.h>
 
 #include "rpc_wrapper/tty.h"
+#include "user/syscalls.h"
 
 //===----------------------------------------------------------------------===//
 // Extra public data structures
@@ -10,7 +11,6 @@
 
 struct TaskName {
    static constexpr size_t MaxNameLength = 31;
-
    char name[MaxNameLength + 1];
 };
 
@@ -26,18 +26,29 @@ void InitdSystemStart();
 
 namespace rpc_wrapper::io {
 
-   char Read(int timeout);
+   RxPacket Read(int channel, int timeout);
    void Write(TxPacket);
 
 } // namespace rpc_wrapper::io
 
 namespace rpc_wrapper::ns {
+   struct Task {
+      tid_t id = tid_t::INVALID;
+      int channel = -1;
+      constexpr bool valid() const { return id != tid_t::INVALID && channel >= 0; }
+   };
 
-   int RegisterAs(TaskName);
-   tid_t WhoIs(TaskName);
-   tid_t TryGetName(TaskName);
+   int RegisterAs(TaskName, int channel);
+   Task WhoIs(TaskName);
+   Task TryGetName(TaskName);
 
 } // namespace rpc_wrapper::ns
+
+namespace rpc_wrapper::pts {
+   ns::Task Open();
+   TaskName Name(int channel);
+   void Close(int N);
+}
 
 namespace rpc_wrapper::clock {
 

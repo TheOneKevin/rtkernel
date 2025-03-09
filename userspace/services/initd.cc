@@ -8,41 +8,52 @@
 #include "rpc_wrapper/interface.h"
 
 using namespace user;
+using rpc_wrapper::ns::Task;
 
 //===----------------------------------------------------------------------===//
 // Name resolution handlers
 //===----------------------------------------------------------------------===//
 
 struct ServiceInfo {
-   tid_t service_id;
+   /// @brief Underlying service (id, channel)
+   Task service;
+   /// @brief The tasks waiting for the service to exist
    std::vector<tid_t> blocked_tasks;
 
-   ServiceInfo(tid_t id = tid_t::INVALID) : service_id{id}, blocked_tasks{} {}
+   ServiceInfo(Task service = Task{}) : service{service}, blocked_tasks{} {}
 };
 
 static std::unordered_map<std::string, ServiceInfo> name_to_tid{};
 
-int rpc_wrapper::ns::RegisterAs(TaskName name) {
+int rpc_wrapper::ns::RegisterAs(TaskName name, int channel) {
    std::string str_name{name.name};
-   auto task = name_to_tid.find(str_name);
-   const auto svc_id = rpc::server().sender_tid();
-   if (task != name_to_tid.end()) {
-      auto& val = task->second;
+   // Error checking
+   if(channel < 0 || str_name.empty()) {
+      return -1;
+   }
+   // See if we can find the service & build a service structure
+   auto entry = name_to_tid.find(str_name);
+   Task service {
+      .id = rpc::server().sender_tid(),
+      .channel = channel
+   };
+   if (entry != name_to_tid.end()) {
+      auto& val = entry->second;
       // 1. Task already exists. Error out.
-      if (val.service_id != tid_t::INVALID) {
+      if (val.service.valid()) {
          return -1;
       }
       // 2. Task DNE but the node was created by WhoIs(). We unblock all the
       //    callees and give them our ID.
-      val.service_id = svc_id;
+      val.service = service;
       while (!val.blocked_tasks.empty()) {
          auto id = val.blocked_tasks.back();
          val.blocked_tasks.pop_back();
-         rpc::defer_reply<WhoIs>(id, (tid_t)svc_id);
+         rpc::defer_reply<WhoIs>(id, service);
       }
    } else {
       // 3. Task DNE in the hash map at all. Create it.
-      name_to_tid[str_name] = ServiceInfo(svc_id);
+      name_to_tid[str_name] = ServiceInfo(service);
    }
    user::log("Nameserver registered %s = %ld\r\n", name.name, rpc::server().sender_tid());
    return 0;
@@ -58,19 +69,19 @@ static void Defer_WhoIs(TaskName name) {
    // 2. If the task is newly created/DNE, then block the caller.
    //    Otherwise, return the found task immediately.
    auto& task = name_to_tid[str_name];
-   if (task.service_id == tid_t::INVALID) {
+   if (!task.service.valid()) {
       task.blocked_tasks.push_back(rpc::server().sender_tid());
    } else {
-      rpc::defer_reply<rpc_wrapper::ns::WhoIs>(rpc::server().sender_tid(), task.service_id);
+      rpc::defer_reply<rpc_wrapper::ns::WhoIs>(rpc::server().sender_tid(), task.service);
    }
 }
 
-tid_t rpc_wrapper::ns::TryGetName(TaskName name) {
+Task rpc_wrapper::ns::TryGetName(TaskName name) {
    auto task = name_to_tid.find(name.name);
    if (task != name_to_tid.end()) {
-      return task->second.service_id;
+      return task->second.service;
    }
-   return tid_t::INVALID;
+   return Task{};
 }
 
 //===----------------------------------------------------------------------===//
@@ -119,11 +130,18 @@ void InitdSystemStart() {
    rpc::server().add_handler<RegisterAs>();
    rpc::server().add_handler<TryGetName>();
    rpc::server().add_deferred<WhoIs, Defer_WhoIs>();
-   spawn_io_servers();
    {
-      thread::args clockd_args{};
-      clockd_args.putarg("3");
-      thread::create(ServerPriority, "bin/system/clockd", clockd_args);
+      spawn_io_servers();
+   }
+   {
+      thread::args args{};
+      args.putarg("3");
+      thread::create(ServerPriority, "bin/system/clockd", args);
+   }
+   {
+      thread::args args{};
+      args.putarg("3");
+      thread::create(ServerPriority, "bin/system/ptyd", args);
    }
    thread::create(IdlePriority, "bin/system/idle");
 }

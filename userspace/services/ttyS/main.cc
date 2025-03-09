@@ -16,7 +16,7 @@ static void add_config(tid_t id, Config config, Config::Type type) {
    assert(id != tid_t::INVALID);
    config.type = type;
    configs[id] = config;
-   user::log("Registerd I/O channel %d type %d\r\n", (int)config.channel, (int)config.type);
+   user::log("I/O channel %d type %d\r\n", (int)config.channel, (int)config.type);
 }
 
 Config rpc_wrapper::io::_::GetConfig() {

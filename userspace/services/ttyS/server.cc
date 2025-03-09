@@ -39,6 +39,7 @@ static NotifierState tx_notifier{};
 static NotifierState rx_notifier{};
 static PacketRingBuffer<_::NumInflightPackets, _::TxPacketSize> tx_packets{};
 static cxx::CircularFifo<256, char> rx_buffer{};
+RxPacket rx_packet{};
 
 //===----------------------------------------------------------------------===//
 // I/O Notification handler
@@ -74,7 +75,9 @@ static void Defer_RxNotify(char c) {
    // Is there anyone waiting for us? Drain as much of the buffer as we can
    while (!notifier.blocked.empty() && !rx_buffer.empty()) {
       const auto id = notifier.blocked.back().id;
-      rpc::defer_reply<Read>(id, rx_buffer.pop());
+      rx_packet.resize(0);
+      rx_packet.append(rx_buffer.pop());
+      rpc::defer_reply<Read>(id, rx_packet);
       notifier.blocked.pop_back();
    }
    // Is the buffer full? If it is full, then don't let the notifier
@@ -92,7 +95,8 @@ void _::TtlNotify() {
    std::erase_if(rx_notifier.blocked, [](TidContainer& t) {
       const bool dead = local_time >= t.ttl && t.ttl > 0;
       if (dead) {
-         rpc::defer_reply<Read>(t.id, 0);
+         rx_packet.resize(0);
+         rpc::defer_reply<Read>(t.id, rx_packet);
       }
       return dead;
    });
@@ -102,14 +106,16 @@ void _::TtlNotify() {
 // Public server I/O handlers
 //===----------------------------------------------------------------------===//
 
-static void Defer_Read(int timeout) {
+static void Defer_Read(int, int timeout) {
    auto& notifier = rx_notifier;
    // Drain the notifier queue if possible
    // 1. If the notifier buffer is not empty, then reply to the caller and
    //    drain the buffer by 1 character.
    // 2. Otherwise, we're out of characters. So, block the caller.
    if (!rx_buffer.empty()) {
-      rpc::defer_reply<Read>(rpc::server().sender_tid(), rx_buffer.pop());
+      rx_packet.resize(0);
+      rx_packet.append(rx_buffer.pop());
+      rpc::defer_reply<Read>(rpc::server().sender_tid(), rx_packet);
    } else {
       uint32_t ttl = 0;
       if (timeout > 0) {

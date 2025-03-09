@@ -33,6 +33,7 @@ namespace rpc_wrapper::io::_ {
 
 namespace rpc_wrapper::io {
 
+   using RxPacket = user::rpc::MessageBuffer<_::RxPacketSize>;
    using TxPacket = user::rpc::MessageBuffer<_::TxPacketSize>;
 
 } // namespace rpc_wrapper::io

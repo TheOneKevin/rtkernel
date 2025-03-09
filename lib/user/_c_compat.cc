@@ -15,8 +15,6 @@
 
 #define restrict __restrict
 
-using rpc_wrapper::io::TxPacket;
-
 extern "C" {
 
 //===----------------------------------------------------------------------===//
@@ -25,7 +23,7 @@ extern "C" {
 
 WEAK void __crt0_init_hook() {
    // Wait for the devices to come in
-   user::services::who_is("/dev/ttyS0");
+   user::services::who_is_channel("/dev/ttyS0");
    // Open the device S0
    stdout = fopen("/dev/ttyS0", "rw");
    stdin = stdout;
@@ -101,27 +99,11 @@ FILE* fopen(const char* restrict filename, const char* restrict mode) {
       errno = EINVAL;
       return NULL;
    }
-   // See if the file exists in the first place
-   if (!user::services::name_exists(filename)) {
-      errno = ENOENT;
+   int fd = user::services::open(filename);
+   if(fd == -1) {
       return NULL;
    }
-   // Ask the nameserver to grab the file for us
-   try {
-      auto& client = user::services::who_is(filename);
-      auto file = (FILE*)malloc(sizeof(FILE));
-      if (file == NULL) {
-         errno = ENOMEM;
-         return NULL;
-      }
-      file->buffer = new TxPacket();
-      file->buffer_ptr = 0;
-      file->client = &client;
-      return file;
-   } catch (...) {
-      errno = ENOENT;
-      return NULL;
-   }
+   return user::services::fdopen(fd, mode);
 }
 
 int fclose(FILE* fp) {
@@ -130,8 +112,9 @@ int fclose(FILE* fp) {
    if (res != 0) {
       return EOF;
    }
-   // Delete the unique ptr
+   // Delete the allocated resources
    delete fp->buffer;
+   delete fp->rx_buffer;
    // Free the fp
    free(fp);
    return 0;

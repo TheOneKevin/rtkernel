@@ -107,7 +107,7 @@ namespace user::rpc {
    //===-------------------------------------------------------------------===//
 
    template <size_t N>
-      requires(N > 8 /* Enough for MetadataSize */)
+      requires(N > 8)
    class MessageBuffer final {
       friend class rpc::client;
       friend class internal::_server_impl;
@@ -116,12 +116,14 @@ namespace user::rpc {
       using error_type_t = user::internal::error_type_t;
       using StreamPtr = std::shared_ptr<MessageStream>;
       using SizeTy = uint16_t;
+      using ChannelTy = int16_t;
       struct Metadata {
          union {
             internal::error_type_t error;
             uint64_t hash;
          };
          SizeTy size;
+         ChannelTy channel;
       };
       static constexpr auto MetadataSize = sizeof(Metadata);
       static_assert(N > MetadataSize);
