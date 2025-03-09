@@ -1,0 +1,140 @@
+diff --git a/include/limits.h b/include/limits.h
+index 1c705fa..dd9bc23 100644
+--- a/include/limits.h
++++ b/include/limits.h
+@@ -69,4 +69,6 @@
+ /*! Maximum multibyte length of a character across all locales */
+ #define MB_LEN_MAX 4
+ 
++#define PATH_MAX 256
++
+ #endif // LIMITS_H__
+diff --git a/include/stdio.h b/include/stdio.h
+index a232701..c17f65b 100644
+--- a/include/stdio.h
++++ b/include/stdio.h
+@@ -5,6 +5,7 @@
+ #include <stdarg.h>
+ #include <stddef.h>
+ #include <wctype.h> //TODO: eliminate need for this header here (refactor types?)
++#include <bits/types.h>
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -29,38 +30,22 @@ typedef union _G_fpos64_t
+ 	double __align;
+ } fpos_t;
+ 
+-/*
+- * Stdio buffers.
+- */
+-struct __sbuf
+-{
+-	unsigned char* _base;
+-	int _size;
+-};
+-
+-/*
+- * struct __sFILE_fake is the start of a struct __sFILE, with only the
+- * minimal fields allocated.  In __sinit() we really allocate the 3
+- * standard streams, etc., and point away from this fake.
+- */
+-struct __sFILE_fake
+-{
+-	unsigned char* _p; /* current position in (some) buffer */
+-	int _r; /* read space left for getc() */
+-	int _w; /* write space left for putc() */
+-	short _flags; /* flags, below; this FILE is free if 0 */
+-	short _file; /* fileno, if Unix descriptor, else -1 */
+-	struct __sbuf _bf; /* the buffer (at least 1 byte, if !NULL) */
+-	int _lbfsize; /* 0 or -_bf._size, for inline putc */
+-
+-	struct _reent* _data;
+-};
+-
+ #if !defined(__FILE_defined)
+ typedef struct __sFILE_fake FILE;
+ #define __FILE_defined
+ #endif
+ 
++extern FILE* stdin;
++extern FILE* stdout;
++extern FILE* stderr;
++#define SEEK_SET 0
++#define SEEK_CUR 1
++#define SEEK_END 2
++#define _IOFBF 0
++#define _IOLBF 1
++#define _IONBF 2
++#define BUFSIZ 8192
++
+ /// Moving from mpaland/printf to eyalroz/printf required
+ /// a shift from _putchar() to putchar_() for the printf output
+ /// implementation. This definition supplies a shim so existing code
+diff --git a/include/stdlib.h b/include/stdlib.h
+index 7b7b96f..e38a7e0 100644
+--- a/include/stdlib.h
++++ b/include/stdlib.h
+@@ -826,6 +826,8 @@ int posix_memalign(void** memptr, size_t alignment, size_t size);
+ void* aligned_alloc(size_t align, size_t size);
+ #endif
+ 
++char *realpath(const char *file_name, char *resolved_name);
++
+ #ifdef __cplusplus
+ }
+ #endif //__cplusplus
+diff --git a/src/stdio/fprintf.c b/src/stdio/fprintf.c
+new file mode 100644
+index 0000000..7797d71
+--- /dev/null
++++ b/src/stdio/fprintf.c
+@@ -0,0 +1,13 @@
++#include <stdio.h>
++
++#include <printf/printf.h>
++
++int fprintf(FILE* __restrict file, const char* __restrict fmt, ...) {
++   if(file != stdout && file != stderr) return 0;
++   va_list args;
++   va_start(args, fmt);
++   int ret = -1;
++   ret = vprintf(fmt, args);
++   va_end(args);
++   return ret;
++}
+diff --git a/src/stdlib/calloc.c b/src/stdlib/calloc.c
+index ae5ac3b..f35fbef 100644
+--- a/src/stdlib/calloc.c
++++ b/src/stdlib/calloc.c
+@@ -8,7 +8,7 @@
+  */
+ #define MUL_NO_OVERFLOW (1UL << (sizeof(size_t) * 4))
+ 
+-void* calloc(size_t num, size_t size)
++__attribute__((weak)) void* calloc(size_t num, size_t size)
+ {
+ 	/* num * size unsigned integer wrapping check */
+ 	if((num >= MUL_NO_OVERFLOW || size >= MUL_NO_OVERFLOW) && num > 0 && SIZE_MAX / num < size)
+diff --git a/src/stdlib/realloc.c b/src/stdlib/realloc.c
+index 3cdba79..fc1bd78 100644
+--- a/src/stdlib/realloc.c
++++ b/src/stdlib/realloc.c
+@@ -1,7 +1,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
+-void* realloc(void* ptr, size_t size)
++__attribute__((weak)) void* realloc(void* ptr, size_t size)
+ {
+ 	void* new_data = NULL;
+ 
+@@ -23,7 +23,7 @@ void* realloc(void* ptr, size_t size)
+ 	return new_data;
+ }
+ 
+-void* reallocf(void* ptr, size_t size)
++__attribute__((weak)) void* reallocf(void* ptr, size_t size)
+ {
+ 	void* p = realloc(ptr, size);
+ 

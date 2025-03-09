@@ -1,29 +1,16 @@
+include(${CMAKE_CURRENT_LIST_DIR}/ptmx/build.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/rtc/build.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/ttyS/build.cmake)
+
 add_user_program(
-   system/iod
-   FILES "${CMAKE_CURRENT_LIST_DIR}/iod.cc"
+   system/idle
+   FILES "${CMAKE_CURRENT_LIST_DIR}/idle.cc"
+   SYSTEM_COMPONENT
 )
 
 add_user_program(
-   system/ionotifyd
-   FILES "${CMAKE_CURRENT_LIST_DIR}/ionotifyd.cc"
-)
-
-add_user_program(
-   system/clockd
-   FILES "${CMAKE_CURRENT_LIST_DIR}/clockd.cc"
-)
-
-add_user_program(
-   system/clocknotifyd
-   FILES "${CMAKE_CURRENT_LIST_DIR}/clocknotifyd.cc"
-)
-
-add_user_program(
-   system/nsd
-   FILES "${CMAKE_CURRENT_LIST_DIR}/nsd.cc"
-)
-
-add_user_program(
-   system/idled
-   FILES "${CMAKE_CURRENT_LIST_DIR}/idled.cc"
+   initd
+   FILES    "${CMAKE_CURRENT_LIST_DIR}/initd.cc"
+   DEFINES  INITD_MAIN
+   SYSTEM_COMPONENT
 )

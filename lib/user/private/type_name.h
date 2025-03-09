@@ -1,3 +1,4 @@
+// IWYU pragma: private
 #pragma once
 
 #include <string_view>

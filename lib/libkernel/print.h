@@ -50,7 +50,7 @@ namespace libkernel {
       kernel_log_mask = static_cast<LL>(mask);
    }
 
-#ifdef ENABLE_LOGS
+#ifdef ENABLE_KERNEL_LOGS
 
    template <typename... Ts>
    struct log {

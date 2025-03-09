@@ -119,7 +119,7 @@ namespace core::thread {
        * @param rc The return value
        */
       void set_retcode(uint64_t rc) {
-         libkernel::log(LL::DEBUG, "%lld for %s\r\n", rc, dump());
+         libkernel::log(LL::VERBOSE, "%lld for %s\r\n", rc, dump());
          saved_context.x[0] = rc;
       }
 

@@ -1,0 +1,209 @@
+diff --git a/include/cstddef b/include/cstddef
+index bd62d6db3..0baf2ad07 100644
+--- a/include/cstddef
++++ b/include/cstddef
+@@ -41,7 +41,7 @@ Types:
+ #endif
+ 
+ // Don't include our own <stddef.h>; we don't want to declare ::nullptr_t.
+-#include_next <stddef.h>
++#include <stddef.h>
+ #include <__nullptr>
+ 
+ _LIBCPP_BEGIN_NAMESPACE_STD
+diff --git a/include/new b/include/new
+index 40d351e9b..c2079a610 100644
+--- a/include/new
++++ b/include/new
+@@ -183,37 +183,37 @@ _LIBCPP_INLINE_VAR constexpr destroying_delete_t destroying_delete{};
+ 
+ #if !defined(_LIBCPP_ABI_VCRUNTIME)
+ 
+-_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS void* operator new(std::size_t __sz) _THROW_BAD_ALLOC;
+-_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS void* operator new(std::size_t __sz, const std::nothrow_t&) _NOEXCEPT _LIBCPP_NOALIAS;
+-_LIBCPP_OVERRIDABLE_FUNC_VIS void  operator delete(void* __p) _NOEXCEPT;
+-_LIBCPP_OVERRIDABLE_FUNC_VIS void  operator delete(void* __p, const std::nothrow_t&) _NOEXCEPT;
++_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void* operator new(std::size_t __sz) _THROW_BAD_ALLOC;
++_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void* operator new(std::size_t __sz, const std::nothrow_t&) _NOEXCEPT _LIBCPP_NOALIAS;
++_LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void  operator delete(void* __p) _NOEXCEPT;
++_LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void  operator delete(void* __p, const std::nothrow_t&) _NOEXCEPT;
+ #ifndef _LIBCPP_HAS_NO_LIBRARY_SIZED_DEALLOCATION
+-_LIBCPP_OVERRIDABLE_FUNC_VIS _LIBCPP_AVAILABILITY_SIZED_NEW_DELETE void  operator delete(void* __p, std::size_t __sz) _NOEXCEPT;
++_LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) _LIBCPP_AVAILABILITY_SIZED_NEW_DELETE void  operator delete(void* __p, std::size_t __sz) _NOEXCEPT;
+ #endif
+ 
+-_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS void* operator new[](std::size_t __sz) _THROW_BAD_ALLOC;
+-_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS void* operator new[](std::size_t __sz, const std::nothrow_t&) _NOEXCEPT _LIBCPP_NOALIAS;
+-_LIBCPP_OVERRIDABLE_FUNC_VIS void  operator delete[](void* __p) _NOEXCEPT;
+-_LIBCPP_OVERRIDABLE_FUNC_VIS void  operator delete[](void* __p, const std::nothrow_t&) _NOEXCEPT;
++_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void* operator new[](std::size_t __sz) _THROW_BAD_ALLOC;
++_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void* operator new[](std::size_t __sz, const std::nothrow_t&) _NOEXCEPT _LIBCPP_NOALIAS;
++_LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void  operator delete[](void* __p) _NOEXCEPT;
++_LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void  operator delete[](void* __p, const std::nothrow_t&) _NOEXCEPT;
+ #ifndef _LIBCPP_HAS_NO_LIBRARY_SIZED_DEALLOCATION
+-_LIBCPP_OVERRIDABLE_FUNC_VIS _LIBCPP_AVAILABILITY_SIZED_NEW_DELETE void  operator delete[](void* __p, std::size_t __sz) _NOEXCEPT;
++_LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) _LIBCPP_AVAILABILITY_SIZED_NEW_DELETE void  operator delete[](void* __p, std::size_t __sz) _NOEXCEPT;
+ #endif
+ 
+ #ifndef _LIBCPP_HAS_NO_LIBRARY_ALIGNED_ALLOCATION
+-_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS void* operator new(std::size_t __sz, std::align_val_t) _THROW_BAD_ALLOC;
+-_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS void* operator new(std::size_t __sz, std::align_val_t, const std::nothrow_t&) _NOEXCEPT _LIBCPP_NOALIAS;
+-_LIBCPP_OVERRIDABLE_FUNC_VIS void  operator delete(void* __p, std::align_val_t) _NOEXCEPT;
+-_LIBCPP_OVERRIDABLE_FUNC_VIS void  operator delete(void* __p, std::align_val_t, const std::nothrow_t&) _NOEXCEPT;
++_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void* operator new(std::size_t __sz, std::align_val_t) _THROW_BAD_ALLOC;
++_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void* operator new(std::size_t __sz, std::align_val_t, const std::nothrow_t&) _NOEXCEPT _LIBCPP_NOALIAS;
++_LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void  operator delete(void* __p, std::align_val_t) _NOEXCEPT;
++_LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void  operator delete(void* __p, std::align_val_t, const std::nothrow_t&) _NOEXCEPT;
+ #ifndef _LIBCPP_HAS_NO_LIBRARY_SIZED_DEALLOCATION
+-_LIBCPP_OVERRIDABLE_FUNC_VIS _LIBCPP_AVAILABILITY_SIZED_NEW_DELETE void  operator delete(void* __p, std::size_t __sz, std::align_val_t) _NOEXCEPT;
++_LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) _LIBCPP_AVAILABILITY_SIZED_NEW_DELETE void  operator delete(void* __p, std::size_t __sz, std::align_val_t) _NOEXCEPT;
+ #endif
+ 
+-_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS void* operator new[](std::size_t __sz, std::align_val_t) _THROW_BAD_ALLOC;
+-_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS void* operator new[](std::size_t __sz, std::align_val_t, const std::nothrow_t&) _NOEXCEPT _LIBCPP_NOALIAS;
+-_LIBCPP_OVERRIDABLE_FUNC_VIS void  operator delete[](void* __p, std::align_val_t) _NOEXCEPT;
+-_LIBCPP_OVERRIDABLE_FUNC_VIS void  operator delete[](void* __p, std::align_val_t, const std::nothrow_t&) _NOEXCEPT;
++_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void* operator new[](std::size_t __sz, std::align_val_t) _THROW_BAD_ALLOC;
++_LIBCPP_NODISCARD_AFTER_CXX17 _LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void* operator new[](std::size_t __sz, std::align_val_t, const std::nothrow_t&) _NOEXCEPT _LIBCPP_NOALIAS;
++_LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void  operator delete[](void* __p, std::align_val_t) _NOEXCEPT;
++_LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) void  operator delete[](void* __p, std::align_val_t, const std::nothrow_t&) _NOEXCEPT;
+ #ifndef _LIBCPP_HAS_NO_LIBRARY_SIZED_DEALLOCATION
+-_LIBCPP_OVERRIDABLE_FUNC_VIS _LIBCPP_AVAILABILITY_SIZED_NEW_DELETE void  operator delete[](void* __p, std::size_t __sz, std::align_val_t) _NOEXCEPT;
++_LIBCPP_OVERRIDABLE_FUNC_VIS __attribute__ ((weak)) _LIBCPP_AVAILABILITY_SIZED_NEW_DELETE void  operator delete[](void* __p, std::size_t __sz, std::align_val_t) _NOEXCEPT;
+ #endif
+ #endif
+ 
+diff --git a/src/filesystem/filesystem_common.h b/src/filesystem/filesystem_common.h
+index fe5c42f5e..4b4cc77bb 100644
+--- a/src/filesystem/filesystem_common.h
++++ b/src/filesystem/filesystem_common.h
+@@ -18,9 +18,7 @@
+ 
+ #include <unistd.h>
+ #include <sys/stat.h>
+-#include <sys/statvfs.h>
+ #include <sys/time.h> // for ::utimes as used in __last_write_time
+-#include <fcntl.h>    /* values for fchmodat */
+ 
+ #include "../include/apple_availability.h"
+ 
+@@ -400,11 +398,7 @@ bool posix_utimes(const path& p, std::array<TimeSpec, 2> const& TS,
+   };
+   struct ::timeval ConvertedTS[2] = {{TS[0].tv_sec, Convert(TS[0].tv_nsec)},
+                                      {TS[1].tv_sec, Convert(TS[1].tv_nsec)}};
+-  if (::utimes(p.c_str(), ConvertedTS) == -1) {
+-    ec = capture_errno();
+-    return true;
+-  }
+-  return false;
++  return true;
+ }
+ 
+ #if defined(_LIBCPP_USE_UTIMENSAT)
+diff --git a/src/filesystem/operations.cpp b/src/filesystem/operations.cpp
+index 4e6cb1427..ec5fd8612 100644
+--- a/src/filesystem/operations.cpp
++++ b/src/filesystem/operations.cpp
+@@ -7,23 +7,16 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "filesystem"
+-#include "array"
+-#include "iterator"
+-#include "fstream"
+-#include "random" /* for unique_path */
+ #include "string_view"
+ #include "type_traits"
+ #include "vector"
+ #include "cstdlib"
+-#include "climits"
+ 
+ #include "filesystem_common.h"
+ 
+ #include <unistd.h>
+ #include <sys/stat.h>
+-#include <sys/statvfs.h>
+ #include <time.h>
+-#include <fcntl.h> /* values for fchmodat */
+ 
+ #if defined(__linux__)
+ #include <linux/version.h>
+@@ -312,6 +305,7 @@ string_view_t createView(PosPtr S, PosPtr E) noexcept {
+ 
+ //                       POSIX HELPERS
+ 
++#if 0
+ namespace detail {
+ namespace {
+ 
+@@ -477,6 +471,7 @@ file_status FileDescriptor::refresh_status(error_code& ec) {
+ }
+ } // namespace
+ } // end namespace detail
++#endif
+ 
+ using detail::capture_errno;
+ using detail::ErrorHandler;
+@@ -488,6 +483,7 @@ using parser::string_view_t;
+ 
+ const bool _FilesystemClock::is_steady;
+ 
++#if 0
+ _FilesystemClock::time_point _FilesystemClock::now() noexcept {
+   typedef chrono::duration<rep> __secs;
+ #if defined(_LIBCPP_USE_CLOCK_GETTIME) && defined(CLOCK_REALTIME)
+@@ -504,6 +500,7 @@ _FilesystemClock::time_point _FilesystemClock::now() noexcept {
+   return time_point(__secs(tv.tv_sec) + __microsecs(tv.tv_usec));
+ #endif // _LIBCPP_USE_CLOCK_GETTIME && CLOCK_REALTIME
+ }
++#endif
+ 
+ filesystem_error::~filesystem_error() {}
+ 
+@@ -561,6 +558,7 @@ path __canonical(path const& orig_p, error_code* ec) {
+ #endif
+ }
+ 
++#if 0
+ void __copy(const path& from, const path& to, copy_options options,
+             error_code* ec) {
+   ErrorHandler<void> err("copy", ec, &from, &to);
+@@ -916,6 +914,7 @@ void __create_symlink(path const& from, path const& to, error_code* ec) {
+   if (::symlink(from.c_str(), to.c_str()) == -1)
+     return err.report(capture_errno());
+ }
++#endif
+ 
+ path __current_path(error_code* ec) {
+   ErrorHandler<path> err("current_path", ec);
+@@ -937,6 +936,7 @@ void __current_path(const path& p, error_code* ec) {
+     err.report(capture_errno());
+ }
+ 
++#if 0
+ bool __equivalent(const path& p1, const path& p2, error_code* ec) {
+   ErrorHandler<bool> err("equivalent", ec, &p1, &p2);
+ 
+@@ -1237,6 +1237,7 @@ path __temp_directory_path(error_code* ec) {
+ 
+   return p;
+ }
++#endif
+ 
+ path __weakly_canonical(const path& p, error_code* ec) {
+   ErrorHandler<path> err("weakly_canonical", ec, &p);
+@@ -1681,6 +1682,7 @@ path::iterator& path::iterator::__decrement() {
+ ///////////////////////////////////////////////////////////////////////////////
+ //                           directory entry definitions
+ ///////////////////////////////////////////////////////////////////////////////
++#if 0
+ 
+ #ifndef _LIBCPP_WIN32API
+ error_code directory_entry::__do_refresh() noexcept {
+@@ -1778,5 +1780,6 @@ error_code directory_entry::__do_refresh() noexcept {
+   return failure_ec;
+ }
+ #endif
++#endif
+ 
+ _LIBCPP_END_NAMESPACE_FILESYSTEM

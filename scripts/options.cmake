@@ -1,83 +1,31 @@
 ################################################################################
-# Compilation option definition and parsing
+# Kernel compilation option parsing
 ################################################################################
 
-option(ENABLE_LOGS "Enable logging messages in the kernel" ON)
-option(ENABLE_USER_LOGS "Enable logging messages in the userspace" OFF)
-option(ENABLE_ASSERTS "Enable kernel asserts" ON)
-option(ENABLE_O3 "Enable -O3 optimization. Overrides OPTLEVEL" ON)
-option(ENABLE_LTO "Enable inter-module optimization" ON)
-option(ENABLE_DEBUG "When off, defines NDEBUG. When on, emits debug symbols." OFF)
-option(ENABLE_UART3_DEBUG "When on, uses UART3 for debug output. Same port config as UART1." OFF)
-option(ENABLE_CLANG_OVERRIDE "When on, does not attempt to search for Clang version." OFF)
-option(ENABLE_USERSPACE_EXCEPTIONS "When on, builds libcxx with libunwind" ON)
+message(STATUS "Kernel compilation options")
 
-set(OPTLEVEL "-O0" CACHE STRING "Set optimization level. Valid options: -O1/2/3/g/s")
-set(CACHEMODE "bcache" CACHE STRING "Choose between nocache, icache, dcache, bcache")
-set(MY_OBJCOPY_EXEC_PATH "" CACHE STRING "Define custom LLVM Objcopy command if CMake cannot find one.")
-set(MY_LINKER_OVERRIDE "" CACHE STRING "Override with a custom Clang binary to use as linker.")
-set(DEFAULT_BOOTARGS "init=bin/hello/init.elf logmask=1" CACHE STRING "Define default bootargs for the loader to parse.")
-set(LOADER_LOGMASK "1" CACHE STRING "Define an 8-bit integer in base-10 representing the logmask for the loader before bootargs are parsed.")
-
-################################################################################
-
-if(ENABLE_LOGS)
-   add_compile_definitions(ENABLE_LOGS)
+if(ENABLE_KERNEL_LOGS)
+   list(APPEND KERNEL_COMPILE_DEFINITIONS ENABLE_KERNEL_LOGS)
    opt_message("Compiling with kernel logging ENABLED")
 else()
    opt_message("Compiling with kernel logging DISABLED")
 endif()
 
-if(ENABLE_USER_LOGS)
-   add_compile_definitions(ENABLE_USER_LOGS)
-   opt_message("Compiling with userspace logging ENABLED")
-else()
-   opt_message("Compiling with userspace logging DISABLED")
-endif()
-
-if(ENABLE_ASSERTS)
-   add_compile_definitions(ENABLE_ASSERTS)
+if(ENABLE_KERNEL_ASSERTS)
+   list(APPEND KERNEL_COMPILE_DEFINITIONS ENABLE_KERNEL_ASSERTS)
    opt_message("Compiling with kernel assertions ENABLED")
 else()
    opt_message("Compiling with kernel assertions DISABLED")
 endif()
 
-if(ENABLE_O3)
-   set(OPTLEVEL "-O3")
+if(ENABLE_KERNEL_O3)
+   set(KOPTLEVEL "-O3")
 endif()
-opt_message("Optimization level: ${OPTLEVEL}")
-
-if(ENABLE_LTO)
-   set(FLTO "-flto")
-   opt_message("Compiling with LTO (Link-Time Optimization) ENABLED")
-else()
-   set(FLTO "")
-   opt_message("Compiling with LTO (Link-Time Optimization) DISABLED")
+if(NOT KOPTLEVEL MATCHES "^-O(0|1|2|3|g|s)$")
+   message(FATAL_ERROR "Invalid value KOPTLEVEL = ${KOPTLEVEL}")
 endif()
-
-if(ENABLE_DEBUG)
-   set(DEBUG_FLAGS -g -gdwarf-4)
-   opt_message("Compiling with debug symbols ENABLED and NDEBUG not defined")
-else()
-   set(DEBUG_FLAGS "")
-   add_compile_definitions(NDEBUG)
-   opt_message("Compiling with debug symbols DISABLED and NDEBUG defined")
-endif()
-
-if(ENABLE_UART3_DEBUG)
-   add_compile_definitions(UART3_DEBUG)
-   opt_message("Compiling with UART3 as debug output")
-else()
-   opt_message("Compiling with UART3 as Marklin COM port")
-endif()
-
-if(ENABLE_CLANG_OVERRIDE)
-   opt_message("Compiling with custom Clang compiler")
-   info_message("clang++: ${CMAKE_CXX_COMPILER}")
-   info_message("clang: ${CMAKE_C_COMPILER}")
-else()
-   opt_message("Will search for Clang compiler")
-endif()
+opt_message("Kernel optimization level: ${KOPTLEVEL}")
+list(APPEND KERNEL_EXTRA_COMPILE_FLAGS ${KOPTLEVEL})
 
 if(CACHEMODE STREQUAL "nocache")
    add_compile_definitions(DISABLE_I_CACHE)
@@ -96,6 +44,61 @@ else()
 endif()
 
 if(NOT LOADER_LOGMASK MATCHES "^[0-9]+$")
-   message(FATAL_ERROR "Expected number, got '${LOADER_LOGMASK}'")
+   message(FATAL_ERROR "Expected number for LOADER_LOGMASK, got '${LOADER_LOGMASK}'")
 endif()
 opt_message("Default bootargs='${DEFAULT_BOOTARGS}'")
+
+################################################################################
+# User compilation option parsing
+################################################################################
+
+message(STATUS "User program compilation options")
+
+if(ENABLE_USER_LOGS)
+   list(APPEND USER_COMPILE_DEFINITIONS ENABLE_USER_LOGS)
+   opt_message("Compiling with userspace logging ENABLED")
+else()
+   opt_message("Compiling with userspace logging DISABLED")
+endif()
+
+if(NOT UOPTLEVEL MATCHES "^-O(0|1|2|3|g|s)$")
+   message(FATAL_ERROR "Invalid value UOPTLEVEL = ${UOPTLEVEL}")
+endif()
+opt_message("User optimization level: ${UOPTLEVEL}")
+list(APPEND USER_EXTRA_COMPILE_FLAGS ${UOPTLEVEL})
+
+################################################################################
+# Global compilation option parsing
+################################################################################
+
+message(STATUS "Global compilation options")
+
+if(ENABLE_DEBUG)
+   list(APPEND GLOBAL_COMPILE_FLAGS -g -gdwarf-4)
+   opt_message("Compiling with debug symbols ENABLED and NDEBUG not defined")
+else()
+   add_compile_definitions(NDEBUG)
+   opt_message("Compiling with debug symbols DISABLED and NDEBUG defined")
+endif()
+
+if(ENABLE_LTO)
+   list(APPEND GLOBAL_COMPILE_FLAGS -flto)
+   opt_message("Compiling with LTO (Link-Time Optimization) ENABLED")
+else()
+   opt_message("Compiling with LTO (Link-Time Optimization) DISABLED")
+endif()
+
+if(ENABLE_UART3_DEBUG)
+   add_compile_definitions(ENABLE_UART3_DEBUG)
+   opt_message("Compiling with UART3 as debug output")
+else()
+   opt_message("Compiling with UART3 as Marklin COM port")
+endif()
+
+if(ENABLE_CLANG_OVERRIDE)
+   opt_message("Compiling with custom Clang compiler")
+   info_message("clang++: ${CMAKE_CXX_COMPILER}")
+   info_message("clang: ${CMAKE_C_COMPILER}")
+else()
+   opt_message("Will search for Clang compiler")
+endif()

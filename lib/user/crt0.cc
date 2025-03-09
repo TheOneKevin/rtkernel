@@ -1,71 +1,48 @@
+#include <errno.h>
 #include <stdio.h>
-#include <user/print.h>
-#include <user/rpc.h>
-#include <user/thread.h>
-
-#include <cstring>
+#include <stdlib.h>
+#include <user/private/_IO_FILE.h>
 
 #include "core/constants.h"
 #include "platform/platform.h"
+#include "user/thread.h"
 
 namespace platform {
    platform::regs::MemoryMap PeripheralMemoryMap;
 }
 
+namespace user::internal {
+   std::vector<std::string> args_;
+   std::unordered_map<std::string, std::string> environ_;
+} // namespace user::internal
+
+//===----------------------------------------------------------------------===//
+// Extern hooks and symbols
+//===----------------------------------------------------------------------===//
+
 extern void main();
+extern "C" WEAK void __crt0_init_hook();
+
 extern "C" int __init_array_start;
 extern "C" int __init_array_end;
 extern "C" int __program_end;
+
+//===----------------------------------------------------------------------===//
+// Declare any storage globals here
+//===----------------------------------------------------------------------===//
+
 int errno;
 uint64_t __program_segment_end;
-namespace user::internal {
-   char stream_buffer[PrintBufferSize];
-   char* out_buf_ptr;
-} // namespace user::internal
-
+FILE* stdin;
 FILE* stdout;
 FILE* stderr;
-static FILE __stdout_obj;
-static FILE __stderr_obj;
-static char env[256];
 
-extern "C" char* getenv(const char* name) {
-   /*
-   if(!std::strcmp(name, "LIBUNWIND_PRINT_APIS")) return env;
-   if(!std::strcmp(name, "LIBUNWIND_PRINT_UNWINDING")) return env;
-   if(!std::strcmp(name, "LIBUNWIND_PRINT_DWARF")) return env;
-   */
-   (void)env;
-   return NULL;
-}
-
-extern "C" void putchar_(char c) { user::internal::stdout_(c, nullptr); }
-
-extern "C" int fflush(FILE* fp) {
-   if (fp != stdout && fp != stderr) return 0;
-   user::internal::stdout_('\n', nullptr);
-   return 0;
-}
-
-extern "C" void _Exit(int ec) {
-   if (ec != 0) {
-      user::print("Exiting with error code %d\r\n", ec);
-   }
-   user::thread::exit();
-}
-
-user::rpc::_server_impl& user::rpc::server() {
-   static rpc::_server_impl global_server{};
-   return global_server;
-}
+//===----------------------------------------------------------------------===//
+// Start function below here
+//===----------------------------------------------------------------------===//
 
 extern "C" [[noreturn]]
 void _start(void) {
-   stdout = &__stdout_obj;
-   stderr = &__stderr_obj;
-   // Initialize the I/O buffers before anything else
-   cxx::memset(user::internal::stream_buffer, 0, user::internal::PrintBufferSize);
-   user::internal::out_buf_ptr = user::internal::stream_buffer;
    // Run .init_array
    uint64_t ctor_start_addr = reinterpret_cast<uint64_t>(&__init_array_start);
    uint64_t ctor_end_addr = reinterpret_cast<uint64_t>(&__init_array_end);
@@ -73,12 +50,25 @@ void _start(void) {
       uint64_t fn_addr = *reinterpret_cast<uint64_t*>(p);
       reinterpret_cast<void (*)()>(fn_addr)();
    }
+
    // Set up userspace heap
    __program_segment_end = core::UserHeapRange.start;
+
+   // Prepare to receive the arguments, unless we're the initial thread
+   if (user::thread::get_parent_tid() != tid_t::INVALID) {
+      user::rpc::server().add_handler<user::internal::_get_thread_args>();
+      user::rpc::server().listen_once();
+   } else {
+      // Otherwise, fake arg0 for initd
+      user::internal::args_.push_back("");
+   }
+
+   // Run pre-setup tasks
+   __crt0_init_hook();
+
    // Now run the main function
    main();
-   // FIXME(kevin): Flush buffers when exiting
 
    // And when it exits, call the exit system call
-   user::thread::exit();
+   exit(0);
 }

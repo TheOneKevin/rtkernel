@@ -1,0 +1,24 @@
+diff --git a/newlib/libc/include/sys/_types.h b/newlib/libc/include/sys/_types.h
+index d1112d5d1..25a878318 100644
+--- a/newlib/libc/include/sys/_types.h
++++ b/newlib/libc/include/sys/_types.h
+@@ -25,6 +25,7 @@
+ #include <newlib.h>
+ #include <sys/config.h>
+ #include <machine/_types.h>
++#include <_types/_wint_t.h>
+ 
+ #ifndef __machine_blkcnt_t_defined
+ typedef long __blkcnt_t;
+diff --git a/newlib/libc/include/sys/types.h b/newlib/libc/include/sys/types.h
+index 5035d540d..0155d56f4 100644
+--- a/newlib/libc/include/sys/types.h
++++ b/newlib/libc/include/sys/types.h
+@@ -43,7 +43,6 @@ typedef __intptr_t register_t;
+ 
+ #define _SYS_TYPES_H
+ #include <sys/_types.h>
+-#include <sys/_stdint.h>
+ 
+ #if __BSD_VISIBLE
+ #include <machine/endian.h>

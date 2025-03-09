@@ -1,3 +1,4 @@
+// IWYU pragma: private, include "cxx/utility.h"
 #pragma once
 
 #include "cxx/type_traits.h"

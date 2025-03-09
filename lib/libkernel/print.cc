@@ -17,7 +17,7 @@ namespace libkernel {
 
 static void console_emit(char c) {
    using namespace platform;
-#ifdef UART3_DEBUG
+#ifdef ENABLE_UART3_DEBUG
    while (PeripheralMemoryMap.UART3.FR->tx_fifo_full);
    PeripheralMemoryMap.UART3.DR->data = static_cast<uint8_t>(c);
 #else

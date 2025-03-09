@@ -88,6 +88,12 @@ void core::thread::Thread::destory() {
    remove_from_scheduler();
    state = Thread::State::INVALID;
    thread_freelist.push_back(this);
+   for(auto thread : mailbox) {
+      // FIXME(kevin): Do something about threads still waiting here.
+      // Otherwise, they will become zombies x_x. Also, if a thread dies in
+      // the Receive() syscall, the caller becomes a zombie.
+      (void) thread;
+   }
    if (cur_thread() == this) [[likely]] {
       __current_thread = nullptr;
    }
