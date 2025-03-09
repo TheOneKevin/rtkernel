@@ -4,6 +4,7 @@
 #include <unordered_map>
 
 #include "common.h"
+#include "user/thread.h"
 
 using namespace io;
 using namespace user;
@@ -28,14 +29,14 @@ void main() {
    if (config.type == Config::Type::Master) {
       rpc::server().add_handler<_::GetConfig>();
       // Spawn the Rx notifier
-      const auto rx_id = thread::create(config.rx_prio, "bin/system/iod");
+      const auto rx_id = thread::create(config.rx_prio, thread::current_name());
       add_config(rx_id, config, Config::Type::RxNotifier);
       // Spawn the Tx notifier
-      const auto tx_id = thread::create(config.tx_prio, "bin/system/iod");
+      const auto tx_id = thread::create(config.tx_prio, thread::current_name());
       add_config(tx_id, config, Config::Type::TxNotifier);
       // If we must spawn a TTL notifier, spawn it
       if (config.has_ttl) {
-         const auto ttl_id = thread::create(config.ttl_prio, "bin/system/iod");
+         const auto ttl_id = thread::create(config.ttl_prio, thread::current_name());
          add_config(ttl_id, config, Config::Type::TtlNotifier);
       }
       // Start the I/O master

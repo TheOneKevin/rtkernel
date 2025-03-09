@@ -2,6 +2,8 @@
 #include <user/services.h>
 #include <user/thread.h>
 
+#include <cxx/circular_fifo.h>
+
 #include <cassert>
 #include <stdexcept>
 
@@ -22,7 +24,7 @@ enum class State {
 static void uart0_rx(rpc::client& iod) {
    while (true) {
       if (platform::PeripheralMemoryMap.UART0.FR->rx_fifo_empty) {
-         user::syscalls::AwaitEvent(syscalls::Event::UART0_RX);
+         user::syscalls::AwaitEvent(Event::UART0_RX);
       }
       char ch = platform::PeripheralMemoryMap.UART0.DR->data;
       iod.invoke<_::RxNotify>(ch);
@@ -34,7 +36,7 @@ static void uart0_tx(rpc::client& iod) {
       auto msg = iod.invoke<_::TxNotify>();
       for (size_t i = 0; i < msg.size(); i++) {
          if (platform::PeripheralMemoryMap.UART0.FR->tx_fifo_full) {
-            syscalls::AwaitEvent(syscalls::Event::UART0_TX);
+            syscalls::AwaitEvent(Event::UART0_TX);
          }
          platform::PeripheralMemoryMap.UART0.DR->data = msg.data()[i];
       }
@@ -44,7 +46,7 @@ static void uart0_tx(rpc::client& iod) {
 static void uart3_rx(rpc::client& iod) {
    while (true) {
       if (platform::PeripheralMemoryMap.UART3.FR->rx_fifo_empty) {
-         user::syscalls::AwaitEvent(syscalls::Event::UART3_RX);
+         user::syscalls::AwaitEvent(Event::UART3_RX);
       }
       char ch = platform::PeripheralMemoryMap.UART3.DR->data;
       iod.invoke<_::RxNotify>(ch);
@@ -63,18 +65,18 @@ static void uart3_send_char(char c) {
             return;
          }
          case State::BYTE_SENT: {
-            user::syscalls::AwaitEvent(syscalls::Event::UART3_CTS);
+            user::syscalls::AwaitEvent(Event::UART3_CTS);
             state = State::CTS_DOWN;
             break;
          }
          case State::CTS_DOWN: {
-            user::syscalls::AwaitEvent(syscalls::Event::UART3_CTS);
+            user::syscalls::AwaitEvent(Event::UART3_CTS);
             state = State::CTS_UP;
             break;
          }
          case State::CTS_UP: {
             if (platform::PeripheralMemoryMap.UART3.FR->tx_fifo_full)
-               user::syscalls::AwaitEvent(syscalls::Event::UART3_TX);
+               user::syscalls::AwaitEvent(Event::UART3_TX);
             state = State::IDLE;
             break;
          }

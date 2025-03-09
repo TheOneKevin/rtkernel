@@ -5,6 +5,8 @@
 #include <user/thread.h>
 
 #include <cassert>
+#include <charconv>
+#include <stdexcept>
 
 #include "core/constants.h"
 #include "rpc_wrapper/interface.h"
@@ -68,22 +70,44 @@ int rpc_wrapper::clock::UpdateTime(int new_time) {
    return 0;
 }
 
-void main() {
+void server_main(int prio) {
    using namespace rpc_wrapper::ns;
    using namespace rpc_wrapper::clock;
-
-   // Start the child thread
-   thread::create(NotifierPriority, "bin/system/clocknotifyd");
-
+   // The server is started with 1 argument, the priority of the child.
+   // The child is started with no arguments.
+   thread::create(prio, thread::current_name());
    // Add handlers for RPC server
    rpc::server().add_handler<Time>();
    rpc::server().add_deferred<Delay, Deferred_Delay>();
    rpc::server().add_deferred<DelayUntil, Deferred_DelayUntil>();
    rpc::server().add_handler<UpdateTime>();
-
-   // Listen for 1 update from the clock notifier, before making self visible
-   rpc::server().listen_once();
    services::register_as("/dev/rtc");
-
    while (true) rpc::server().listen_once();
+}
+
+void notifier_main() {
+   auto clockserver_tid = user::thread::get_parent_tid();
+   rpc::client client{clockserver_tid};
+   while (true) {
+      auto new_time = user::syscalls::AwaitEvent(Event::UPDATE_TIME);
+      client.invoke<rpc_wrapper::clock::UpdateTime>((int)new_time);
+   }
+}
+
+void main() {
+   if(thread::argc() == 1) {
+      // Zero arguments means we are the notifier
+      notifier_main();
+   } else if(thread::argc() == 2) {
+      // One argument means we are the server, and the notifier priority
+      // is the argument
+      int prio = NotifierPriority;
+      auto arg1 = thread::argv(1);
+      auto result = std::from_chars(arg1.data(), arg1.data() + arg1.size(), prio);
+      if(result.ec == std::errc::invalid_argument) {
+         throw std::invalid_argument{"clockd expects 1st argument to be an integer"};
+      }
+      server_main(prio);
+   }
+   throw std::invalid_argument{"clockd expects 0 or 1 arguments"};
 }

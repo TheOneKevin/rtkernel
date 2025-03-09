@@ -1,5 +1,6 @@
 add_user_program(
    tests/rpcperf
-   FILES
-   "${CMAKE_CURRENT_LIST_DIR}/main.cc"
+   FILES "${CMAKE_CURRENT_LIST_DIR}/main.cc"
+   DEFINES USE_BLOCKING_IO DISABLE_USER_LOGS
+   SYSTEM_COMPONENT
 )

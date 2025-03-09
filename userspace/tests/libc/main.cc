@@ -18,7 +18,6 @@ void* operator new(std::size_t sz){
 }
 
 void main() {
-   // auto& server = InitdSystemStart();
    std::vector<int> list_of_ints;
    list_of_ints.push_back(1);
    list_of_ints.push_back(2);
@@ -41,5 +40,4 @@ void main() {
    std::printf("Finding xyzw (should not allocate)\r\n");
    auto x = my_map.find("xyzw");
    std::printf("map[xyzw] = %d\r\n", x->second);
-   // while (true) server.listen_once();
 }

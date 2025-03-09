@@ -92,6 +92,7 @@ void main() {
       measure<reply256>(client, 0);
       print("Send 16b Receive error\r\n");
       measure<reply_error>(client, 0);
+      print("End of test!\r\n");
       thread::exit();
    }
 }

@@ -1,7 +1,7 @@
-#include <cassert>
 #include <user/rpc.h>
 #include <user/thread.h>
 
+#include <cassert>
 #include <string>
 #include <vector>
 
@@ -67,7 +67,7 @@ static void Defer_WhoIs(TaskName name) {
 
 tid_t rpc_wrapper::ns::TryGetName(TaskName name) {
    auto task = name_to_tid.find(name.name);
-   if(task != name_to_tid.end()) {
+   if (task != name_to_tid.end()) {
       return task->second.service_id;
    }
    return tid_t::INVALID;
@@ -90,23 +90,23 @@ static void spawn_io_servers() {
    rpc::server().add_handler<rpc_wrapper::io::_::GetConfig>();
    tid_t id = thread::create(ServerPriority, "bin/system/iod");
    io_configs[id] = IoConfig{
-      .type = IoConfig::Type::Master,
-      .channel = 0,
-      .master_prio = 1,
-      .rx_prio = 2,
-      .tx_prio = 3,
-      .ttl_prio = 3,
-      .has_ttl = 0
+         .type = IoConfig::Type::Master,
+         .channel = 0,
+         .master_prio = 1,
+         .rx_prio = 2,
+         .tx_prio = 3,
+         .ttl_prio = 3,
+         .has_ttl = 0,
    };
    id = thread::create(ServerPriority, "bin/system/iod");
    io_configs[id] = IoConfig{
-      .type = IoConfig::Type::Master,
-      .channel = 3,
-      .master_prio = 1,
-      .rx_prio = 2,
-      .tx_prio = 3,
-      .ttl_prio = 3,
-      .has_ttl = 1
+         .type = IoConfig::Type::Master,
+         .channel = 3,
+         .master_prio = 1,
+         .rx_prio = 2,
+         .tx_prio = 3,
+         .ttl_prio = 3,
+         .has_ttl = 1,
    };
 }
 
@@ -119,7 +119,25 @@ void InitdSystemStart() {
    rpc::server().add_handler<RegisterAs>();
    rpc::server().add_handler<TryGetName>();
    rpc::server().add_deferred<WhoIs, Defer_WhoIs>();
-   thread::create(ServerPriority, "bin/system/clockd");
-   thread::create(IdlePriority, "bin/system/idle");
    spawn_io_servers();
+   {
+      thread::args clockd_args{};
+      clockd_args.putarg("3");
+      thread::create(ServerPriority, "bin/system/clockd", clockd_args);
+   }
+   thread::create(IdlePriority, "bin/system/idle");
 }
+
+//===----------------------------------------------------------------------===//
+// Main
+//===----------------------------------------------------------------------===//
+
+#ifdef INITD_MAIN
+
+void main() {
+   InitdSystemStart();
+   thread::create(4, "bin/sh");
+   while (true) rpc::server().listen_once();
+}
+
+#endif

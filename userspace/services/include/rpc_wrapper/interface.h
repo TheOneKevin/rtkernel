@@ -14,8 +14,8 @@ struct TaskName {
    char name[MaxNameLength + 1];
 };
 
-constexpr int ServerPriority = 3;
-constexpr int NotifierPriority = 1;
+constexpr int ServerPriority = 1;
+constexpr int NotifierPriority = 2;
 constexpr int IdlePriority = 31;
 
 void InitdSystemStart();
