@@ -2,36 +2,102 @@
 
 #include <user/syscalls.h>
 
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "user/private/rpc_pack.h"
+
+namespace user::internal {
+   using ThreadInitArgsPacket = rpc::MessageBuffer<256>;
+   extern std::vector<std::string> args_;
+   extern std::unordered_map<std::string, std::string> environ_;
+
+   /**
+    * @brief
+    * RPC stub for crt0.cc to listen and for thread.cc to call;
+    * This will hand-off (from thread::create() -> entry()) the thread's
+    * initial arguments and environment;
+    *
+    * @return ThreadInitArgsPacket
+    */
+   void _get_thread_args(ThreadInitArgsPacket);
+} // namespace user::internal
+
 namespace user::thread {
+
+   /**
+    * @brief
+    * The arguments object that builds the initial arguments we will pass to
+    * the child thread upon startup
+    */
+   class args {
+   public:
+      args();
+      /// @brief Puts `value` as an argument
+      void putarg(const char* value) { args_.emplace_back(value); }
+      /// @brief Puts in the environment the key-value pair
+      void putenv(const char* key, const char* value) { env_[key] = value; }
+      /// @brief Erases `key` from the environment if it exists
+      void unputenv(const char* key) {
+         if (env_.find(key) != env_.end()) env_.erase(key);
+      }
+      /// @brief Clears the environment
+      void clearenv() { env_.clear(); }
+      /// @brief Build the RPC buffer for this payload and thread name
+      internal::ThreadInitArgsPacket buffer(std::string_view thread_name);
+
+   private:
+      std::vector<std::string> args_;
+      std::unordered_map<std::string, std::string> env_;
+   };
+
+   /**
+    * @brief Gets the number of arguments passed to this thread (>= 1)
+    */
+   static inline auto argc() { return internal::args_.size(); }
+
+   /**
+    * @brief Gets the i-th argument passed to this thread
+    */
+   static inline std::string_view argv(int i) { return internal::args_[i]; }
+
+   /**
+    * @brief Gets the current thread's name
+    */
+   static inline std::string_view current_name() { return argv(0); }
 
    /**
     * @brief
     *
     * @param priority
     * @param thread_name
-    * @return int
+    * @return tid_t
     */
-   tid_t create(int priority, const char* thread_name);
+   tid_t create(int priority, std::string_view thread_name);
 
    /**
     * @brief
     *
-    * @return auto
+    * @param priority
+    * @param thread_name
+    * @param opts
+    * @return tid_t
     */
+   tid_t create(int priority, std::string_view thread_name, args& opts);
+
+   /// @brief exit() system call wrapper
    [[noreturn]]
-   static inline auto exit() noexcept {
+   static inline void exit() noexcept {
       user::syscalls::Exit();
    }
 
-   /**
-    * @brief
-    *
-    * @return auto
-    */
-   static inline auto yield() noexcept { user::syscalls::Yield(); }
+   /// @brief yield() system call wrapper
+   static inline void yield() noexcept { user::syscalls::Yield(); }
 
    /**
-    * @brief Get the task ID of the current thread. This is faster than issuing
+    * @brief
+    * Get the task ID of the current thread. This is faster than issuing
     * a system call because our thread ID will be cached forever.
     */
    [[maybe_unused]]
@@ -43,7 +109,8 @@ namespace user::thread {
    }
 
    /**
-    * @brief Get the task ID of the parent thread. This is faster than issuing
+    * @brief
+    * Get the task ID of the parent thread. This is faster than issuing
     * a system call because the parent ID will be cached forever.
     */
    [[maybe_unused]]

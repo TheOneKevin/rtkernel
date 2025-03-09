@@ -6,14 +6,16 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <unordered_map>
 
 #include "platform/platform.h"
 #include "user/print.h"
 #include "user/private/_IO_FILE.h"
 #include "user/services.h"
 
+#define restrict __restrict
+
 using rpc_wrapper::io::TxPacket;
-static char env[256];
 
 extern "C" {
 
@@ -81,16 +83,19 @@ char* realpath(const char* file_name, char* resolved_name) {
 }
 
 char* getenv(const char* name) {
+   auto var = user::internal::environ_.find(name);
+   if (var != user::internal::environ_.end()) {
+      return const_cast<char*>(var->second.c_str());
+   }
+   return NULL;
    /*
    if(!std::strcmp(name, "LIBUNWIND_PRINT_APIS")) return env;
    if(!std::strcmp(name, "LIBUNWIND_PRINT_UNWINDING")) return env;
    if(!std::strcmp(name, "LIBUNWIND_PRINT_DWARF")) return env;
    */
-   (void)env;
-   return NULL;
 }
 
-FILE* fopen(const char* __restrict filename, const char* __restrict mode) {
+FILE* fopen(const char* restrict filename, const char* restrict mode) {
    // Mode must be "rw"
    if (strcmp(mode, "rw")) {
       errno = EINVAL;
@@ -130,6 +135,17 @@ int fclose(FILE* fp) {
    // Free the fp
    free(fp);
    return 0;
+}
+
+size_t fread(void* restrict ptr, size_t size, size_t nitems, FILE* restrict stream) {
+   size_t i;
+   char* c = (char*)ptr;
+   for (i = 0; i < size * nitems; i++) {
+      auto ch = fgetc(stream);
+      if (ch == EOF) break;
+      *c++ = ch;
+   }
+   return i;
 }
 
 void putchar_(char c) {

@@ -12,13 +12,17 @@ define_property(GLOBAL
 # Define a new user program to add to the ramdisk
 function(add_user_program target_path)
    # Extract the source files from the remaining arguments
-   cmake_parse_arguments(ARG "" "" "FILES" ${ARGN})
+   cmake_parse_arguments(ARG "SYSTEM_COMPONENT" "" "FILES;DEFINES" ${ARGN})
    # Replace '/' in the target_path with '_'
    string(REPLACE "/" "_" target_name ${target_path})
    get_filename_component(target_dir_component "${target_path}.x" DIRECTORY)
    get_filename_component(target_file_component "${target_path}.x" NAME_WLE)
    # Create an executable target with the given name and source files
-   add_executable(${target_name} ${ARG_FILES})
+   set(EXTRA_FILES)
+   if(ARG_SYSTEM_COMPONENT)
+      list(APPEND EXTRA_FILES "${CMAKE_SOURCE_DIR}/userspace/services/_service_abi.cc")
+   endif()
+   add_executable(${target_name} ${ARG_FILES} ${EXTRA_FILES})
    # Add the current source directory as an include path
    target_include_directories(
       ${target_name} PRIVATE
@@ -33,7 +37,10 @@ function(add_user_program target_path)
    )
    # Add the USERSPACE define to the compilation
    target_compile_definitions(
-      ${target_name} PRIVATE USERSPACE ${USER_COMPILE_DEFINITIONS}
+      ${target_name} PRIVATE
+      USERSPACE
+      ${ARG_DEFINES}
+      ${USER_COMPILE_DEFINITIONS}
    )
    # Set compile and linker flags
    target_link_options(

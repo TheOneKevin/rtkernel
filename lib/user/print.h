@@ -11,7 +11,13 @@ namespace user {
       // Put character as a log (instead of stdout/err)
       extern "C" WEAK void putchar_log_(char c);
       // Redirect to the C library output
-      static void stdout_(char c, char**) { putchar(c); }
+      static void stdout_(char c, char**) {
+#ifdef USE_BLOCKING_IO
+         putchar_log_(c);
+#else
+         putchar(c);
+#endif
+      }
       // Redirect to the log stream
       static void stdlog_(char c, char**) { putchar_log_(c); }
       // Print function name straight into the output stream for logging
@@ -49,7 +55,7 @@ namespace user {
       return ret;
    }
 
-#ifdef ENABLE_USER_LOGS
+#if defined(ENABLE_USER_LOGS) && !defined(DISABLE_USER_LOGS)
    template <typename... Ts>
    struct log {
       log(const char* format, Ts&&... ts,

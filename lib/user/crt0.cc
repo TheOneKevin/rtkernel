@@ -5,10 +5,16 @@
 
 #include "core/constants.h"
 #include "platform/platform.h"
+#include "user/thread.h"
 
 namespace platform {
    platform::regs::MemoryMap PeripheralMemoryMap;
 }
+
+namespace user::internal {
+   std::vector<std::string> args_;
+   std::unordered_map<std::string, std::string> environ_;
+} // namespace user::internal
 
 //===----------------------------------------------------------------------===//
 // Extern hooks and symbols
@@ -47,6 +53,15 @@ void _start(void) {
 
    // Set up userspace heap
    __program_segment_end = core::UserHeapRange.start;
+
+   // Prepare to receive the arguments, unless we're the initial thread
+   if (user::thread::get_parent_tid() != tid_t::INVALID) {
+      user::rpc::server().add_handler<user::internal::_get_thread_args>();
+      user::rpc::server().listen_once();
+   } else {
+      // Otherwise, fake arg0 for initd
+      user::internal::args_.push_back("");
+   }
 
    // Run pre-setup tasks
    __crt0_init_hook();
