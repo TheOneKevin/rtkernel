@@ -31,7 +31,7 @@ TrackNode::TrackNode()
         type{NodeType::NODE_NONE},
         reverse{nullptr},
         edge{},
-        curr_dir{SwDir::UNKNOWN} {}
+        curr_dir{SwDir::AHEAD} {}
 
 //===----------------------------------------------------------------------===//
 // Public APIs
@@ -55,22 +55,53 @@ void marklin::init_track(TrackType type) {
 
 TrackType marklin::current_track() { return track_type; }
 
+Sensor marklin::get_sensor(uint8_t bank, uint8_t idx) {
+   if (bank < 0 || bank >= 5) return Sensor::UNKNOWN;
+   if (idx < 1 || idx > 16) return Sensor::UNKNOWN;
+   return static_cast<Sensor>(bank * 16 + idx - 1);
+}
+
 const TrackNode* marklin::get_sensor_node(Sensor sensor) {
    if (track_type == TrackType::UNKOWN) return nullptr;
-   if (sensor == Sensor::LAST_MEMBER) return nullptr;
+   if (sensor == Sensor::UNKNOWN) return nullptr;
    int idx = static_cast<int>(sensor);
    return &track[idx];
 }
 
-const TrackNode* marklin::get_switch_node(int sw, bool is_merge) {
+const TrackNode* marklin::get_switch_node(uint8_t sw, bool is_merge) {
    if (track_type == TrackType::UNKOWN) return nullptr;
-   int idx = static_cast<int>(Sensor::LAST_MEMBER);
+   int idx = static_cast<int>(Sensor::UNKNOWN);
    if (is_merge) idx += 1;
 
    if (sw < 0x99) {
       idx += (sw - 1) * 2;
    } else {
       idx += (sw - 0x99 + 18) * 2;
+   }
+
+   return &track[idx];
+}
+
+const TrackNode* marklin::get_special_node(bool is_entry, int id) {
+   if (track_type == TrackType::UNKOWN) return nullptr;
+   if (id < 1 || id > 10) return nullptr;
+
+   int idx = 0;
+   int offset = is_entry ? 0 : 1;
+
+   if (track_type == TrackType::TrackB) {
+      if (id == 6 || id == 8) return nullptr;
+      if (id < 6) {
+         idx = 124 + 2 * (id - 1) + offset;
+      } else if (id == 7) {
+         idx = 134 + offset;
+      } else if (id == 9) {
+         idx = 136 + offset;
+      } else {
+         idx = 138 + offset;
+      }
+   } else {
+      idx = 124 + 2 * (id - 1) + offset;
    }
 
    return &track[idx];
@@ -86,16 +117,10 @@ int marklin::get_curr_distance(const TrackNode* src, const TrackNode* dest) {
       if (curr->type == NodeType::NODE_EXIT) {
          return -1;
       }
-      SwDir direction = SwDir::AHEAD;
 
-      // Only branch node has two directions. If the current direction is unknown (-1),
-      // we don't know which direction to go, so just return -1.
+      SwDir direction = SwDir::AHEAD;
       if (curr->type == NodeType::NODE_BRANCH) {
-         if (curr->curr_dir == SwDir::UNKNOWN) {
-            return -1;
-         } else {
-            direction = curr->curr_dir;
-         }
+         direction = curr->curr_dir;
       }
 
       distance += curr->edge[(int)direction].distance;
@@ -105,10 +130,10 @@ int marklin::get_curr_distance(const TrackNode* src, const TrackNode* dest) {
    return distance;
 }
 
-void marklin::update_switch(int sw, bool is_straight) {
+void marklin::update_switch(uint8_t sw, bool is_straight) {
    if (track_type == TrackType::UNKOWN) return;
    SwDir track_dir = is_straight ? SwDir::STRAIGHT : SwDir::CURVED;
-   int idx = static_cast<int>(Sensor::LAST_MEMBER);
+   int idx = static_cast<int>(Sensor::UNKNOWN);
    if (sw < 0x99) {
       idx += (sw - 1) * 2;
    } else {
@@ -117,29 +142,35 @@ void marklin::update_switch(int sw, bool is_straight) {
    track[idx].curr_dir = track_dir;
 }
 
-void marklin::dijkstra(std::vector<const TrackNode*>& path, const Pos& src, const Pos& dest) {
-   if (track_type == TrackType::UNKOWN) return;
+double marklin::dijkstra(std::vector<const TrackNode*>& path, const Pos& src, const Pos& dest) {
+   if (track_type == TrackType::UNKOWN) return 0.0;
 
    struct State {
       int cost;
       State* prev;
       const TrackNode* node;
-      bool operator<(const State& other) const { return cost > other.cost; }
    };
 
-   // Unvisited nodes
-   std::priority_queue<State*> pqueue;
+   struct StateComparator {
+      bool operator()(const State* a, const State* b) const {
+         return a->cost > b->cost;
+      }
+   };
+
    // Shortest distance from src to dest
    std::vector<int> dist(track_size, INT32_MAX);
+   // Unvisited nodes
+   std::priority_queue<State*, std::vector<State*>, StateComparator> pqueue;
 
    // Clean the path
    path.clear();
 
    // Initialize the start state
    {
-      const TrackEdge* edge = &src.node->edge[(int)src.direction];
+      const TrackEdge* edge = &src.node->edge[(int)src.node->curr_dir];
       int init_cost = edge->distance - src.offset;
       State* start = new State{0, nullptr, src.node};
+
       dist[edge->dest - track] = init_cost;
       pqueue.emplace(new State{init_cost, start, edge->dest});
    }
@@ -157,26 +188,36 @@ void marklin::dijkstra(std::vector<const TrackNode*>& path, const Pos& src, cons
 
       // Reach the destination, construct the path and return
       if (curr->node == dest.node) {
-         State* temp = curr;
+         double dist = curr->cost + dest.offset;
          // Skip the start state
-         while (temp->prev) {
-            path.emplace_back(temp->node);
-            delete temp;
-            temp = temp->prev;
+         while (curr->prev) {
+            path.emplace_back(curr->node);
+            if (curr->prev->node->type == NodeType::NODE_BRANCH) {
+               // Trick way to update curr_dir since the node is const here
+               int idx = curr->prev->node - track;
+               if (curr->prev->node->edge[0].dest == curr->node) {
+                  track[idx].curr_dir = SwDir::STRAIGHT;
+               } else {
+                  track[idx].curr_dir = SwDir::CURVED;
+               }
+            }
+            State* old = curr;
+            curr = curr->prev;
+            delete old;
          }
          // delete the start state
-         delete temp;
+         delete curr;
          // The path is in reverse order
          std::reverse(path.begin(), path.end());
-         return;
+         return dist;
       }
 
       // Collect all possible edges
       // Only Branch node has two edges
-      int edge_size = curr->node->type == NodeType::NODE_BRANCH ? 2 : 1;
+      int edge_size = (curr->node->type == NodeType::NODE_BRANCH) ? 2 : 1;
       for (int i = 0; i < edge_size; i++) {
          const TrackEdge* edge = &curr->node->edge[i];
-         if (edge->dest->type == NodeType::NODE_EXIT) continue;
+         if (!edge->dest) continue;
          int new_cost = curr->cost + edge->distance;
          if (new_cost < dist[edge->dest - track]) {
             dist[edge->dest - track] = new_cost;
@@ -190,6 +231,8 @@ void marklin::dijkstra(std::vector<const TrackNode*>& path, const Pos& src, cons
       delete pqueue.top();
       pqueue.pop();
    }
+
+   return 0.0;
 }
 
 //===----------------------------------------------------------------------===//
