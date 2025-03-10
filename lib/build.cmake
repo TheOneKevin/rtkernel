@@ -8,6 +8,7 @@ file(GLOB USER_LIB_SOURCES
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/tar/*.cc"
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/user/*.cc"
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/user/private/*.cc"
+   "${CMAKE_CURRENT_SOURCE_DIR}/lib/marklin/*.cc"
 )
 
 add_library(user STATIC ${USER_LIB_SOURCES})
