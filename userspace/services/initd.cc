@@ -143,6 +143,11 @@ void InitdSystemStart() {
       args.putarg("3");
       thread::create(ServerPriority, "bin/system/ptyd", args);
    }
+   {
+      thread::args args{};
+      args.putarg("3");
+      thread::create(ServerPriority, "bin/system/marklind", args);
+   }
    thread::create(IdlePriority, "bin/system/idle");
 }
 

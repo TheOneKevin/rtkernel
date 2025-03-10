@@ -58,3 +58,9 @@ namespace rpc_wrapper::clock {
    int UpdateTime(int new_time);
 
 } // namespace rpc_wrapper::clock
+
+namespace rpc_wrapper::marklin {
+
+   void SetTrainSpeed(int train, int speed);
+
+}
