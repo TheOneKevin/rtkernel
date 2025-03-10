@@ -26,7 +26,7 @@ static cxx::IntrusiveList<TasksToDelay> task_queue;
 
 int rpc_wrapper::clock::Time() {
    if (!initialized) return -1;
-   return (cur_time_us - start_time_us) / 10_ms;
+   return (cur_time_us - start_time_us) / core::KernelTickInterval;
 }
 
 void Deferred_Delay(int ticks) {

@@ -157,6 +157,21 @@ int user::services::getc(FILE* fp, int timeout) {
    return fp->rx_buffer->pop();
 }
 
+int user::services::time() {
+   auto& clock_server = who_is("/dev/rtc");
+   return clock_server.invoke<rpc_wrapper::clock::Time>();
+}
+
+void user::services::delay(int ticks) {
+   auto& clock_server = who_is("/dev/rtc");
+   clock_server.invoke<rpc_wrapper::clock::Delay>(ticks);
+}
+
+void user::services::delay_until(int ticks) {
+   auto& clock_server = who_is("/dev/rtc");
+   clock_server.invoke<rpc_wrapper::clock::DelayUntil>(ticks);
+}
+
 //===----------------------------------------------------------------------===//
 
 rpc::client& user::services::nameserver() {

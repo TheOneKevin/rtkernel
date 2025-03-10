@@ -14,6 +14,10 @@ namespace user::services {
    int putc(FILE*, char c);
    int getc(FILE*, int timeout = -1);
 
+   int time();
+   void delay(int ticks);
+   void delay_until(int ticks);
+
    rpc::client& nameserver();
    task_desc who_is_channel(const char* name);
    bool name_exists(const char* name);
