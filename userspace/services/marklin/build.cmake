@@ -1,5 +1,11 @@
 add_user_program(
    system/marklind
-   FILES "${CMAKE_CURRENT_LIST_DIR}/marklind.cc"
+   FILES
+   "${CMAKE_CURRENT_LIST_DIR}/marklind.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/track.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/commands.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/sensor.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/sensor_data.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/monitor.cc"
    SYSTEM_COMPONENT
 )

@@ -1,5 +1,5 @@
 add_user_program(
-   tests/test_marklin_server
+   tests/marklind
    FILES
    "${CMAKE_CURRENT_LIST_DIR}/main.cc"
 )

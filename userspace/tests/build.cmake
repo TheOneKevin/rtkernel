@@ -2,7 +2,7 @@
 include(${CMAKE_CURRENT_LIST_DIR}/iotest/build.cmake)
 # include(${CMAKE_CURRENT_LIST_DIR}/libc/build.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/marklinctl/build.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/marklin_track/build.cmake)
+# include(${CMAKE_CURRENT_LIST_DIR}/marklin_track/build.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/marklind/build.cmake)
 # include(${CMAKE_CURRENT_LIST_DIR}/rpc/build.cmake)
 # include(${CMAKE_CURRENT_LIST_DIR}/rpcperf/build.cmake)

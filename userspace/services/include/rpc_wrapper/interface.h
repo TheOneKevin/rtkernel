@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdint.h>
 #include <user/rpc.h>
 
 #include "rpc_wrapper/tty.h"
@@ -45,10 +46,12 @@ namespace rpc_wrapper::ns {
 } // namespace rpc_wrapper::ns
 
 namespace rpc_wrapper::pts {
+
    ns::Task Open();
    TaskName Name(int channel);
    void Close(int N);
-}
+
+} // namespace rpc_wrapper::pts
 
 namespace rpc_wrapper::clock {
 
@@ -61,6 +64,12 @@ namespace rpc_wrapper::clock {
 
 namespace rpc_wrapper::marklin {
 
-   void SetTrainSpeed(int train, int speed);
+   void Init();
+   void LocateTrain(uint8_t train);
+   void SetTrainSpeed(uint8_t train, uint8_t speed);
+   // void ReverseTrain(uint8_t train);
+   void SetSwitch(uint8_t sw, char direction);
+   void StopAtSensor(uint8_t train, uint8_t bank, uint8_t idx, int offset);
+   void StopAll();
 
-}
+} // namespace rpc_wrapper::marklin
