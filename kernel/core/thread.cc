@@ -41,6 +41,9 @@ DECLARE_KCOUNTERS(all_ipc_block_perfs, core::MaxThreadsNum)
 DECLARE_KCOUNTERS(all_event_block_perfs, core::MaxThreadsNum)
 DECLARE_KCOUNTERS(all_reschedule_perfs, core::MaxThreadsNum)
 DECLARE_KCOUNTERS(pqueue_active_perfs, core::MaxPriorityNum)
+DECLARE_KCOUNTERS(idle_thread_time, 1)
+DECLARE_KCOUNTERS(total_thread_time, 1)
+tid_t global_idle_thread;
 
 //===----------------------------------------------------------------------===//
 // Static helper functions
@@ -88,11 +91,11 @@ void core::thread::Thread::destory() {
    remove_from_scheduler();
    state = Thread::State::INVALID;
    thread_freelist.push_back(this);
-   for(auto thread : mailbox) {
+   for (auto thread : mailbox) {
       // FIXME(kevin): Do something about threads still waiting here.
       // Otherwise, they will become zombies x_x. Also, if a thread dies in
       // the Receive() syscall, the caller becomes a zombie.
-      (void) thread;
+      (void)thread;
    }
    if (cur_thread() == this) [[likely]] {
       __current_thread = nullptr;
@@ -188,6 +191,7 @@ void core::thread::init() {
       thread_pool[i].state = Thread::State::INVALID;
    }
    libkernel::log("Thread pool initialized with %d threads\r\n", MaxThreadsNum);
+   global_idle_thread = -1;
 }
 
 Result<int64_t> core::thread::create(const char* name, void* image_ptr, int priority) {
@@ -444,6 +448,19 @@ void core::thread::schedule() {
    cur_thread()->get_runtime_perf().start_measure();
    if (!curr_just_created) {
       cur_thread()->get_reschedule_perf().end_measure();
+   }
+   core::thread::sample_idle_stats();
+}
+
+void core::thread::sample_idle_stats() {
+   if (global_idle_thread != -1) {
+      if (cur_thread()->user_tid == global_idle_thread) {
+         idle_thread_time[0].start_measure();
+         total_thread_time[0].end_measure();
+      } else {
+         total_thread_time[0].start_measure();
+         idle_thread_time[0].end_measure();
+      }
    }
 }
 

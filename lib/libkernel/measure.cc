@@ -5,16 +5,16 @@
 
 namespace libkernel {
 
-   PerfMonitor::PerfMonitor() : do_start{false}, start{0}, counter{0}, stats{0, 0, 0, 0} {}
+   PerfMonitor::PerfMonitor() : stats{0, 0, 0, 0}, do_start{false}, start{0}, counter{0} {}
 
-   void PerfMonitor::start_measure(std::source_location const& loc) {
-      assert(!do_start, "Already started the measurement", loc);
+   void PerfMonitor::start_measure(std::source_location const&) {
+      if(do_start) return;
       do_start = true;
       start = platform::arch::read_arm_timer_ms();
    }
 
-   void PerfMonitor::end_measure(std::source_location const& loc) {
-      assert(do_start, "Measurement not started yet", loc);
+   void PerfMonitor::end_measure(std::source_location const&) {
+      if(!do_start) return;
       uint64_t end = platform::arch::read_arm_timer_ms();
       assert(end >= start, "End time is less than start time");
       uint64_t delta = end - start;

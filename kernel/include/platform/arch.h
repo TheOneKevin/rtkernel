@@ -94,10 +94,11 @@ namespace platform::arch {
 
    static inline uint64_t read_arm_timer_ms() {
       uint64_t counter;
-      uint64_t freq;
+      // FIXME(kevin): Maybe keep as cycles?
+      // uint64_t freq;
       asm volatile("MRS %0, CNTPCT_EL0" : "=r"(counter));
-      asm volatile("MRS %0, CNTFRQ_EL0" : "=r"(freq));
-      return counter * 1000 / freq;
+      // asm volatile("MRS %0, CNTFRQ_EL0" : "=r"(freq));
+      return counter; // * 1000 / freq;
    }
 
    /// @brief Disable interrupts by setting DAIFSet bits
