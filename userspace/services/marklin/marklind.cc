@@ -108,7 +108,7 @@ void main() {
       services::register_as("/dev/marklin");
 
       user::log("Initilizing Marklin service\r\n");
-      track::init(track::Type::TrackA);
+      track::init(track::Type::TrackB);
       cmd::init();
       sensor::init();
 

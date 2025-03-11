@@ -159,7 +159,7 @@ void InitdSystemStart() {
 
 void main() {
    InitdSystemStart();
-   thread::create(10, "bin/tc1");
+   thread::create(10, "bin/sh");
    while (true) rpc::server().listen_once();
 }
 

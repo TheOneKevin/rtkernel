@@ -24,8 +24,8 @@ static void poll_sensor_data() {
    // Retrieve sensor data
    for (int idx = 0; idx < SensorBytes; ++idx) {
       uint8_t bank = idx / BytesPerSensor;
-      uint8_t data = user::services::getc(MARKLIN, 10_ms);
-      // if (data != 0) user::log("Bank %d, idx %d, Got 1 byte: %d\r\n", bank, idx, data);
+      int data = user::services::getc(MARKLIN, 200_ms);
+      if (data == -1) break;
       if (idx % BytesPerSensor == 0) {
          sensor_data[bank] |= (data << 8);
       } else {
