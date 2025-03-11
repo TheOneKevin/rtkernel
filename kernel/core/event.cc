@@ -64,6 +64,8 @@ static bool try_handle_deferred(EventHandler& handler, Thread* thread) {
    return false;
 }
 
+extern tid_t global_idle_thread;
+
 static Result<void> handle_virtual_event(Event event, Thread* thread) {
    switch (event) {
       case Event::KCOUNTER_MAP: {
@@ -93,6 +95,10 @@ static Result<void> handle_virtual_event(Event event, Thread* thread) {
       }
       case Event::KCOUNTER_OFFSET: {
          thread->set_retcode((uint64_t) &perf_monitor_start_);
+         return E::OK;
+      }
+      case Event::SET_IDLE_THREAD: {
+         global_idle_thread = cur_thread()->user_tid;
          return E::OK;
       }
       default:

@@ -89,7 +89,8 @@ DECLARE_STRING_TABLE(Syscall, syscall_names, SYSCALL_LIST_MACRO);
    F(UART3_TX)              \
    F(KCOUNTER_MAP)          \
    F(KCOUNTER_LENGTH)       \
-   F(KCOUNTER_OFFSET)
+   F(KCOUNTER_OFFSET)       \
+   F(SET_IDLE_THREAD)
 
 DECLARE_ENUM(Event, EVENT_LIST_MACRO, uint32_t);
 DECLARE_STRING_TABLE(Event, event_names, EVENT_LIST_MACRO);

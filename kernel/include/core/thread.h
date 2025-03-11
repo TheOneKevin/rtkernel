@@ -200,6 +200,11 @@ namespace core::thread {
    Result<Thread*> get_thread_by_tid(int64_t tid);
 
    /**
+    * @brief Sample the idle thread's time vs. non-idle runtime
+    */
+   void sample_idle_stats();
+
+   /**
     * @brief Get the pointer of the current thread.
     *
     * @return Current thread.
