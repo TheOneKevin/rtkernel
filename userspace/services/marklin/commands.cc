@@ -1,11 +1,15 @@
-#include "marklind.h"
 #include <user/print.h>
+#include <user/services.h>
+
+#include "marklind.h"
 
 using namespace marklin;
 
 static FILE* MARKLIN = nullptr;
 
 void marklin::cmd::init() {
+   // FIXME(kevin): should not using who_is to ensure the service exists
+   user::services::who_is("/dev/ttyS3");
    MARKLIN = fopen("/dev/ttyS3", "rw");
 }
 

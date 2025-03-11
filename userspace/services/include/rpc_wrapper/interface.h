@@ -64,7 +64,6 @@ namespace rpc_wrapper::clock {
 
 namespace rpc_wrapper::marklin {
 
-   void Init();
    void LocateTrain(uint8_t train);
    void SetTrainSpeed(uint8_t train, uint8_t speed);
    // void ReverseTrain(uint8_t train);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <cxx/source_location.h>
 #include <vector>
@@ -104,12 +105,10 @@ namespace marklin::sensor {
    constexpr int SensorBytes = 10;
    constexpr int debounce_threshold = 300;
 
-   struct Data {
-      uint16_t data[sensor::SensorBankNum];
-   };
+   using Data = std::array<uint16_t, SensorBankNum>;
 
    void init();
-   void update_data(Data& data);
+   void update_data(const Data& data);
    bool is_sensor_triggered(Sensor sensor);
 
 } // namespace marklin::sensor

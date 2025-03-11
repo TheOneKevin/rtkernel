@@ -13,7 +13,6 @@
 using namespace user;
 using namespace marklin;
 
-static bool initilized = false;
 static bool do_locate_train = false;
 static uint8_t locate_train_id = 0;
 
@@ -33,25 +32,6 @@ static void Defer_LocateTrain(uint8_t train) {
    cmd::set_train_speed(train, 5);
    do_locate_train = true;
    locate_train_id = train;
-}
-
-void rpc_wrapper::marklin::Init() {
-   // Init components, order matters
-   track::init(track::Type::TrackA);
-   cmd::init();
-   sensor::init();
-
-   // Make the loop on track
-   cmd::set_switch(8, 'C');
-   cmd::set_switch(9, 'S');
-   cmd::set_switch(11, 'C');
-   cmd::set_switch(14, 'S');
-   cmd::set_switch(15, 'C');
-   cmd::set_switch(16, 'S');
-   cmd::set_switch(17, 'S');
-
-   initilized = true;
-   user::log("Marklin server is ready\r\n");
 }
 
 void rpc_wrapper::marklin::SetTrainSpeed(uint8_t train, uint8_t speed) {
@@ -89,7 +69,6 @@ void rpc_wrapper::marklin::StopAtSensor(uint8_t train, uint8_t bank, uint8_t idx
 void rpc_wrapper::marklin::StopAll() { cmd::stop_all(); }
 
 void marklin::_::UpdateSensorData(sensor::Data sensor_data) {
-   user::log("Sensor data updated\r\n");
    sensor::update_data(sensor_data);
    for (int i = 0; i < (int)marklin::Sensor::UNKNOWN; ++i) {
       marklin::Sensor sensor = static_cast<marklin::Sensor>(i);
@@ -114,12 +93,11 @@ void main() {
       if (result.ec == std::errc::invalid_argument) {
          throw std::invalid_argument{"marklind expects 1st argument to be an integer"};
       }
-      user::log("Running 1 dummy sub-process with priority %d\r\n", prio);
-      thread::args child_args{};
-      thread::create(prio, user::thread::current_name(), child_args);
+
+      // Create the sensor data service
+      thread::create(prio, user::thread::current_name());
 
       // Start the server here
-      rpc::server().add_handler<rpc_wrapper::marklin::Init>();
       rpc::server().add_handler<rpc_wrapper::marklin::SetTrainSpeed>();
       rpc::server().add_deferred<rpc_wrapper::marklin::LocateTrain, Defer_LocateTrain>();
       // rpc::server().add_handler<rpc_wrapper::marklin::ReverseTrain>();
@@ -129,8 +107,22 @@ void main() {
       rpc::server().add_handler<marklin::_::UpdateSensorData>();
       services::register_as("/dev/marklin");
 
+      user::log("Initilizing Marklin service\r\n");
+      track::init(track::Type::TrackA);
+      cmd::init();
+      sensor::init();
+
+      user::log("Initilizing switches\r\n");
+      cmd::set_switch(8, 'C');
+      cmd::set_switch(9, 'S');
+      cmd::set_switch(11, 'C');
+      cmd::set_switch(14, 'S');
+      cmd::set_switch(15, 'C');
+      cmd::set_switch(16, 'S');
+      cmd::set_switch(17, 'S');
+
       while (true) {
-         if (initilized) monitor::update_train_pos(54);
+         monitor::update_train_pos(54);
          rpc::server().listen_once();
       }
 
