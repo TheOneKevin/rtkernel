@@ -88,6 +88,11 @@ private:
    bool enabled_ = true;
 };
 
+class Box : public Component {
+public:
+   Box(App& app, int height, int width);
+};
+
 class Label : public Component {
 public:
    Label(App& app, int height, int width) : Component{app, height, width} {
@@ -121,6 +126,7 @@ public:
    void add(char c);
    void del();
    void clear() { buffer[0] = 0, cur_ = 0; }
+   char* text() { return buffer; }
 
 private:
    int len_;

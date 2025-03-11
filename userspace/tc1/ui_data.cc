@@ -39,7 +39,7 @@ void initialize_ui_data() {
       arr = get_coords_for_sensor('E', i);
       add_points_to(arr, label++, sensor_label_map, tracka_ui_width);
    }
-   label = 0;
+   label = 1;
    for (int i = 1; i <= 18; i++) {
       arr = get_coords_for_switch(i);
       add_points_to(arr, label++, switch_label_map, tracka_ui_width);

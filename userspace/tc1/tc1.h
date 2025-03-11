@@ -11,7 +11,7 @@ struct SensorId {
 App& GetTC1App();
 void HandleInput(char c);
 void HandleTimeUpdate(int time);
-void HandleIdleUpdate(int percent, int decimal);
+void HandleIdleUpdate(uint64_t idle, uint64_t total);
 
 void initialize_ui_data();
 SensorId get_sensor_at(Point p);
