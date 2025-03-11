@@ -1,0 +1,22 @@
+#pragma once
+
+#include "components.h"  // IWYU pragma: keep
+#include "framebuffer.h" // IWYU pragma: keep
+
+struct SensorId {
+   char bank;
+   int idx;
+};
+
+App& GetTC1App();
+void HandleInput(char c);
+void HandleTimeUpdate(int time);
+void HandleIdleUpdate(int percent, int decimal);
+
+void initialize_ui_data();
+SensorId get_sensor_at(Point p);
+char get_switch_at(Point p);
+const char* get_track_ui_data();
+Point get_track_ui_dims();
+const unsigned char* get_coords_for_switch(int switch_id);
+const unsigned char* get_coords_for_sensor(char bank, int id);

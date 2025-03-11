@@ -1,0 +1,9 @@
+add_user_program(
+   tc1
+   FILES
+   "${CMAKE_CURRENT_LIST_DIR}/main.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/tc1.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/ui_data.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/components.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/framebuffer.cc"
+)
