@@ -5,6 +5,9 @@
 
 #include <algorithm>
 
+uint32_t pack_utf8_codepoint(char const*& str);
+char* unpack_utf8_codepoints(uint32_t codepoint, char* buf);
+
 union PixelAttrs {
    struct PACKED {
       /// @brief 256-color ANSI background color
@@ -28,6 +31,12 @@ union PixelAttrs {
 struct PACKED Pixel final {
    uint32_t codepoint = 0;
    PixelAttrs attrs{};
+
+   static Pixel from_utf8(const char* buf) {
+      Pixel result{};
+      result.codepoint = pack_utf8_codepoint(buf);
+      return result;
+   }
    bool operator==(Pixel const& other) const {
       return other.codepoint == codepoint && other.attrs._ == attrs._;
    }

@@ -23,7 +23,7 @@ static constexpr int utf8_char_length(unsigned char first_byte) {
    }
 }
 
-static uint32_t pack_utf8_codepoint(char const*& str) {
+uint32_t pack_utf8_codepoint(char const*& str) {
    int char_len = utf8_char_length(*str);
    if (char_len <= 0) {
       str++;         // Handle invalid UTF-8 sequence
@@ -54,7 +54,7 @@ static uint32_t pack_utf8_codepoint(char const*& str) {
    return codepoint;
 }
 
-static char* unpack_utf8_codepoints(uint32_t codepoint, char* buf) {
+char* unpack_utf8_codepoints(uint32_t codepoint, char* buf) {
    if (codepoint <= 0x7F) {
       // Single byte (ASCII)
       *(buf++) = codepoint == 0 ? ' ' : static_cast<char>(codepoint);
@@ -83,11 +83,20 @@ static char* unpack_utf8_codepoints(uint32_t codepoint, char* buf) {
 }
 
 bool Pixel::render_attrs() const {
+   bool modified = false;
    if (attrs.invert) {
       std::printf("\033[7m");
-      return true;
+      modified = true;
    }
-   return false;
+   if (attrs.has_fg) {
+      std::printf("\033[38;5;%dm", attrs.fg);
+      modified = true;
+   }
+   if (attrs.has_bg) {
+      std::printf("\033[48;5;%dm", attrs.bg);
+      modified = true;
+   }
+   return modified;
 }
 
 FrameBuffer::FrameBuffer(int nrows, int ncols) : Rows{nrows}, Cols{ncols} {

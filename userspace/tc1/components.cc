@@ -29,6 +29,21 @@ void App::render() {
    fb0_->clear();
 }
 
+Box::Box(App& app, int height, int width) : Component{app, height, width} {
+   fb().at(0, 0) = Pixel::from_utf8("╭");
+   fb().at(height-1, 0) = Pixel::from_utf8("╰");
+   fb().at(0, width-1) = Pixel::from_utf8("╮");
+   fb().at(height-1, width-1) = Pixel::from_utf8("╯");
+   for(int i = 1; i < height-1; i++) {
+      fb().at(i, 0) = Pixel::from_utf8("│");
+      fb().at(i, width-1) = Pixel::from_utf8("│");
+   }
+   for(int i = 1; i < width-1; i++) {
+      fb().at(0, i) = Pixel::from_utf8("─");
+      fb().at(height-1, i) = Pixel::from_utf8("─");
+   }
+}
+
 void Label::fmt_putchar(char c, void* d) {
    auto* ctx = reinterpret_cast<Label::fmt_putchar_data*>(d);
    // Skip characters if we're OOB

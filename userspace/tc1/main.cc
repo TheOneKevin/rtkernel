@@ -33,7 +33,7 @@ static void time_client_main() {
    auto& clockd = user::services::who_is("/dev/rtc");
    while (true) {
       clockd.invoke<rpc_wrapper::clock::Delay>(5);
-      auto time = clockd.invoke<rpc_wrapper::clock::Time>() * 10_ms;
+      auto time = clockd.invoke<rpc_wrapper::clock::Time>();
       client.invoke<HandleTimeUpdate>(time);
    }
 }
