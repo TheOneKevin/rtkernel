@@ -74,6 +74,8 @@ private:
    Label* selected_lbl;
    TextBox* cmd_input;
    int timestamp;
+   uint64_t idle_runtime = 0;
+   uint64_t total_runtime = 0;
    SelectMode select_mode;
    SensorId selected_sensor;
    int selected_switch;
@@ -90,7 +92,7 @@ public:
       auto cmd_box = &add<Box>("cmd_box", 3, 80);
       auto cmd_caret = &add<Label>("cmd_caret", 1, 1);
       cmd_input = &add<TextBox>("cmd_input", 75);
-      
+
       selected_sensor.idx = -1;
       selected_switch = -1;
 
@@ -114,6 +116,10 @@ public:
    void update_timestamp(int time) {
       timestamp = time;
       render();
+   }
+   void update_idle(uint64_t idle, uint64_t total) {
+      idle_runtime = idle;
+      total_runtime = total;
    }
    void enter_select_mode(SelectMode mode) {
       select_mode = mode;
@@ -161,7 +167,13 @@ void TC1::render() {
       uint64_t time_100ms = (time_us % 1_s) / 1_ms;
       snprintf(idle, 30, "Uptime: %lu.%03lu", time_s, time_100ms);
       status_lbl->printf("%-27s", idle);
-      snprintf(idle, 30, "%02lld.%02lld%% idle", 99ULL, 1ULL);
+      
+      // Total is technically the sum of both these runtimes
+      uint64_t total = idle_runtime + total_runtime;
+      // Calculate the fractional parts
+      uint64_t perc = idle_runtime*10000 / total;
+      uint64_t frac = perc % 100;
+      snprintf(idle, 30, "%02ld.%02ld%% idle", perc / 100, frac);
       status_lbl->printf("%28s", idle);
    }
    // Display the selected sensor/switch
@@ -169,7 +181,8 @@ void TC1::render() {
       char sensor_name[16];
       const auto cursor = cursor_pos();
       if (selected_sensor.idx > 0) {
-         snprintf(sensor_name, 16, "%c%d.%d", selected_sensor.bank, selected_sensor.idx, selected_sensor.idx + 1);
+         snprintf(sensor_name, 16, "%c%d.%d", selected_sensor.bank, selected_sensor.idx,
+                  selected_sensor.idx + 1);
          selected_lbl->printf("Selected sensor: %-6s", sensor_name);
       } else {
          selected_lbl->printf("Selected sensor: %-6s", "none");
@@ -284,8 +297,9 @@ void HandleTimeUpdate(int time) {
    app().update_timestamp(time);
 }
 
-void HandleIdleUpdate(int percent, int decimal) {
-   //
+void HandleIdleUpdate(uint64_t idle, uint64_t total) {
+   // ...
+   app().update_idle(idle, total);
 }
 
 App& GetTC1App() { return app(); }
@@ -311,7 +325,9 @@ static bool parse_command(char* _) {
          return true;
       }
       return false;
-   } else if (!strcmp(pch, "goto")) {
+   } else if (!strcmp(pch, "stopat")) {
+      pch = strtok(NULL, " ");
+      if (pch == NULL) return false;
    }
    return false;
 }
