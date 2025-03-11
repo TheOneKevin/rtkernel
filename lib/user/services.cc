@@ -50,7 +50,6 @@ public:
 
    FileDesc* allocate() {
       if (free_fds_.empty()) {
-         user::log("uh oh\r\n");
          throw std::runtime_error{"out of file descriptors"};
       }
       auto fd = free_fds_.pop_front();
@@ -114,10 +113,22 @@ int user::services::putc(FILE* fp, char c) {
       errno = EINVAL;
       return EOF;
    }
+
    // Add the char to the file buffer
    fp->buffer->data()[fp->buffer_ptr++] = c;
+
+   // Determine if we should flush or not (depending on setvbuf type)
    const bool is_full = fp->buffer_ptr == fp->buffer->capacity();
-   if (is_full) {
+   bool should_flush = is_full;
+   if(fp->buffer_type == _IONBF) {
+      should_flush = true;
+   }
+   if(fp->buffer_type == _IOLBF) {
+      should_flush |= c == '\n';
+   }
+
+   // Flush the buffers if so
+   if (should_flush) {
       if (user::services::fflush(fp) != 0) {
          return EOF;
       }
@@ -250,7 +261,7 @@ FILE* user::services::fdopen(int fd, const char*) {
          return NULL;
       }
       file->buffer = new TxPacket();
-      file->rx_buffer = new cxx::CircularFifo<32, char>();
+      file->rx_buffer = new FILE::RingBufferT();
       file->buffer_ptr = 0;
       file->client = &client;
       file->channel = fdir.channel;

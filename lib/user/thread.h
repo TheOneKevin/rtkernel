@@ -22,6 +22,15 @@ namespace user::internal {
     * @return ThreadInitArgsPacket
     */
    void _get_thread_args(ThreadInitArgsPacket);
+
+   /**
+    * @brief
+    * RPC stub for parent thread to listen for their child exit; listened for
+    * by `thread::wait_for()`
+    * 
+    * @param err The return code.
+    */
+   void _signal_thread_exit(int err);
 } // namespace user::internal
 
 namespace user::thread {
@@ -68,6 +77,12 @@ namespace user::thread {
    static inline std::string_view current_name() { return argv(0); }
 
    /**
+    * @brief Waits for the given direct child thread to exit. Behaviour is
+    * undefined if the given ID is not a direct child.
+    */
+   void wait_for(tid_t);
+
+   /**
     * @brief
     *
     * @param priority
@@ -86,11 +101,12 @@ namespace user::thread {
     */
    tid_t create(int priority, std::string_view thread_name, args& opts);
 
-   /// @brief exit() system call wrapper
+   /**
+    * @brief
+    * Exits the current process and signals to parent that we're dead.
+    */
    [[noreturn]]
-   static inline void exit() noexcept {
-      user::syscalls::Exit();
-   }
+   void exit(int ec = 0) noexcept;
 
    /// @brief yield() system call wrapper
    static inline void yield() noexcept { user::syscalls::Yield(); }

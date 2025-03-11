@@ -104,7 +104,7 @@ static void spawn_io_servers() {
          .type = IoConfig::Type::Master,
          .channel = 0,
          .master_prio = 1,
-         .rx_prio = 2,
+         .rx_prio = 0,
          .tx_prio = 3,
          .ttl_prio = 3,
          .has_ttl = 0,
@@ -114,7 +114,7 @@ static void spawn_io_servers() {
          .type = IoConfig::Type::Master,
          .channel = 3,
          .master_prio = 1,
-         .rx_prio = 2,
+         .rx_prio = 0,
          .tx_prio = 3,
          .ttl_prio = 3,
          .has_ttl = 1,
@@ -154,7 +154,7 @@ void InitdSystemStart() {
 
 void main() {
    InitdSystemStart();
-   thread::create(4, "bin/sh");
+   thread::create(10, "bin/tc1");
    while (true) rpc::server().listen_once();
 }
 

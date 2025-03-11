@@ -62,6 +62,7 @@ void _start(void) {
       // Otherwise, fake arg0 for initd
       user::internal::args_.push_back("");
    }
+   user::rpc::server().add_handler<user::internal::_signal_thread_exit>();
 
    // Run pre-setup tasks
    __crt0_init_hook();

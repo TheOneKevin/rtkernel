@@ -2,23 +2,32 @@
 
 #include <charconv>
 #include <cstdio>
-#include <cstring>
+#include <optional>
 #include <stdexcept>
 
 #include "rpc_wrapper/interface.h"
+#include "rpc_wrapper/packet_ring.h"
 #include "user/rpc.h"
 #include "user/services.h"
+#include "user/syscalls.h"
 #include "user/thread.h"
 
 using namespace user;
 using rpc_wrapper::io::RxPacket;
 using rpc_wrapper::io::TxPacket;
+constexpr int NumInflightPackets = rpc_wrapper::io::_::NumInflightPackets;
+
+static PacketRingBuffer<NumInflightPackets, RxPacket::TotalBufSize> tx_buf_;
+static PacketRingBuffer<NumInflightPackets, RxPacket::TotalBufSize> rx_buf_;
+static tid_t slave_waiting_ = tid_t::INVALID;
+static std::optional<TxPacket> slave_packet_ = std::nullopt;
+RxPacket empty_rx_packet{};
 
 //===----------------------------------------------------------------------===//
 // PTM Controller
 //===----------------------------------------------------------------------===//
 
-static int pts_counter = 0;
+static int pts_counter = 1;
 static int pts_priority = 0;
 
 rpc_wrapper::ns::Task rpc_wrapper::pts::Open() {
@@ -32,14 +41,14 @@ rpc_wrapper::ns::Task rpc_wrapper::pts::Open() {
    args.putarg("0");
    auto pts = thread::create(pts_priority, thread::current_name(), args);
    return rpc_wrapper::ns::Task{
-         .id = pts, .channel = pts_counter /** Channel N is the master */
+         .id = pts, .channel = cur_pts /** Channel N is the master */
    };
 }
 
 void ptmx_main() {
    rpc::server().add_handler<rpc_wrapper::pts::Open>();
    services::register_as("/dev/ptmx");
-   while(true) rpc::server().listen_once();
+   while (true) rpc::server().listen_once();
 }
 
 //===----------------------------------------------------------------------===//
@@ -59,19 +68,59 @@ TaskName rpc_wrapper::pts::Name(int channel) {
 }
 
 void Defer_Read(int channel, int) {
-   if(channel == 0) {
-      // ... This is the slave channel ...
+   const auto sender = rpc::server().sender_tid();
+   if (channel == 0) {
+      // Slave channel: Read from RX (M->S) buffer. Block if there's no data.
+      if (!rx_buf_.empty()) {
+         rpc::defer_reply<rpc_wrapper::io::Read>(sender, rx_buf_.peek());
+         rx_buf_.pop();
+      } else {
+         slave_waiting_ = sender;
+         slave_packet_ = std::nullopt;
+      }
    } else {
-      // ... This is the master channel ...
+      // Master channel: Read from TX (S->M) buffer.
+      // If a slave is blocked on Write(), then defer to that.
+      if (slave_waiting_ != tid_t::INVALID) {
+         rpc::defer_reply<rpc_wrapper::io::Read>(sender, slave_packet_.value());
+         rpc::defer_reply<rpc_wrapper::io::Write>(slave_waiting_);
+         slave_waiting_ = tid_t::INVALID;
+         slave_packet_ = std::nullopt;
+      } else if (!tx_buf_.empty()) {
+         rpc::defer_reply<rpc_wrapper::io::Read>(sender, tx_buf_.peek());
+         tx_buf_.pop();
+      } else {
+         // However, if there's no data, don't block and return zero-size buffer
+         empty_rx_packet.resize(0);
+         rpc::defer_reply<rpc_wrapper::io::Read>(sender, empty_rx_packet);
+      }
    }
 }
 
 void Defer_Write(TxPacket pkt) {
-   int channel = pkt.metadata().channel;
-   if(channel == 0) {
-      // ... This is the slave channel ...
+   const auto sender = rpc::server().sender_tid();
+   const int channel = pkt.metadata().channel;
+   if (channel == 0) {
+      // Slave channel: Write to TX (S->M) buffer. Block if it's full
+      if (tx_buf_.can_fit(pkt)) {
+         tx_buf_.push(pkt);
+         rpc::defer_reply<rpc_wrapper::io::Write>(sender);
+      } else {
+         slave_waiting_ = sender;
+         slave_packet_ = pkt;
+      }
    } else {
-      // ... This is the master channel ...
+      // Master channel: Write to RX (M->S) buffer.
+      // If a slave is waiting blocked on Read(), then defer to that.
+      // Otherwise, don't block and just silently fail.
+      if (slave_waiting_ != tid_t::INVALID) {
+         rpc::defer_reply<rpc_wrapper::io::Read>(slave_waiting_, pkt);
+         slave_waiting_ = tid_t::INVALID;
+         slave_packet_ = std::nullopt;
+      } else if (rx_buf_.can_fit(pkt)) {
+         rx_buf_.push(pkt);
+      }
+      rpc::defer_reply<rpc_wrapper::io::Write>(sender);
    }
 }
 
@@ -81,7 +130,7 @@ void pts_main(std::string_view path) {
    rpc::server().add_deferred<rpc_wrapper::io::Write, Defer_Write>();
    pts_name = path;
    services::register_as(path);
-   while(true) rpc::server().listen_once();
+   while (true) rpc::server().listen_once();
 }
 
 //===----------------------------------------------------------------------===//

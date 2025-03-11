@@ -1,0 +1,7 @@
+We will briefly describe the roles of files here:
+
+- `tracka_new.txt` holds the raw track topology data
+- `generate_dot.py` will take in `tracka_new.txt` and output a `.dot` file to visualize the graph of the track data
+- `diagram_labeller.py` will take in `track_ui.txt` and let you label certain characters in the ASCII diagram interactively. The labels are exported as a JSON file. To use this program, press `l` then type in your label. Next, select the characters in the diagram you want to assign the label.
+- `generate_headers.py` will take in the JSON files with the labels and spit out a C++ include with the proper data structures.
+

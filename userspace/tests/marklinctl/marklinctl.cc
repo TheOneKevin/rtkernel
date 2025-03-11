@@ -103,11 +103,16 @@ static bool parse_command(char* pch) {
          }
          return true;
       }
+      case 'q': {
+         user::thread::exit();
+         break;
+      }
       case '?': {
          std::printf(
                "Help:\r\n"
                "\tw N args...  Write N bytes to UART3. `args...` must be space-separated hex.\r\n"
                "\tr N          Read N bytes from UART3. The timeout will be 10 ms.\r\n"
+               "\tq            Exits the program.\r\n"
                "\t?            Displays this message.\r\n");
          return true;
       }
