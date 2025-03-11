@@ -33,4 +33,6 @@ struct _IO_FILE {
    user::rpc::client* client;
    /// @brief The channel of the FD in the client
    int channel;
+   /// @brief Buffer type, defined by _IO(F/L/N)BF
+   int buffer_type;
 };

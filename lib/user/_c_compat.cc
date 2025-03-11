@@ -28,6 +28,8 @@ WEAK void __crt0_init_hook() {
    stdout = fopen("/dev/ttyS0", "rw");
    stdin = stdout;
    stderr = stdout;
+   setvbuf(stdout, NULL, _IOLBF, 0);
+   // setvbuf(stderr, NULL, _IONBF, 0);
    if (errno != 0) {
       exit(errno);
    }
@@ -131,12 +133,12 @@ size_t fread(void* restrict ptr, size_t size, size_t nitems, FILE* restrict stre
    return i;
 }
 
-void putchar_(char c) {
-   fputc(c, stdout);
-   const bool is_newline = c == '\r' || c == '\n';
-   if (is_newline) fflush(stdout);
+int setvbuf(FILE *restrict fp, char *restrict, int type, size_t) {
+   fp->buffer_type = type;
+   return 0;
 }
 
+void putchar_(char c) { fputc(c, stdout); }
 int fflush(FILE* fp) { return user::services::fflush(fp); }
 int fputc(int c, FILE* fp) { return user::services::putc(fp, c); }
 int fgetc(FILE* fp) { return user::services::getc(fp); }
