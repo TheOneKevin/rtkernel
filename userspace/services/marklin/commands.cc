@@ -14,7 +14,6 @@ void marklin::cmd::init() {
 }
 
 void marklin::cmd::set_train_speed(uint8_t train, uint8_t speed) {
-   user::log("SetTrainSpeed(%d, %d)\r\n", train, speed);
    // Always turn on the light
    speed += 16;
 
@@ -25,9 +24,6 @@ void marklin::cmd::set_train_speed(uint8_t train, uint8_t speed) {
    // Send go signal
    std::putc(96, MARKLIN);
    std::fflush(MARKLIN);
-
-   // Update train data
-   monitor::update_train_speed(train, speed);
 }
 
 void marklin::cmd::set_switch(uint8_t sw, char direction) {

@@ -12,10 +12,13 @@ void main() {
    client.invoke<LocateTrain>(55);
 
    std::printf("Train go\r\n");
-   client.invoke<SetTrainSpeed>(55, 14);
+   client.invoke<SetTrainSpeed>(55, 10);
 
-   user::services::delay(1000);
+   user::services::delay(300);
 
-   client.invoke<SetTrainSpeed>(55, 0);
-   std::printf("Train stop\r\n");
+   // std::printf("Train stop\r\n");
+   // client.invoke<SetTrainSpeed>(55, 0);
+   
+   // std::printf("Train route\r\n");
+   // client.invoke<StopAtSensor>(55, 4, 10, 50);
 }

@@ -2,7 +2,6 @@
 
 #include <array>
 #include <cstdint>
-#include <cxx/source_location.h>
 #include <vector>
 
 namespace marklin {
@@ -73,7 +72,7 @@ namespace marklin::track {
    Type current_track();
    Sensor get_sensor(uint8_t bank, uint8_t idx);
 
-   const Node* get_prev_node(const Node* node);
+   const Node *get_prev_node(const Node *node);
    const Node *get_next_node(const Node *node);
    const Node *get_sensor_node(Sensor sensor);
    const Node *get_switch_node(uint8_t sw, bool is_merge);
@@ -108,7 +107,7 @@ namespace marklin::sensor {
    using Data = std::array<uint16_t, SensorBankNum>;
 
    void init();
-   void update_data(const Data& data);
+   void update_data(const Data &data);
    bool is_sensor_triggered(Sensor sensor);
 
 } // namespace marklin::sensor
@@ -122,11 +121,11 @@ namespace marklin::monitor {
       track::Pos pos;
    };
 
-   void init_train_pos(uint8_t train, const track::Pos& pos);
+   void init_train_pos(uint8_t train, const track::Pos &pos);
    void update_train_pos(uint8_t train);
+   void calibrate_train_pos(uint8_t train, Sensor sensor);
    void update_train_speed(uint8_t train, uint8_t speed);
-   void train_clibration(uint8_t train, Sensor sensor);
-   void set_stop_target(uint8_t train, const track::Pos& pos);
+   void set_stop_target(uint8_t train, const track::Pos &pos);
    const TrainState &get_train_state(uint8_t train);
 
 } // namespace marklin::monitor

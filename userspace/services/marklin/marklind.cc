@@ -8,23 +8,23 @@
 #include <cstdint>
 
 #include "rpc_wrapper/interface.h"
-#include "user/rpc.h"
 
 using namespace user;
 using namespace marklin;
 
 static bool do_locate_train = false;
 static uint8_t locate_train_id = 0;
+static tid_t locate_train_tid = tid_t::INVALID;
 
 void LocateTrainDone(Sensor sensor) {
    // Stop immediately
-   cmd::set_train_speed(locate_train_id, 15);
+   cmd::set_train_speed(locate_train_id, 0);
+
    const track::Node* sensor_node = track::get_sensor_node(sensor);
    monitor::init_train_pos(locate_train_id, {sensor_node, 0});
-   rpc::defer_reply<rpc_wrapper::marklin::LocateTrain>(rpc::server().sender_tid());
+   rpc::defer_reply<rpc_wrapper::marklin::LocateTrain>(locate_train_tid);
+   user::log("Train %d located at sensor %d\r\n", locate_train_id, (int)sensor);
    do_locate_train = false;
-   locate_train_id = 0;
-   user::log("Train %d located at sensor %d\r\n", locate_train_id, static_cast<int>(sensor));
 }
 
 // Let the train run and hit a sensor to find where it is
@@ -32,10 +32,13 @@ static void Defer_LocateTrain(uint8_t train) {
    cmd::set_train_speed(train, 5);
    do_locate_train = true;
    locate_train_id = train;
+   locate_train_tid = rpc::server().sender_tid();
 }
 
 void rpc_wrapper::marklin::SetTrainSpeed(uint8_t train, uint8_t speed) {
+   user::log("Set train %d speed to %d\r\n", train, speed);
    cmd::set_train_speed(train, speed);
+   monitor::update_train_speed(train, speed);
 }
 
 // void ReverseTrain(uint8_t train) {}
@@ -54,6 +57,7 @@ void rpc_wrapper::marklin::StopAtSensor(uint8_t train, uint8_t bank, uint8_t idx
 
    // Update the switch direction on the path
    for (auto node : path) {
+      user::log("%s\r\n", node->name);
       if (node->type == track::NodeType::NODE_BRANCH) {
          if (node->curr_dir == track::SwDir::STRAIGHT) {
             cmd::set_switch(node->num, 'S');
@@ -64,6 +68,7 @@ void rpc_wrapper::marklin::StopAtSensor(uint8_t train, uint8_t bank, uint8_t idx
    }
 
    monitor::set_stop_target(train, stop_pos);
+   user::log("stop_pos = %s, offset = %d\r\n", sensor_node->name, offset);
 }
 
 void rpc_wrapper::marklin::StopAll() { cmd::stop_all(); }
@@ -74,11 +79,13 @@ void marklin::_::UpdateSensorData(sensor::Data sensor_data) {
       marklin::Sensor sensor = static_cast<marklin::Sensor>(i);
       if (!sensor::is_sensor_triggered(sensor)) continue;
 
-      user::log("Sensor %d triggered\r\n", i);
+      char bank = (char)((int)sensor / 16 + 'A');
+      int idx = (int)sensor % 16 + 1;
+      user::log("Sensor %c%d triggered\r\n", bank, idx);
       if (do_locate_train) {
          LocateTrainDone(sensor);
       } else {
-         monitor::train_clibration(54, sensor);
+         monitor::calibrate_train_pos(locate_train_id, sensor);
       }
    }
 }
@@ -121,9 +128,13 @@ void main() {
       cmd::set_switch(16, 'S');
       cmd::set_switch(17, 'S');
 
-      while (true) {
-         monitor::update_train_pos(54);
-         rpc::server().listen_once();
+      try {
+         while (true) {
+            monitor::update_train_pos(locate_train_id);
+            rpc::server().listen_once();
+         }
+      } catch (std::exception& e) {
+         user::log("Marklin service error: %s\r\n", e.what());
       }
 
    } else {
