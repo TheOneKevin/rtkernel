@@ -136,7 +136,7 @@ int user::services::putc(FILE* fp, char c) {
    return 0;
 }
 
-int user::services::getc(FILE* fp, int timeout) {
+int user::services::getc(FILE* fp, us_t timeout) {
    if (fp == nullptr || fp->client == nullptr) [[unlikely]] {
       errno = EINVAL;
       return EOF;
@@ -157,17 +157,17 @@ int user::services::getc(FILE* fp, int timeout) {
    return fp->rx_buffer->pop();
 }
 
-int user::services::time() {
+tick_t user::services::time() {
    auto& clock_server = who_is("/dev/rtc");
    return clock_server.invoke<rpc_wrapper::clock::Time>();
 }
 
-void user::services::delay(int ticks) {
+void user::services::delay(tick_t ticks) {
    auto& clock_server = who_is("/dev/rtc");
    clock_server.invoke<rpc_wrapper::clock::Delay>(ticks);
 }
 
-void user::services::delay_until(int ticks) {
+void user::services::delay_until(tick_t ticks) {
    auto& clock_server = who_is("/dev/rtc");
    clock_server.invoke<rpc_wrapper::clock::DelayUntil>(ticks);
 }

@@ -49,6 +49,18 @@ namespace user::internal {
              are_args_compatible_impl<U, V>(std::make_index_sequence<std::tuple_size_v<U>>{});
    }
 
+   // Helper to check if all argument types are legal
+   template <typename U, size_t... I>
+   constexpr bool are_args_legal_impl(std::index_sequence<I...>) {
+      return (std::is_default_constructible_v<std::tuple_element_t<I, U>> && ...);
+   }
+
+   // Checks if the all argument types are legal
+   template <typename U>
+   constexpr bool are_args_legal() {
+      return are_args_legal_impl<U>(std::make_index_sequence<std::tuple_size_v<U>>{});
+   }
+
    // Decays the type of the functor `V` into it's non-ref non-ptr type
    template <auto V>
    using decay_functor = typename std::remove_pointer_t<std::decay_t<decltype(V)>>;

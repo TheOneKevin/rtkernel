@@ -320,7 +320,8 @@ private:
       constexpr bool IsDeferredReturnVoid = def ? std::is_void_v<DReturnTy> : true;
       constexpr bool IsDeferredArityMatch = FTraits::arity == DTraits::arity;
       constexpr bool IsDeferredArgsCompatible = are_args_compatible<FArgsTuple, DArgsTuple>();
-      constexpr bool IsArgsLegal = ArgSize != rpc::msg_size_t::dynamic_size;
+      constexpr bool IsArgsLegalSize = ArgSize != rpc::msg_size_t::dynamic_size;
+      constexpr bool IsArgsLegal = are_args_legal<FArgsTuple>();
 
       // static-assert to display the errors
       static_assert(IsDeferredReturnVoid, "Deferred function must return void");
@@ -328,7 +329,8 @@ private:
                     "Argument count mismatch - Deferred function must have the same arguments");
       static_assert(IsDeferredArgsCompatible,
                     "Incompatible argument types - Deferred function must have the same arguments");
-      static_assert(IsArgsLegal, "Handler has illegal dynamic sized arguments");
+      static_assert(IsArgsLegalSize, "Handler has illegal dynamic sized arguments");
+      static_assert(IsArgsLegal, "Handler has illegal argument types");
 
       // Early bail-out signal to avoid extra template errors
       return IsDeferredReturnVoid && IsDeferredArityMatch && IsDeferredArgsCompatible &&

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <core/constants.h>
+
 #include "components.h"  // IWYU pragma: keep
 #include "framebuffer.h" // IWYU pragma: keep
 
@@ -10,7 +12,7 @@ struct SensorId {
 
 App& GetTC1App();
 void HandleInput(char c);
-void HandleTimeUpdate(int time);
+void HandleTimeUpdate(tick_t time);
 void HandleIdleUpdate(uint64_t idle, uint64_t total);
 
 void initialize_ui_data();

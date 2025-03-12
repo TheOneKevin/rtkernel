@@ -55,15 +55,16 @@ void platform::exception::setup_gic() {
 Result<IrqID> platform::exception::install_irq(Event event) {
    IrqID irq_id;
    switch (event) {
-      case Event::UPDATE_TIME:
+      case Event::UPDATE_TIME: {
          // Use TIMER_C1 for Event::UPDATE_TIME
          irq_id = IrqID::TIMER_C1;
          // Set the timer to alarm after one kernel tick.
          // C1 overflow is safe since CLO stores only the lower 32 bits, equaling to the
          // real sum's last 32 bits.
-         PeripheralMemoryMap.SysTimer.C1.replace(PeripheralMemoryMap.SysTimer.CLO.val() +
-                                                 core::KernelTickInterval);
+         uint32_t v = PeripheralMemoryMap.SysTimer.CLO.val();
+         PeripheralMemoryMap.SysTimer.C1.replace(v + uint32_t(core::KernelTickInterval));
          break;
+      }
       case Event::UART0_CTS:
          // Use IrqID::UART for Event::UART0_CTS
          irq_id = IrqID::UART;

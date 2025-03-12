@@ -10,12 +10,12 @@ namespace libkernel {
    void PerfMonitor::start_measure(std::source_location const&) {
       if(do_start) return;
       do_start = true;
-      start = platform::arch::read_arm_timer_ms();
+      start = platform::arch::read_cntpct_el0();
    }
 
    void PerfMonitor::end_measure(std::source_location const&) {
       if(!do_start) return;
-      uint64_t end = platform::arch::read_arm_timer_ms();
+      uint64_t end = platform::arch::read_cntpct_el0();
       assert(end >= start, "End time is less than start time");
       uint64_t delta = end - start;
 

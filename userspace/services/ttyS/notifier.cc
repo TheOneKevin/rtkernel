@@ -96,7 +96,7 @@ static void uart3_tx(rpc::client& iod) {
 static void ttl_notifier(rpc::client& iod) {
    auto& client = services::who_is("/dev/rtc");
    while (true) {
-      client.invoke<rpc_wrapper::clock::Delay>(5);
+      client.invoke<rpc_wrapper::clock::Delay>(5_ticks);
       iod.invoke<rpc_wrapper::io::_::TtlNotify>();
    }
 }

@@ -16,36 +16,36 @@ constexpr int64_t TickLength = (int64_t)core::KernelTickInterval;
 
 struct TasksToDelay : cxx::IntrusiveListNode<TasksToDelay> {
    tid_t id;
-   uint64_t wakeup_time;
+   us_t wakeup_time;
 };
 
 static bool initialized = false;
-static uint64_t start_time_us = 0;
-static uint64_t cur_time_us = 0;
+static auto start_time_us = 0_us;
+static auto cur_time_us = 0_us;
 static cxx::IntrusiveList<TasksToDelay> task_queue;
 
-int rpc_wrapper::clock::Time() {
-   if (!initialized) return -1;
-   return (cur_time_us - start_time_us) / core::KernelTickInterval;
+tick_t rpc_wrapper::clock::Time() {
+   if (!initialized) return 0_ticks;
+   return tick_t{cur_time_us - start_time_us};
 }
 
-void Deferred_Delay(int ticks) {
+void Deferred_Delay(tick_t ticks) {
    auto task = new TasksToDelay{
          .id = rpc::server().sender_tid(),
-         .wakeup_time = cur_time_us + ticks * (uint64_t)TickLength,
+         .wakeup_time = cur_time_us + us_t(ticks),
    };
    task_queue.push_back(task);
 }
 
-void Deferred_DelayUntil(int absolute_time) {
+void Deferred_DelayUntil(tick_t absolute_time) {
    auto task = new TasksToDelay{
          .id = rpc::server().sender_tid(),
-         .wakeup_time = (uint64_t)(absolute_time * (uint64_t)TickLength),
+         .wakeup_time = us_t(absolute_time),
    };
    task_queue.push_back(task);
 }
 
-int rpc_wrapper::clock::UpdateTime(int new_time) {
+int rpc_wrapper::clock::UpdateTime(us_t new_time) {
    if (!initialized) {
       start_time_us = new_time;
       initialized = true;
@@ -89,8 +89,8 @@ void notifier_main() {
    auto clockserver_tid = user::thread::get_parent_tid();
    rpc::client client{clockserver_tid};
    while (true) {
-      auto new_time = user::syscalls::AwaitEvent(Event::UPDATE_TIME);
-      client.invoke<rpc_wrapper::clock::UpdateTime>((int)new_time);
+      uint64_t new_time = user::syscalls::AwaitEvent(Event::UPDATE_TIME);
+      client.invoke<rpc_wrapper::clock::UpdateTime>(us_t{new_time});
    }
 }
 

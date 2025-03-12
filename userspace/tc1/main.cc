@@ -33,10 +33,9 @@ static void input_client_main() {
 
 static void time_client_main() {
    user::rpc::client client{user::thread::get_parent_tid()};
-   auto& clockd = user::services::who_is("/dev/rtc");
    while (true) {
-      clockd.invoke<rpc_wrapper::clock::Delay>(10);
-      auto time = clockd.invoke<rpc_wrapper::clock::Time>();
+      user::services::delay(10_ticks);
+      auto time = user::services::time();
       client.invoke<HandleTimeUpdate>(time);
    }
 }
@@ -62,7 +61,7 @@ static void idle_client_main() {
    }
    user::rpc::client client{user::thread::get_parent_tid()};
    while (true) {
-      user::services::delay(200);
+      user::services::delay(200_ticks);
       client.invoke<HandleIdleUpdate>(idle_thread_time->stats.total,
                                       total_thread_time->stats.total);
    }
@@ -90,8 +89,7 @@ void main() {
       }
 
       // Wait for the system to settle down a little
-      auto& clockd = user::services::who_is("/dev/rtc");
-      clockd.invoke<rpc_wrapper::clock::Delay>(10);
+      user::services::delay(10_ticks);
       // Install the event handlers
       user::rpc::server().add_handler<HandleInput>();
       user::rpc::server().add_handler<HandleTimeUpdate>();

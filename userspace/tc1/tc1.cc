@@ -73,7 +73,7 @@ private:
    Label* message_lbl;
    Label* selected_lbl;
    TextBox* cmd_input;
-   int timestamp;
+   tick_t timestamp;
    uint64_t idle_runtime = 0;
    uint64_t total_runtime = 0;
    SelectMode select_mode;
@@ -82,7 +82,7 @@ private:
 
 public:
    TC1() : App{25, 80} {
-      timestamp = 0;
+      timestamp = 0_ticks;
       auto [w, h] = get_track_ui_dims();
       track = &add<Component>("track", get_track_ui_data(), h + 2, w + 2);
       overlay = &add<SensorOverlay>("overlay");
@@ -113,7 +113,7 @@ public:
    void handle_escape_code(char c) override;
 
 public:
-   void update_timestamp(int time) {
+   void update_timestamp(tick_t time) {
       timestamp = time;
       render();
    }
@@ -162,7 +162,7 @@ void TC1::render() {
    // Calculate the output the timestamp
    {
       char idle[30];
-      uint64_t time_us = timestamp * core::KernelTickInterval;
+      auto time_us = us_t(timestamp);
       uint64_t time_s = time_us / 1_s;
       uint64_t time_100ms = (time_us % 1_s) / 1_ms;
       snprintf(idle, 30, "Uptime: %lu.%03lu", time_s, time_100ms);
@@ -292,7 +292,7 @@ void HandleInput(char c) {
    }
 }
 
-void HandleTimeUpdate(int time) {
+void HandleTimeUpdate(tick_t time) {
    // Tell the app there's a new time
    app().update_timestamp(time);
 }

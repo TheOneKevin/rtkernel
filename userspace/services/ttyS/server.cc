@@ -1,4 +1,5 @@
 #include <cxx/circular_fifo.h>
+#include <sys/types.h>
 #include <user/rpc.h>
 #include <user/services.h>
 
@@ -18,9 +19,9 @@ using namespace rpc_wrapper::io;
 struct TidContainer final {
    tid_t id;
    std::optional<TxPacket> data;
-   int ttl;
-   TidContainer(tid_t id, TxPacket&& data) : id{id}, data{std::forward<TxPacket>(data)}, ttl{-1} {}
-   TidContainer(tid_t id, int ttl) : id{id}, data{std::nullopt}, ttl{ttl} {}
+   us_t ttl;
+   TidContainer(tid_t id, TxPacket&& data) : id{id}, data{std::forward<TxPacket>(data)}, ttl{0_us} {}
+   TidContainer(tid_t id, us_t ttl) : id{id}, data{std::nullopt}, ttl{ttl} {}
 };
 
 struct NotifierState final {
@@ -34,7 +35,7 @@ struct NotifierState final {
    NotifierState() : owner{tid_t::INVALID}, is_blocked{false}, blocked{} {}
 };
 
-static int local_time = 0;
+static auto local_time = 0_us;
 static NotifierState tx_notifier{};
 static NotifierState rx_notifier{};
 static PacketRingBuffer<_::NumInflightPackets, _::TxPacketSize> tx_packets{};
@@ -93,7 +94,7 @@ void _::TtlNotify() {
    local_time += 5 * core::KernelTickInterval;
    // Erase all the threads that have died
    std::erase_if(rx_notifier.blocked, [](TidContainer& t) {
-      const bool dead = local_time >= t.ttl && t.ttl > 0;
+      const bool dead = local_time >= t.ttl && t.ttl > 0_us;
       if (dead) {
          rx_packet.resize(0);
          rpc::defer_reply<Read>(t.id, rx_packet);
@@ -106,7 +107,7 @@ void _::TtlNotify() {
 // Public server I/O handlers
 //===----------------------------------------------------------------------===//
 
-static void Defer_Read(int, int timeout) {
+static void Defer_Read(int, us_t timeout) {
    auto& notifier = rx_notifier;
    // Drain the notifier queue if possible
    // 1. If the notifier buffer is not empty, then reply to the caller and
@@ -117,8 +118,8 @@ static void Defer_Read(int, int timeout) {
       rx_packet.append(rx_buffer.pop());
       rpc::defer_reply<Read>(rpc::server().sender_tid(), rx_packet);
    } else {
-      uint32_t ttl = 0;
-      if (timeout > 0) {
+      auto ttl = 0_us;
+      if (timeout > 0_us) {
          ttl = local_time + timeout;
       }
       notifier.blocked.emplace_back(rpc::server().sender_tid(), ttl);

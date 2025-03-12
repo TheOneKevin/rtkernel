@@ -26,7 +26,7 @@ void InitdSystemStart();
 
 namespace rpc_wrapper::io {
 
-   RxPacket Read(int channel, int timeout);
+   RxPacket Read(int channel, us_t timeout);
    void Write(TxPacket);
 
 } // namespace rpc_wrapper::io
@@ -52,9 +52,9 @@ namespace rpc_wrapper::pts {
 
 namespace rpc_wrapper::clock {
 
-   int Time();
-   int Delay(int ticks);
-   int DelayUntil(int ticks);
-   int UpdateTime(int new_time);
+   tick_t Time();
+   int Delay(tick_t ticks);
+   int DelayUntil(tick_t ticks);
+   int UpdateTime(us_t new_time);
 
 } // namespace rpc_wrapper::clock
