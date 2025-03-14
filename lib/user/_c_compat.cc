@@ -133,6 +133,16 @@ size_t fread(void* restrict ptr, size_t size, size_t nitems, FILE* restrict stre
    return i;
 }
 
+size_t fwrite(const void* restrict ptr, size_t size, size_t nitems, FILE* restrict stream) {
+   size_t i;
+   char* c = (char*)ptr;
+   for (i = 0; i < size * nitems; i++) {
+      auto res = fputc((int) (*c++), stream);
+      if (res == EOF) break;
+   }
+   return i;
+}
+
 int setvbuf(FILE *restrict fp, char *restrict, int type, size_t) {
    fp->buffer_type = type;
    return 0;

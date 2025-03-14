@@ -72,6 +72,10 @@ file(
    "${libc_repo_SOURCE_DIR}/src/stdio/*.c"
    "${libc_repo_SOURCE_DIR}/src/string/*.c"
    "${libc_repo_SOURCE_DIR}/src/wchar/*.c"
+   "${libc_repo_SOURCE_DIR}/openlibm/src/e_pow*.c"
+   "${libc_repo_SOURCE_DIR}/openlibm/src/e_sqrt*.c"
+   "${libc_repo_SOURCE_DIR}/openlibm/src/e_fmod*.c"
+   "${libc_repo_SOURCE_DIR}/openlibm/src/e_exp*.c"
    "${libc_repo_SOURCE_DIR}/openlibm/src/s_*.c"
 )
 list(REMOVE_ITEM LIBC_GLOB_SOURCES "${libc_repo_SOURCE_DIR}/openlibm/src/s_atanl.c")
@@ -102,6 +106,8 @@ add_library(c STATIC
    "${libc_repo_SOURCE_DIR}/src/support/flsll.c"
 
    "${libc_repo_SOURCE_DIR}/openlibm/aarch64/fenv.c"
+
+   "${CMAKE_CURRENT_LIST_DIR}/strtod.c"
 
    ${LIBC_GLOB_SOURCES}
 )
