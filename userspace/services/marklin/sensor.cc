@@ -18,7 +18,7 @@ void marklin::sensor::update_data(const Data& data) {
 }
 
 bool marklin::sensor::is_sensor_triggered(Sensor sensor) {
-   if (sensor == Sensor::UNKNOWN) return false;
+   if (sensor == Sensor::LAST_MEMBER) return false;
    int bank = static_cast<int>(sensor) / SensorsPerBank;
    int idx = static_cast<int>(sensor) % SensorsPerBank + 1;
 

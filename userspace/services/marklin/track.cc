@@ -5,6 +5,9 @@
 
 #include "marklind.h"
 
+// Reference:
+// https://student.cs.uwaterloo.ca/~cs452/W25/track/track_data_new.c
+
 using namespace marklin;
 using namespace marklin::track;
 
@@ -57,14 +60,14 @@ void marklin::track::init(Type type) {
 Type marklin::track::current_track() { return track_type; }
 
 Sensor marklin::track::get_sensor(uint8_t bank, uint8_t idx) {
-   if (bank < 0 || bank >= 5) return Sensor::UNKNOWN;
-   if (idx < 1 || idx > 16) return Sensor::UNKNOWN;
+   if (bank < 0 || bank >= 5) return Sensor::LAST_MEMBER;
+   if (idx < 1 || idx > 16) return Sensor::LAST_MEMBER;
    return static_cast<Sensor>(bank * 16 + idx - 1);
 }
 
 const Node* marklin::track::get_sensor_node(Sensor sensor) {
    if (track_type == Type::UNKOWN) return nullptr;
-   if (sensor == Sensor::UNKNOWN) return nullptr;
+   if (sensor == Sensor::LAST_MEMBER) return nullptr;
    int idx = static_cast<int>(sensor);
    return &full_track[idx];
 }
@@ -73,7 +76,7 @@ const Node* marklin::track::get_prev_node(const Node* node) {
    if (track_type == Type::UNKOWN) return nullptr;
    if (!node) return nullptr;
    const Node* reverse = node->reverse;
-   const Node* prev_reverse = get_next_node(prev_reverse);
+   const Node* prev_reverse = get_next_node(reverse);
    return prev_reverse->reverse;
 }
 
@@ -85,7 +88,7 @@ const Node* marklin::track::get_next_node(const Node* node) {
 
 const Node* marklin::track::get_switch_node(uint8_t sw, bool is_merge) {
    if (track_type == Type::UNKOWN) return nullptr;
-   int idx = static_cast<int>(Sensor::UNKNOWN);
+   int idx = static_cast<int>(Sensor::LAST_MEMBER);
    if (is_merge) idx += 1;
 
    if (sw < 0x99) {
@@ -148,7 +151,7 @@ int marklin::track::get_curr_distance(const Node* src, const Node* dest) {
 void marklin::track::update_switch(uint8_t sw, bool is_straight) {
    if (track_type == Type::UNKOWN) return;
    SwDir track_dir = is_straight ? SwDir::STRAIGHT : SwDir::CURVED;
-   int idx = static_cast<int>(Sensor::UNKNOWN);
+   int idx = static_cast<int>(Sensor::LAST_MEMBER);
    if (sw < 0x99) {
       idx += (sw - 1) * 2;
    } else {

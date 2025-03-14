@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cxx/utility.h>
+
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -8,14 +10,20 @@ namespace marklin {
 
    // clang-format off
    // Corresponds to the sensor idx in the track
-   enum class Sensor {
-      A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16,
-      B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12, B13, B14, B15, B16,
-      C1, C2, C3, C4, C5, C6, C7, C8, C9, C10, C11, C12, C13, C14, C15, C16,
-      D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, D14, D15, D16,
-      E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15, E16,
-      UNKNOWN,
-   };
+   #define SENSOR_LIST_MACRO(F) \
+      F(A1) F(A2) F(A3) F(A4) F(A5) F(A6) F(A7) F(A8) \
+      F(A9) F(A10) F(A11) F(A12) F(A13) F(A14) F(A15) F(A16) \
+      F(B1) F(B2) F(B3) F(B4) F(B5) F(B6) F(B7) F(B8) \
+      F(B9) F(B10) F(B11) F(B12) F(B13) F(B14) F(B15) F(B16) \
+      F(C1) F(C2) F(C3) F(C4) F(C5) F(C6) F(C7) F(C8) \
+      F(C9) F(C10) F(C11) F(C12) F(C13) F(C14) F(C15) F(C16) \
+      F(D1) F(D2) F(D3) F(D4) F(D5) F(D6) F(D7) F(D8) \
+      F(D9) F(D10) F(D11) F(D12) F(D13) F(D14) F(D15) F(D16) \
+      F(E1) F(E2) F(E3) F(E4) F(E5) F(E6) F(E7) F(E8) \
+      F(E9) F(E10) F(E11) F(E12) F(E13) F(E14) F(E15) F(E16)
+
+   DECLARE_ENUM(Sensor, SENSOR_LIST_MACRO, int);
+   DECLARE_STRING_TABLE(Sensor, sensor_names, SENSOR_LIST_MACRO);
    // clang-format on
 
    void sensor_data_main();
@@ -23,6 +31,10 @@ namespace marklin {
 } // namespace marklin
 
 namespace marklin::track {
+
+   // Reference:
+   // https://student.cs.uwaterloo.ca/~cs452/W25/track/track_node.h
+   // https://student.cs.uwaterloo.ca/~cs452/W25/track/track_data_new.h
 
    struct Node;
    enum class Type { TrackA, TrackB, UNKOWN };
