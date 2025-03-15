@@ -6,7 +6,8 @@ FetchContent_Declare(
    libcpp_repo
    GIT_REPOSITORY https://github.com/embeddedartistry/libcpp.git
    GIT_TAG 578dbdf9fbdad2e412759763606c181a9b159506
-   GIT_SUBMODULES libcxx libcxxabi
+   # Manually pull submodules after updating the .gitmodules file later
+   GIT_SUBMODULES ""
    GIT_SUBMODULES_RECURSE OFF
    EXCLUDE_FROM_ALL
 )
@@ -14,6 +15,41 @@ FetchContent_GetProperties(libcpp_repo)
 if(NOT libcpp_repo_POPULATED)
    lib_message("Cloning the libcxx repositories (this will be slow)...")
    FetchContent_Populate(libcpp_repo)
+
+   lib_message("Update .gitmodules to use HTTPS")
+   execute_process(
+      COMMAND sed -i -e "s|git@github.com:|https://github.com/|g" .gitmodules
+      WORKING_DIRECTORY ${libcpp_repo_SOURCE_DIR}
+      RESULT_VARIABLE check_result
+      ERROR_VARIABLE check_error
+      OUTPUT_QUIET
+   )
+   if(NOT check_result EQUAL 0)
+      message(FATAL_ERROR "Update .gitmodules failed: ${check_error}")
+   endif()
+
+   lib_message("Pulling submodules for libcxx now...")
+   execute_process(
+      COMMAND git submodule sync -- libcxx libcxxabi
+      WORKING_DIRECTORY ${libcpp_repo_SOURCE_DIR}
+      RESULT_VARIABLE check_result
+      ERROR_VARIABLE check_error
+      OUTPUT_QUIET
+   )
+   if(NOT check_result EQUAL 0)
+      message(FATAL_ERROR "Git submodule sync failed: ${check_error}")
+   endif()
+   execute_process(
+      COMMAND git submodule update --init libcxx libcxxabi
+      WORKING_DIRECTORY ${libcpp_repo_SOURCE_DIR}
+      RESULT_VARIABLE check_result
+      ERROR_VARIABLE check_error
+      OUTPUT_QUIET
+   )
+   if(NOT check_result EQUAL 0)
+      message(FATAL_ERROR "Git submodule update --init failed: ${check_error}")
+   endif()
+
    try_apply_patch(
       SOURCE_DIR "${libcpp_repo_SOURCE_DIR}/"
       PATCH_FILE "${CMAKE_CURRENT_LIST_DIR}/libcpp-repo.patch"
