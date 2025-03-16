@@ -363,7 +363,7 @@ private:
       constexpr auto func_name = type_name<rpc::_ns<Function>>();
       constexpr auto func_hash = _hash_sv_cv(func_name);
       static constexpr size_t prefix_len = sizeof("user::rpc::_ns<&");
-      auto name_str_v = func_name.substr(prefix_len-1, func_name.length()-prefix_len);
+      auto name_str_v = func_name.substr(prefix_len - 1, func_name.length() - prefix_len);
       std::string name_str{name_str_v};
       // 2. Add the handler to the hashmap if it doesn't exist
       if (handlers_.find(func_hash) != handlers_.end()) {
@@ -371,8 +371,10 @@ private:
                    func_hash);
          throw rpc::server_error{"Handler for function already exists"};
       }
+      if (!name_str.starts_with("user::internal::")) {
+         user::log("%s # %llX\r\n", name_str.c_str(), func_hash);
+      }
       // 3. Last sanity check before the _handler_wrapper<> is instantiated
-      user::log("%s # %llX\r\n", name_str.c_str(), func_hash);
       handlers_[func_hash] = std::pair<handler_t, bool>(_handler_wrapper<Deferred>, defer);
       presize_buffers<Function>();
    }

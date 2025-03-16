@@ -21,6 +21,7 @@ function(add_user_program target_path)
    set(EXTRA_FILES)
    if(ARG_SYSTEM_COMPONENT)
       list(APPEND EXTRA_FILES "${CMAKE_SOURCE_DIR}/userspace/services/_service_abi.cc")
+      list(APPEND ARG_DEFINES SYSTEM_COMPONENT)
    endif()
    add_executable(${target_name} ${ARG_FILES} ${EXTRA_FILES})
    # Add the current source directory as an include path
@@ -28,12 +29,12 @@ function(add_user_program target_path)
       ${target_name} PRIVATE
       "${CMAKE_CURRENT_LIST_DIR}/"
    )
-   # Set the user programs to output to /bin/
+   # Set the user programs to output to ${SYSROOT_PATH}
    set_target_properties(
       ${target_name}
       PROPERTIES
       OUTPUT_NAME "${target_file_component}"
-      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/${target_dir_component}"
+      RUNTIME_OUTPUT_DIRECTORY "${SYSROOT_PATH}/${target_dir_component}"
    )
    # Add the USERSPACE define to the compilation
    target_compile_definitions(

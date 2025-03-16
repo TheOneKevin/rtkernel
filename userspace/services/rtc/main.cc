@@ -101,7 +101,7 @@ void main() {
    } else if(thread::argc() == 2) {
       // One argument means we are the server, and the notifier priority
       // is the argument
-      int prio = NotifierPriority;
+      int prio = -1;
       auto arg1 = thread::argv(1);
       auto result = std::from_chars(arg1.data(), arg1.data() + arg1.size(), prio);
       if(result.ec == std::errc::invalid_argument) {

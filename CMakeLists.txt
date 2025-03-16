@@ -12,7 +12,7 @@ option(ENABLE_KERNEL_O3 "Enable -O3 optimization for the kernel only. Overrides 
 # Kernel string options
 set(KOPTLEVEL "-O0" CACHE STRING "Set optimization level. Valid options: -O0/1/2/3/g/s")
 set(CACHEMODE "bcache" CACHE STRING "Enables CPU caches. Choose between nocache, icache, dcache, bcache")
-set(DEFAULT_BOOTARGS "init=bin/initd logmask=7" CACHE STRING "Define default bootargs for the loader to parse.")
+set(DEFAULT_BOOTARGS "init=sbin/initd logmask=7" CACHE STRING "Define default bootargs for the loader to parse.")
 set(LOADER_LOGMASK "7" CACHE STRING "Define an 8-bit integer in base-10 representing the logmask for the loader before bootargs are parsed.")
 
 # Userspace boolean options
@@ -49,6 +49,9 @@ set(USER_COMPILE_DEFINITIONS)
 set(KERNEL_EXTRA_COMPILE_FLAGS)
 set(USER_EXTRA_COMPILE_FLAGS)
 set(USERLIB_EXTRA_COMPILE_FLAGS -O3)
+
+set(INIT_SCRIPT_PATH ${CMAKE_CURRENT_SOURCE_DIR}/userspace/services/init.lua)
+set(SYSROOT_PATH ${CMAKE_CURRENT_BINARY_DIR}/sysroot/)
 
 ################################################################################
 # Parse CMake options and set up toolchain
@@ -105,23 +108,6 @@ add_custom_target(
 )
 
 get_all_user_programs(INITRD_TARGETS)
-list(APPEND INITRD_TARGETS rtkernel)
-
-add_custom_target(
-   initrd.tar ALL
-   COMMAND tar -H ustar -cf initrd.tar rtkernel.elf bin/
-   DEPENDS "${INITRD_TARGETS}"
-   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-   COMMENT "Building the initial ramdisk"
-)
-
-add_custom_target(
-   kernel8.img ALL
-   COMMAND cat rtloader.img initrd.tar > kernel8.img
-   DEPENDS initrd.tar rtloader.img
-   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-   COMMENT "Building the final image"
-)
 
 opt_message("Ramdisk Targets:")
 foreach(target IN LISTS INITRD_TARGETS)
@@ -130,7 +116,24 @@ foreach(target IN LISTS INITRD_TARGETS)
    if(${target_loc} STREQUAL "target_loc-NOTFOUND" OR ${target_name} STREQUAL "target_name-NOTFOUND")
       info_message("? ${target} ?")
    else()
-      file(RELATIVE_PATH target_path "${CMAKE_BINARY_DIR}" "${target_loc}/${target_name}")
+      file(RELATIVE_PATH target_path "${SYSROOT_PATH}" "${target_loc}/${target_name}")
       info_message("+ ${target_path}")
    endif()
 endforeach()
+
+list(APPEND INITRD_TARGETS rtkernel rtloader)
+add_custom_target(
+   kernel8.img ALL
+   COMMAND ${CMAKE_COMMAND} -E copy_if_different
+           ${INIT_SCRIPT_PATH}
+           ${SYSROOT_PATH}/etc/init.lua
+   COMMAND ${CMAKE_COMMAND} -E copy_if_different
+           ${CMAKE_CURRENT_BINARY_DIR}/rtkernel.elf
+           ${SYSROOT_PATH}/boot/rtkernel.elf
+   COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/scripts/make_initrd.py
+           ${CMAKE_CURRENT_BINARY_DIR}/initrd.tar ${SYSROOT_PATH}
+   COMMAND cat rtloader.img initrd.tar > kernel8.img
+   DEPENDS "${INITRD_TARGETS}"
+   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+   COMMENT "Building the final image"
+)
