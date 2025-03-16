@@ -96,6 +96,7 @@ constexpr tick_t operator"" _ticks(unsigned long long x) { return tick_t{x}; }
 
 DECLARE_ENUM(Syscall, SYSCALL_LIST_MACRO, uint16_t);
 DECLARE_STRING_TABLE(Syscall, syscall_names, SYSCALL_LIST_MACRO);
+#undef SYSCALL_LIST_MACRO
 
 #define EVENT_LIST_MACRO(F) \
    F(UPDATE_TIME)           \
@@ -112,3 +113,4 @@ DECLARE_STRING_TABLE(Syscall, syscall_names, SYSCALL_LIST_MACRO);
 
 DECLARE_ENUM(Event, EVENT_LIST_MACRO, uint32_t);
 DECLARE_STRING_TABLE(Event, event_names, EVENT_LIST_MACRO);
+#undef EVENT_LIST_MACRO
