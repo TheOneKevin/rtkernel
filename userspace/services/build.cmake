@@ -1,3 +1,4 @@
+include(${CMAKE_CURRENT_LIST_DIR}/marklin/build.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/ptmx/build.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/rtc/build.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/ttyS/build.cmake)

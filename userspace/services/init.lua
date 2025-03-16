@@ -17,4 +17,5 @@ initd.spawn_io_server{
 
 initd.run{prio=1, exec="sbin/clockd", args={ "3" }}
 initd.run{prio=1, exec="sbin/ptyd", args={ "3" }}
+initd.run{prio=1, exec="sbin/marklind", args={ "3" }}
 initd.run{prio=31, exec="sbin/idle"}

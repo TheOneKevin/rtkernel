@@ -2,6 +2,9 @@
 
 #include <user/rpc.h>
 
+#include <stdexcept>
+
+#include "rpc_wrapper/marklin.h"
 #include "rpc_wrapper/tty.h"
 #include "user/syscalls.h"
 
@@ -56,3 +59,22 @@ namespace rpc_wrapper::clock {
    int DelayUntil(tick_t ticks);
 
 } // namespace rpc_wrapper::clock
+
+namespace rpc_wrapper::marklin {
+
+   using _::SwitchState;
+
+   /**
+    * @brief
+    * Replace a train's sequence with the given serialized sequence. The train
+    * ID must be in the `channel` metadata field of the MessageBuffer.
+    */
+   void ReplaceSequence(_::SerializedSequenceT);
+
+   void RegisterTrain(int train);
+
+   SwitchState GetSwitchState();
+
+   void SetSwitchState(SwitchState);
+
+} // namespace rpc_wrapper::marklin
