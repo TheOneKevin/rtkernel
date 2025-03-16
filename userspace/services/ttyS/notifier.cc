@@ -27,13 +27,13 @@ static void uart0_rx(rpc::client& iod) {
          user::syscalls::AwaitEvent(Event::UART0_RX);
       }
       char ch = platform::PeripheralMemoryMap.UART0.DR->data;
-      iod.invoke<_::RxNotify>(ch);
+      iod.invoke<io::RxNotify>(ch);
    }
 }
 
 static void uart0_tx(rpc::client& iod) {
    while (true) {
-      auto msg = iod.invoke<_::TxNotify>();
+      auto msg = iod.invoke<io::TxNotify>();
       for (size_t i = 0; i < msg.size(); i++) {
          if (platform::PeripheralMemoryMap.UART0.FR->tx_fifo_full) {
             syscalls::AwaitEvent(Event::UART0_TX);
@@ -49,7 +49,7 @@ static void uart3_rx(rpc::client& iod) {
          user::syscalls::AwaitEvent(Event::UART3_RX);
       }
       char ch = platform::PeripheralMemoryMap.UART3.DR->data;
-      iod.invoke<_::RxNotify>(ch);
+      iod.invoke<io::RxNotify>(ch);
    }
 }
 
@@ -86,7 +86,7 @@ static void uart3_send_char(char c) {
 
 static void uart3_tx(rpc::client& iod) {
    while (true) {
-      auto msg = iod.invoke<_::TxNotify>();
+      auto msg = iod.invoke<io::TxNotify>();
       for (size_t i = 0; i < msg.size(); i++) {
          uart3_send_char(msg.data()[i]);
       }
@@ -97,7 +97,7 @@ static void ttl_notifier(rpc::client& iod) {
    auto& client = services::who_is("/dev/rtc");
    while (true) {
       client.invoke<rpc_wrapper::clock::Delay>(5_ticks);
-      iod.invoke<rpc_wrapper::io::_::TtlNotify>();
+      iod.invoke<io::TtlNotify>();
    }
 }
 

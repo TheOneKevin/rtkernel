@@ -52,13 +52,13 @@ static void Defer_TxNotify() {
    if (!tx_packets.empty()) {
       // There is buffered data to send
       TxPacket pkt{tx_packets.peek()};
-      rpc::defer_reply<_::TxNotify>(notifier.owner, std::move(pkt));
+      rpc::defer_reply<io::TxNotify>(notifier.owner, std::move(pkt));
       tx_packets.pop();
    } else if (!notifier.blocked.empty()) {
       // The TX buffer is empty, but there are threads waiting to send.
       const auto id = notifier.blocked.back().id;
       TxPacket pkt{notifier.blocked.back().data.value()};
-      rpc::defer_reply<_::TxNotify>(notifier.owner, std::move(pkt));
+      rpc::defer_reply<io::TxNotify>(notifier.owner, std::move(pkt));
       notifier.blocked.pop_back();
       rpc::defer_reply<Write>(id);
    } else {
@@ -86,11 +86,11 @@ static void Defer_RxNotify(char c) {
    if (rx_buffer.full()) {
       notifier.is_blocked = true;
    } else {
-      rpc::defer_reply<_::RxNotify>(notifier.owner);
+      rpc::defer_reply<io::RxNotify>(notifier.owner);
    }
 }
 
-void _::TtlNotify() {
+void io::TtlNotify() {
    local_time += 5 * core::KernelTickInterval;
    // Erase all the threads that have died
    std::erase_if(rx_notifier.blocked, [](TidContainer& t) {
@@ -127,7 +127,7 @@ static void Defer_Read(int, us_t timeout) {
    // Unblock the notifier if there is buffer space
    if (!rx_buffer.full() && notifier.is_blocked) {
       notifier.is_blocked = false;
-      rpc::defer_reply<_::RxNotify>(notifier.owner);
+      rpc::defer_reply<io::RxNotify>(notifier.owner);
    }
 }
 
@@ -139,7 +139,7 @@ static void Defer_Write(TxPacket msg) {
    // 3. Finally, the notifier is NOT waiting + buffer full, then block the thread.
    if (notifier.is_blocked) {
       notifier.is_blocked = false;
-      rpc::defer_reply<_::TxNotify>(notifier.owner, std::move(msg));
+      rpc::defer_reply<io::TxNotify>(notifier.owner, std::move(msg));
       rpc::defer_reply<Write>(rpc::server().sender_tid());
    } else if (tx_packets.can_fit(msg)) {
       tx_packets.push(msg);
@@ -166,9 +166,9 @@ void io::server_main(Config config) {
    assert(tx_notifier.owner != tid_t::INVALID);
    rpc::server().add_deferred<Read, Defer_Read>();
    rpc::server().add_deferred<Write, Defer_Write>();
-   rpc::server().add_deferred<_::TxNotify, Defer_TxNotify>();
-   rpc::server().add_deferred<_::RxNotify, Defer_RxNotify>();
-   rpc::server().add_handler<_::TtlNotify>();
+   rpc::server().add_deferred<io::TxNotify, Defer_TxNotify>();
+   rpc::server().add_deferred<io::RxNotify, Defer_RxNotify>();
+   rpc::server().add_handler<io::TtlNotify>();
    if (config.channel == 0) {
       services::register_as("/dev/ttyS0");
    } else if (config.channel == 3) {

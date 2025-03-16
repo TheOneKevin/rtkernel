@@ -26,6 +26,9 @@ void InitdSystemStart();
 
 namespace rpc_wrapper::io {
 
+   using RxPacket = user::rpc::MessageBuffer<_::RxPacketSize>;
+   using TxPacket = user::rpc::MessageBuffer<_::TxPacketSize>;
+
    RxPacket Read(int channel, us_t timeout);
    void Write(TxPacket);
 
@@ -45,16 +48,17 @@ namespace rpc_wrapper::ns {
 } // namespace rpc_wrapper::ns
 
 namespace rpc_wrapper::pts {
+
    ns::Task Open();
    TaskName Name(int channel);
    void Close(int N);
-}
+
+} // namespace rpc_wrapper::pts
 
 namespace rpc_wrapper::clock {
 
    tick_t Time();
    int Delay(tick_t ticks);
    int DelayUntil(tick_t ticks);
-   int UpdateTime(us_t new_time);
 
 } // namespace rpc_wrapper::clock

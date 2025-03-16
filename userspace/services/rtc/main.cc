@@ -29,7 +29,7 @@ tick_t rpc_wrapper::clock::Time() {
    return tick_t{cur_time_us - start_time_us};
 }
 
-void Deferred_Delay(tick_t ticks) {
+static void Deferred_Delay(tick_t ticks) {
    auto task = new TasksToDelay{
          .id = rpc::server().sender_tid(),
          .wakeup_time = cur_time_us + us_t(ticks),
@@ -37,7 +37,7 @@ void Deferred_Delay(tick_t ticks) {
    task_queue.push_back(task);
 }
 
-void Deferred_DelayUntil(tick_t absolute_time) {
+static void Deferred_DelayUntil(tick_t absolute_time) {
    auto task = new TasksToDelay{
          .id = rpc::server().sender_tid(),
          .wakeup_time = us_t(absolute_time),
@@ -45,7 +45,7 @@ void Deferred_DelayUntil(tick_t absolute_time) {
    task_queue.push_back(task);
 }
 
-int rpc_wrapper::clock::UpdateTime(us_t new_time) {
+static int UpdateTime(us_t new_time) {
    if (!initialized) {
       start_time_us = new_time;
       initialized = true;
@@ -70,7 +70,7 @@ int rpc_wrapper::clock::UpdateTime(us_t new_time) {
    return 0;
 }
 
-void server_main(int prio) {
+static void server_main(int prio) {
    using namespace rpc_wrapper::ns;
    using namespace rpc_wrapper::clock;
    // The server is started with 1 argument, the priority of the child.
@@ -85,12 +85,12 @@ void server_main(int prio) {
    while (true) rpc::server().listen_once();
 }
 
-void notifier_main() {
+static void notifier_main() {
    auto clockserver_tid = user::thread::get_parent_tid();
    rpc::client client{clockserver_tid};
    while (true) {
       uint64_t new_time = user::syscalls::AwaitEvent(Event::UPDATE_TIME);
-      client.invoke<rpc_wrapper::clock::UpdateTime>(us_t{new_time});
+      client.invoke<UpdateTime>(us_t{new_time});
    }
 }
 
