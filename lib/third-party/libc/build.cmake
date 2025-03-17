@@ -99,7 +99,6 @@ add_library(c STATIC
 
    "${libc_repo_SOURCE_DIR}/src/assert/assert.c"
    "${libc_repo_SOURCE_DIR}/src/locale/langinfo.c"
-   "${libc_repo_SOURCE_DIR}/src/stdio/fprintf.c"
 
    "${libc_repo_SOURCE_DIR}/src/support/fls.c"
    "${libc_repo_SOURCE_DIR}/src/support/flsl.c"
@@ -107,7 +106,9 @@ add_library(c STATIC
 
    "${libc_repo_SOURCE_DIR}/openlibm/aarch64/fenv.c"
 
-   "${CMAKE_CURRENT_LIST_DIR}/strtod.c"
+   # Our custom implementations
+   "${CMAKE_CURRENT_LIST_DIR}/src/fprintf.c"
+   "${CMAKE_CURRENT_LIST_DIR}/src/strtod.c"
 
    ${LIBC_GLOB_SOURCES}
 )

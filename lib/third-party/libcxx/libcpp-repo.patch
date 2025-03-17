@@ -11,3 +11,26 @@ index f33d389..d06faf3 100644
  static inline locale_t duplocale(locale_t) {
    return NULL;
  }
+diff --git a/src/c++abi/abort_message.cpp b/src/c++abi/abort_message.cpp
+index 24ebd2c..02440d6 100644
+--- a/src/c++abi/abort_message.cpp
++++ b/src/c++abi/abort_message.cpp
+@@ -33,15 +33,15 @@ extern "C" void android_set_abort_message(const char* msg);
+ void abort_message(const char* format, ...)
+ {
+     // write message to stderr
+-#if !defined(NDEBUG) || !defined(LIBCXXABI_BAREMETAL)
++#if 1
+ #ifdef __APPLE__
+     printf("libc++abi.dylib: ");
+ #endif
+     va_list list;
+     va_start(list, format);
+-    vprintf(format, list);
++    vfprintf(stderr, format, list);
+     va_end(list);
+-    printf("\n");
++    fprintf(stderr, "\n");
+ #endif
+ 
+ #if defined(__APPLE__) && defined(HAVE_CRASHREPORTERCLIENT_H)

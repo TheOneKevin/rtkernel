@@ -36,3 +36,7 @@ extern "C" void putchar_log_(char c) {
       flush_log_();
    }
 }
+
+extern "C" void _fprintf_adapter(char c, void* fp) {
+   putchar_log_(c);
+}

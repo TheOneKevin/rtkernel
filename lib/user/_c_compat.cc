@@ -171,7 +171,7 @@ void __assert_fail(const char* expr, const char* file, unsigned int line, const 
       "              TID %lld\r\n",
       loc.file_name(), loc.line(), loc.function_name(), user::thread::get_tid());
    */
-   printf("Assertion failed: %s (%s: %s: %u)\n", expr, file, function, line);
+   fprintf(stderr, "Assertion failed: %s (%s: %s: %u)\n", expr, file, function, line);
    abort();
 }
 
