@@ -29,13 +29,19 @@ namespace seq {
     *
     * @return SerializedSequenceT
     */
-   SerializedSequenceT GetNewSequence(SequenceCommand::SequenceType);
+   SerializedSequenceT GetNewSequence(SequenceCommand::Type);
 
    /**
     * @brief
     * Blocks the caller until the specific sensor is tripped.
     */
    void WaitForSensor(SensorId);
+
+   /**
+    * @brief 
+    * Unblocks all callers waiting for this command to execute.
+    */
+   void NotifyFinish();
 
 } // namespace seq
 

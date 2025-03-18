@@ -29,56 +29,74 @@ namespace rpc_wrapper::marklin::_ {
    class SequenceCommand final {
       friend class Sequencer;
 
+      //===----------------------------------------------------------------===//
+      // Enum definitions
+      //===----------------------------------------------------------------===//
    public:
 #define SEQUENCE_TYPE_LIST_MACRO(F) \
    F(ANY_SEQUENCE)                  \
    F(STOP_SEQUENCE)                 \
    F(CUSTOM_SEQUENCE)
-      DECLARE_ENUM(SequenceType, SEQUENCE_TYPE_LIST_MACRO, uint8_t)
-   private:
-      DECLARE_STRING_TABLE(SequenceType, sequence_type_names, SEQUENCE_TYPE_LIST_MACRO)
+      DECLARE_ENUM(Type, SEQUENCE_TYPE_LIST_MACRO, uint8_t)
+      DECLARE_STRING_TABLE(Type, type_names, SEQUENCE_TYPE_LIST_MACRO)
 #undef SEQUENCE_TYPE_LIST_MACRO
-
-   public:
-      static constexpr SequenceCommand WAIT_FOR_SENSOR(SensorId id) {
-         uint64_t args = 0;
-         args |= uint8_t(id.bank);
-         args |= (uint32_t(id.index)) << 8;
-         return SequenceCommand(Type::WAIT_FOR_SENSOR, args);
-      }
-      static constexpr SequenceCommand DELAY(tick_t ticks) {
-         return SequenceCommand(Type::DELAY, uint64_t(ticks));
-      }
-      static constexpr SequenceCommand SET_SPEED(unsigned speed) {
-         return SequenceCommand(Type::SET_SPEED, uint32_t(speed));
-      }
-      static constexpr SequenceCommand GOTO(int offset) {
-         return SequenceCommand(Type::GOTO, uint32_t(offset));
-      }
-      static constexpr SequenceCommand GET_NEW_SEQUENCE(SequenceType type) {
-         return SequenceCommand(Type::SET_SPEED, uint8_t(type));
-      }
-
-   public:
-      void deserialize(uint64_t pack) { pack_ = pack; }
-      uint64_t serialize() const { return pack_; }
-
-   private:
 #define SEQUENCE_COMMAND_LIST_MACRO(F) \
    F(NOP)                              \
    F(WAIT_FOR_SENSOR)                  \
    F(DELAY)                            \
    F(SET_SPEED)                        \
    F(GOTO)                             \
-   F(GET_NEW_SEQUENCE)
-      DECLARE_ENUM(Type, SEQUENCE_COMMAND_LIST_MACRO, uint8_t)
-      DECLARE_STRING_TABLE(Type, type_names, SEQUENCE_COMMAND_LIST_MACRO);
+   F(GET_NEW_SEQUENCE)                 \
+   F(NOTIFY_FINISH)
+      DECLARE_ENUM(Op, SEQUENCE_COMMAND_LIST_MACRO, uint8_t)
+      DECLARE_STRING_TABLE(Op, op_names, SEQUENCE_COMMAND_LIST_MACRO);
 #undef SEQUENCE_COMMAND_LIST_MACRO
 
+      //===----------------------------------------------------------------===//
+      // Public static constructors
+      //===----------------------------------------------------------------===//
+   public:
+      static constexpr SequenceCommand WAIT_FOR_SENSOR(SensorId id) {
+         uint64_t args = 0;
+         args |= uint8_t(id.bank);
+         args |= (uint32_t(id.index)) << 8;
+         return SequenceCommand(Op::WAIT_FOR_SENSOR, args);
+      }
+      static constexpr SequenceCommand DELAY(tick_t ticks) {
+         return SequenceCommand(Op::DELAY, uint64_t(ticks));
+      }
+      static constexpr SequenceCommand SET_SPEED(unsigned speed) {
+         return SequenceCommand(Op::SET_SPEED, uint32_t(speed));
+      }
+      static constexpr SequenceCommand GOTO(int offset) {
+         return SequenceCommand(Op::GOTO, uint32_t(offset));
+      }
+      static constexpr SequenceCommand GET_NEW_SEQUENCE(Type type) {
+         return SequenceCommand(Op::GET_NEW_SEQUENCE, uint8_t(type));
+      }
+      static constexpr SequenceCommand NOTIFY_FINISH() {
+         return SequenceCommand(Op::NOTIFY_FINISH, 0);
+      }
+      static constexpr SequenceCommand NOP() {
+         return SequenceCommand(Op::NOP, 0);
+      }
+
+      //===----------------------------------------------------------------===//
+      // Public methods
+      //===----------------------------------------------------------------===//
+   public:
+      void deserialize(uint64_t pack) { pack_ = pack; }
+      uint64_t serialize() const { return pack_; }
+      void dump() const;
+
+      //===----------------------------------------------------------------===//
+      // Private members
+      //===----------------------------------------------------------------===//
+   private:
       constexpr SequenceCommand() = default;
 
       /// @brief Constructor that will automatically bit-pack `type` and `args`
-      explicit constexpr SequenceCommand(Type type, uint64_t args = 0)
+      explicit constexpr SequenceCommand(Op type, uint64_t args = 0)
             : pack_{(args << 8) | uint8_t(type)} {}
 
       /// @brief Run the command, where `handler` is the RPC server that will be
@@ -111,6 +129,10 @@ namespace rpc_wrapper::marklin::_ {
       void deserialize(SerializedSequenceT&);
       void add(SequenceCommand cmd) { seq_.push_back(cmd); }
       bool run();
+      void reset() {
+         pc_ = 0;
+         seq_.clear();
+      }
 
    private:
       std::vector<SequenceCommand> seq_;

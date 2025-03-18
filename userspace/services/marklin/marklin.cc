@@ -14,7 +14,7 @@
 
 using namespace user;
 using namespace rpc_wrapper::marklin::_;
-using SequenceType = SequenceCommand::SequenceType;
+using SequenceType = SequenceCommand::Type;
 
 //===----------------------------------------------------------------------===//
 // Data structures and states
@@ -22,6 +22,8 @@ using SequenceType = SequenceCommand::SequenceType;
 
 // Sequencer ID -> Train ID
 static std::unordered_map<tid_t, uint8_t> map_seq2train;
+// Sequencer ID -> List of waiting callers, used mainly for debug
+static std::unordered_map<tid_t, std::queue<tid_t>> map_seq2waiter;
 // Train ID -> Train
 static std::unordered_map<uint8_t, Train> map_id2train;
 
@@ -75,7 +77,7 @@ static void Defer_GetNewSequence(SequenceType type) {
    const auto seq_id = rpc::server().sender_tid();
    const auto train_id = map_seq2train[seq_id];
    auto& train = map_id2train[train_id];
-   train.wait_for_sequence(type);
+   train.get_new_sequence(type);
 }
 
 static void Defer_WaitForSensor(SensorId sensor) {
@@ -88,6 +90,17 @@ static void Defer_WaitForSensor(SensorId sensor) {
    }
    // Otherwise, wait for the rising edge
    sensors.states[bank][sensor.index].waiting_seqs.push(seq_id);
+}
+
+void ::seq::NotifyFinish() {
+   const auto seq_id = rpc::server().sender_tid();
+   auto it = map_seq2waiter.find(seq_id);
+   if (it == map_seq2waiter.end()) return;
+   auto& q = it->second;
+   while(!q.empty()) {
+      rpc::defer_reply<rpc_wrapper::marklin::ReplaceSequenceAndWait>(q.back());
+      q.pop();
+   }
 }
 
 void NotifySensorData(RawSensorData raw) {
@@ -116,18 +129,30 @@ void NotifySensorData(RawSensorData raw) {
 // Public server functions
 //===----------------------------------------------------------------------===//
 
-void rpc_wrapper::marklin::ReplaceSequence(_::SerializedSequenceT seq) {
+void rpc_wrapper::marklin::ReplaceSequence(SerializedSequenceT seq) {
    int train = seq.metadata().channel;
-   map_id2train[train].notify_sequence(SequenceType::CUSTOM_SEQUENCE, seq);
+   map_id2train[train].upload_sequence(SequenceType::CUSTOM_SEQUENCE, seq);
+}
+
+static void Defer_ReplaceSequenceAndWait(SerializedSequenceT seq) {
+   int train_id = seq.metadata().channel;
+   auto& train = map_id2train[train_id];
+   train.upload_sequence(SequenceType::CUSTOM_SEQUENCE, seq);
+   map_seq2waiter[train.sequencer()].push(rpc::server().sender_tid());
 }
 
 void rpc_wrapper::marklin::RegisterTrain(int train) {
+   if (map_id2train.find(train) != map_id2train.end()) {
+      user::log("Already registered train id=%d\r\n", train);
+      return;
+   }
    // Start a sequencer thread
    thread::args args{};
    args.putarg("sequencer");
    auto id = thread::create(seq_prio, thread::current_name(), args);
    // Create the train structure
    map_id2train[train] = Train(train, marklin_fp, id);
+   map_seq2train[id] = train;
 }
 
 SwitchState rpc_wrapper::marklin::GetSwitchState() {
@@ -164,6 +189,7 @@ void marklin_master_main(int child_prio) {
    rpc::server().add_handler<seq::SetTrainSpeed>();
    rpc::server().add_deferred<seq::GetNewSequence, Defer_GetNewSequence>();
    rpc::server().add_deferred<seq::WaitForSensor, Defer_WaitForSensor>();
+   rpc::server().add_handler<seq::NotifyFinish>();
 
    // Register the sensor notifier handler
    rpc::server().add_handler<NotifySensorData>();
@@ -173,6 +199,12 @@ void marklin_master_main(int child_prio) {
    rpc::server().add_handler<rpc_wrapper::marklin::RegisterTrain>();
    rpc::server().add_handler<rpc_wrapper::marklin::SetSwitchState>();
    rpc::server().add_handler<rpc_wrapper::marklin::GetSwitchState>();
+   rpc::server()
+         .add_deferred<rpc_wrapper::marklin::ReplaceSequenceAndWait,
+                       Defer_ReplaceSequenceAndWait>();
+
+   // Make self visible
+   user::services::register_as("/dev/marklin");
 
    // Listen forever
    while (true) rpc::server().listen_once();

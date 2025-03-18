@@ -71,6 +71,13 @@ namespace rpc_wrapper::marklin {
     */
    void ReplaceSequence(_::SerializedSequenceT);
 
+   /**
+    * @brief
+    * Same as ReplaceSequence, however will block until the sequencer issues the
+    * NOTIFY_FINISH command.
+    */
+   void ReplaceSequenceAndWait(_::SerializedSequenceT);
+
    void RegisterTrain(int train);
 
    SwitchState GetSwitchState();
