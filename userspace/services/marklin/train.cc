@@ -22,8 +22,8 @@ void Train::set_train_speed(unsigned speed) {
       throw std::invalid_argument{"speed level must be within [0, 14]"};
    }
    // Send the train speed command
-   std::putc(state_.id, marklin_);
    std::putc(speed & 0xFF, marklin_);
+   std::putc(state_.id, marklin_);
    std::fflush(marklin_);
    // Update the current speed
    state_.speed_level = speed;

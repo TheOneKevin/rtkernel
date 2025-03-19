@@ -13,7 +13,8 @@
 #include "user/services.h"
 
 using namespace user;
-using namespace rpc_wrapper::marklin::_;
+namespace rpc_pub = rpc_wrapper::marklin;
+using namespace rpc_pub::_;
 using SequenceType = SequenceCommand::Type;
 
 //===----------------------------------------------------------------------===//
@@ -37,6 +38,8 @@ static struct SensorState {
 static SwitchState switches{};
 static int seq_prio;
 static FILE* marklin_fp;
+SensorRecording sensor_data{};
+bool enable_sensor_recording = false;
 
 //===----------------------------------------------------------------------===//
 // Private helper functions
@@ -84,12 +87,13 @@ static void Defer_WaitForSensor(SensorId sensor) {
    const auto seq_id = rpc::server().sender_tid();
    // Is this state active? If so, just send the reply now
    const auto bank = sensor.bank - 'A';
-   const uint16_t mask = 1 << (15 - sensor.index);
+   const uint16_t mask = 1 << (16 - sensor.index);
+   user::log("Wait for Sensor: %c%d\r\n", sensor.bank, sensor.index);
    if (sensors.last_data.data[bank] & mask) {
       rpc::defer_reply<seq::WaitForSensor>(seq_id);
    }
    // Otherwise, wait for the rising edge
-   sensors.states[bank][sensor.index].waiting_seqs.push(seq_id);
+   sensors.states[bank][sensor.index - 1].waiting_seqs.push(seq_id);
 }
 
 void ::seq::NotifyFinish() {
@@ -97,8 +101,8 @@ void ::seq::NotifyFinish() {
    auto it = map_seq2waiter.find(seq_id);
    if (it == map_seq2waiter.end()) return;
    auto& q = it->second;
-   while(!q.empty()) {
-      rpc::defer_reply<rpc_wrapper::marklin::ReplaceSequenceAndWait>(q.back());
+   while (!q.empty()) {
+      rpc::defer_reply<rpc_pub::ReplaceSequenceAndWait>(q.back());
       q.pop();
    }
 }
@@ -112,9 +116,14 @@ void NotifySensorData(RawSensorData raw) {
       // For each rising edge...
       for (int i = 0; i < 16; i++) {
          if (!(rising_edge & (1 << i))) continue;
+         SensorId id{.bank = (char)((char)bank + 'A'), .index = 16 - i};
+         user::log("Sensor tripped: %c%d\r\n", id.bank, id.index);
          // Record the trigger time
-         auto& sensor = sensors.states[bank][15 - i];
+         auto& sensor = sensors.states[bank][id.index - 1];
          sensor.last_trigger_time = raw.time;
+         if (enable_sensor_recording) {
+            sensor_data.events.emplace_back(id, raw.time);
+         }
          // And unblock all the sequencers waiting on the rising edge
          while (!sensor.waiting_seqs.empty()) {
             rpc::defer_reply<seq::WaitForSensor>(sensor.waiting_seqs.back());
@@ -129,7 +138,7 @@ void NotifySensorData(RawSensorData raw) {
 // Public server functions
 //===----------------------------------------------------------------------===//
 
-void rpc_wrapper::marklin::ReplaceSequence(SerializedSequenceT seq) {
+void rpc_pub::ReplaceSequence(SerializedSequenceT seq) {
    int train = seq.metadata().channel;
    map_id2train[train].upload_sequence(SequenceType::CUSTOM_SEQUENCE, seq);
 }
@@ -141,7 +150,7 @@ static void Defer_ReplaceSequenceAndWait(SerializedSequenceT seq) {
    map_seq2waiter[train.sequencer()].push(rpc::server().sender_tid());
 }
 
-void rpc_wrapper::marklin::RegisterTrain(int train) {
+void rpc_pub::RegisterTrain(int train) {
    if (map_id2train.find(train) != map_id2train.end()) {
       user::log("Already registered train id=%d\r\n", train);
       return;
@@ -153,16 +162,36 @@ void rpc_wrapper::marklin::RegisterTrain(int train) {
    // Create the train structure
    map_id2train[train] = Train(train, marklin_fp, id);
    map_seq2train[id] = train;
+   // Send the Marklin GO command
+   std::putc(0x60, marklin_fp);
+   std::fflush(marklin_fp);
+   user::log("Registering the train ID = %d\r\n", id);
 }
 
-SwitchState rpc_wrapper::marklin::GetSwitchState() {
+SwitchState rpc_pub::GetSwitchState() {
    // Just return what our switches are set to right now
    return switches;
 }
 
-void rpc_wrapper::marklin::SetSwitchState(SwitchState new_state) {
+void rpc_pub::SetSwitchState(SwitchState new_state) {
    // Just update for now
    update_switches(new_state, false);
+}
+
+void rpc_pub::StartRecordingSensors() {
+   // Reset the recorded data
+   enable_sensor_recording = true;
+   sensor_data.events.clear();
+}
+
+void rpc_pub::StopRecordingSensors() {
+   // Just set this global flag
+   enable_sensor_recording = false;
+}
+
+SensorRecording::Packet rpc_pub::DumpSensorRecording(int page) {
+   // Dump the buffer at the page
+   return sensor_data.serialize(page);
 }
 
 //===----------------------------------------------------------------------===//
@@ -195,13 +224,14 @@ void marklin_master_main(int child_prio) {
    rpc::server().add_handler<NotifySensorData>();
 
    // Register the public functions
-   rpc::server().add_handler<rpc_wrapper::marklin::ReplaceSequence>();
-   rpc::server().add_handler<rpc_wrapper::marklin::RegisterTrain>();
-   rpc::server().add_handler<rpc_wrapper::marklin::SetSwitchState>();
-   rpc::server().add_handler<rpc_wrapper::marklin::GetSwitchState>();
-   rpc::server()
-         .add_deferred<rpc_wrapper::marklin::ReplaceSequenceAndWait,
-                       Defer_ReplaceSequenceAndWait>();
+   rpc::server().add_handler<rpc_pub::ReplaceSequence>();
+   rpc::server().add_handler<rpc_pub::RegisterTrain>();
+   rpc::server().add_handler<rpc_pub::SetSwitchState>();
+   rpc::server().add_handler<rpc_pub::GetSwitchState>();
+   rpc::server().add_deferred<rpc_pub::ReplaceSequenceAndWait, Defer_ReplaceSequenceAndWait>();
+   rpc::server().add_handler<rpc_pub::StartRecordingSensors>();
+   rpc::server().add_handler<rpc_pub::StopRecordingSensors>();
+   rpc::server().add_handler<rpc_pub::DumpSensorRecording>();
 
    // Make self visible
    user::services::register_as("/dev/marklin");

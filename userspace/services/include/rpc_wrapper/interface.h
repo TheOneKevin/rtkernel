@@ -2,8 +2,6 @@
 
 #include <user/rpc.h>
 
-#include <stdexcept>
-
 #include "rpc_wrapper/marklin.h"
 #include "rpc_wrapper/tty.h"
 #include "user/syscalls.h"
@@ -63,6 +61,7 @@ namespace rpc_wrapper::clock {
 namespace rpc_wrapper::marklin {
 
    using _::SwitchState;
+   using _::SensorRecording;
 
    /**
     * @brief
@@ -83,5 +82,11 @@ namespace rpc_wrapper::marklin {
    SwitchState GetSwitchState();
 
    void SetSwitchState(SwitchState);
+
+   void StartRecordingSensors();
+
+   void StopRecordingSensors();
+
+   SensorRecording::Packet DumpSensorRecording(int page);
 
 } // namespace rpc_wrapper::marklin

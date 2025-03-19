@@ -77,9 +77,7 @@ namespace rpc_wrapper::marklin::_ {
       static constexpr SequenceCommand NOTIFY_FINISH() {
          return SequenceCommand(Op::NOTIFY_FINISH, 0);
       }
-      static constexpr SequenceCommand NOP() {
-         return SequenceCommand(Op::NOP, 0);
-      }
+      static constexpr SequenceCommand NOP() { return SequenceCommand(Op::NOP, 0); }
 
       //===----------------------------------------------------------------===//
       // Public methods
@@ -176,6 +174,46 @@ namespace rpc_wrapper::marklin::_ {
 
    private:
       uint32_t value_;
+   };
+
+   struct SensorRecording {
+      using Packet = user::rpc::MessageBuffer<256>;
+      static constexpr int EventsPerPage = 30;
+
+      struct Event {
+         SensorId id;
+         tick_t time;
+         Event(SensorId id, tick_t time) : id{id}, time{time} {}
+         explicit Event(uint64_t x) {
+            time = tick_t(x & 0xFFFF'FFFF);
+            id.bank = (x >> 40) & 0xFF;
+            id.index = (x >> 32) & 0xFF;
+         }
+         uint64_t serialize() {
+            uint16_t pack1 = (uint16_t)id.bank | ((uint16_t)id.index << 8);
+            uint64_t pack2 = (uint64_t)time | (uint64_t)pack1 << 32;
+            return pack2;
+         }
+      };
+
+      std::vector<Event> events{};
+
+      void deserialize(Packet p) {
+         auto arr = (uint64_t*)p.data();
+         for (int i = 0; i < p.size(); i++) events.emplace_back(arr[i]);
+      }
+
+      Packet serialize(int page) {
+         Packet p{};
+         p.resize(0);
+         // Calculate the index of the page
+         int i = page * EventsPerPage;
+         for (int j = 0; i < events.size() && j < EventsPerPage; i++, j++) {
+            uint64_t data = events[i].serialize();
+            p.append(&data, 8);
+         }
+         return p;
+      }
    };
 
 } // namespace rpc_wrapper::marklin::_

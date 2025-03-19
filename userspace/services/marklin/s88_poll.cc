@@ -21,8 +21,8 @@ void s88_main() {
       };
       bool error = false;
       for (int bank = 0; bank < 5; bank++) {
-         const int hi = user::services::getc(fp, 200_ms);
-         const int lo = user::services::getc(fp, 200_ms);
+         const int hi = user::services::getc(fp, 1500_ms);
+         const int lo = user::services::getc(fp, 1500_ms);
          if (hi < 0 || lo < 0) {
             error = true;
             break;
@@ -33,6 +33,10 @@ void s88_main() {
       // If the sensor data is complete, then send it
       if (!error) {
          client.invoke<NotifySensorData>(sensor_data);
+      } else {
+         // If there's an error, drain the rest of the buffer
+         int res = 0xFF;
+         while (res > 0) res = user::services::getc(fp, 100_ms);
       }
    }
 }

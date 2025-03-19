@@ -26,7 +26,7 @@ public:
    Train(int id, FILE* marklin, tid_t sequencer)
          : marklin_{marklin}, state_{}, sequencer_{sequencer}, next_seq_type_{std::nullopt} {
       state_.id = id;
-      state_.speed_level = 0;
+      set_train_speed(0);
    }
 
    /**

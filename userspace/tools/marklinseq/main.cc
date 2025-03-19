@@ -20,7 +20,7 @@ static const char* welcomeText =
       "                __  __          _   _ _      ___           \r\n"
       "   ~~~~ ____   |  \\/  |__ _ _ _| |_| (_)_ _ / __| ___ __ _ \r\n"
       "  Y_,___|[]|   | |\\/| / _` | '_| / / | | ' \\\\__ \\/ -_) _` |\r\n"
-      " {|_|_|_|PU|:::|_|  |_\\__,_|_| |_\\_\\_|_|_||_|___/\\___\\__, |\r\n"
+      " {|_|_|_|__|:-:|_|  |_\\__,_|_| |_\\_\\_|_|_||_|___/\\___\\__, |\r\n"
       "//oo---OO=OO                                            |_|\r\n";
 
 static const char* promptText1 = "---[ Enter your sequence. Press ^D to submit. ]---\r\n>>> ";
@@ -45,7 +45,6 @@ static int l_train_init(lua_State* L) {
    int id = lua_tointeger(L, 1);
    train_id = id;
    marklin->invoke<rpc_wrapper::marklin::RegisterTrain>(id);
-   std::printf("Registering the train ID = %d\r\n", id);
    return LUA_OK;
 }
 
@@ -105,6 +104,27 @@ static int l_train_end_sequence(lua_State* L) {
       marklin->invoke<rpc_wrapper::marklin::ReplaceSequence>(std::move(buf));
    }
    // Return a nil value
+   lua_pushnil(L);
+   return LUA_OK;
+}
+
+static int l_train_start_recording_sensors(lua_State* L) {
+   marklin->invoke<rpc_wrapper::marklin::StartRecordingSensors>();
+   // Return a nil value
+   lua_pushnil(L);
+   return LUA_OK;
+}
+
+static int l_train_stop_recording_sensors(lua_State* L) {
+   marklin->invoke<rpc_wrapper::marklin::StopRecordingSensors>();
+   // Return a nil value
+   lua_pushnil(L);
+   return LUA_OK;
+}
+
+static int l_train_dump_sensors(lua_State* L) {
+   // TODO(kevin)
+   // Return a table of {Sensor, Data} pairs
    lua_pushnil(L);
    return LUA_OK;
 }
@@ -268,6 +288,7 @@ void main() {
       int ch = std::getc(stdin);
       if (ch == 0x3 /* ^C */) {
          std::printf("\r\nTerminating...\r\n");
+         user::thread::exit();
       } else if (ch == 0x4 /* ^D */) {
          std::printf("\r\n%s", promptText2);
          std::fflush(stdout);
