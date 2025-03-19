@@ -12,11 +12,10 @@
          "osx": {
             "command": [
                "cmake . -B build",
-               "-DENABLE_USER_LOGS=OFF",
-               "-DENABLE_O3=ON",
+               "-DENABLE_USER_LOGS=ON",
+               "-DENABLE_KERNEL_O3=ON",
                "-DENABLE_DEBUG=OFF",
                "-DENABLE_UART3_DEBUG=OFF",
-               "-DDEFAULT_BOOTARGS='init=bin/k4/initd logmask=0'",
             ]
          },
          "linux": {
