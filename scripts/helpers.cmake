@@ -12,7 +12,7 @@ define_property(GLOBAL
 # Define a new user program to add to the ramdisk
 function(add_user_program target_path)
    # Extract the source files from the remaining arguments
-   cmake_parse_arguments(ARG "SYSTEM_COMPONENT" "" "FILES;DEFINES" ${ARGN})
+   cmake_parse_arguments(ARG "SYSTEM_COMPONENT" "" "FILES;DEFINES;EXTRA_LIBS" ${ARGN})
    # Replace '/' in the target_path with '_'
    string(REPLACE "/" "_" target_name ${target_path})
    get_filename_component(target_dir_component "${target_path}.x" DIRECTORY)
@@ -57,7 +57,7 @@ function(add_user_program target_path)
       # -mgeneral-regs-only
    )
    # Link against the mimalloc library
-   target_link_libraries(${target_name} user)
+   target_link_libraries(${target_name} user ${ARG_EXTRA_LIBS})
    # Add this target to our global list
    get_property(targets GLOBAL PROPERTY USER_PROGRAM_TARGETS)
    list(APPEND targets ${target_name})

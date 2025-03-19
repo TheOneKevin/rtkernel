@@ -1,6 +1,7 @@
-include(${CMAKE_CURRENT_SOURCE_DIR}/lib/third-party/build.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/third-party/build.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/jinxes/build.cmake)
 
-# Gather the kernel library sources
+# Define the base userspace library sources (libuser.a)
 file(GLOB USER_LIB_SOURCES
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/*.cc"
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/cxx/__internal/*.cc"
@@ -9,7 +10,6 @@ file(GLOB USER_LIB_SOURCES
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/user/*.cc"
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/user/private/*.cc"
 )
-
 add_library(user STATIC ${USER_LIB_SOURCES})
 target_include_directories(
    user PUBLIC
@@ -25,4 +25,4 @@ target_compile_definitions(
 )
 target_link_options(user PRIVATE ${STANDARD_LINKER_FLAGS})
 target_compile_options(user PRIVATE ${USER_CXX_FLAGS})
-target_link_libraries(user mimalloc cxx unwind lua)
+target_link_libraries(user mimalloc cxx unwind)

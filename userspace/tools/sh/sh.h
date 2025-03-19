@@ -59,3 +59,20 @@ struct FileData {
    uint64_t size;
    void* file;
 };
+
+// ANSI escape codes
+constexpr const char* CLEAR_LINE = "\033[2K\r";
+constexpr const char* CURSOR_LEFT = "\033[D";
+constexpr const char* COLOR_BLUE = "\033[1;34m";
+constexpr const char* COLOR_GREEN = "\033[1;32m";
+constexpr const char* COLOR_RESET = "\033[0m";
+
+void buildFilesystem();
+void populateExecutables();
+std::string getFullPath(FsNode* node);
+FsNode* resolvePath(const std::string& path);
+FsNode* current_dir();
+void chdir(FsNode*);
+bool tryRunBuiltin(std::vector<std::string> const& parts);
+bool hasFileData(std::string const&);
+std::vector<std::string> const& getExecList();

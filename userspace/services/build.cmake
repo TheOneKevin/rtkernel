@@ -14,4 +14,5 @@ add_user_program(
    FILES    "${CMAKE_CURRENT_LIST_DIR}/initd.cc"
    DEFINES  INITD_MAIN
    SYSTEM_COMPONENT
+   EXTRA_LIBS lua
 )
