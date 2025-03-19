@@ -7,30 +7,6 @@
 
 using namespace jinxes;
 
-App::App(int height, int width) {
-   fb0_ = new FrameBuffer(height, width);
-   fb1_ = new FrameBuffer(height, width);
-   cursor_fb_ = new FrameBuffer(1, 1);
-   cursor_fb_->at(0, 0).attrs.invert = 1;
-   cursor_fb_->at(0, 0).attrs.is_modifier = 1;
-}
-
-void App::render() {
-   // Composite the children in-order
-   for (auto& child : children_) {
-      child->render();
-      fb0_->composite(child->fb(), child->position());
-   }
-   fb0_->composite(*cursor_fb_, cursor_pos());
-   // Render the buffer
-   fb0_->render(*fb1_);
-   std::fflush(stdout);
-   // Flip the buffers fb0 <-> fb1 (so fb0 is always the current buffer)
-   std::swap(fb0_, fb1_);
-   // Clear the screen
-   fb0_->clear();
-}
-
 Box::Box(App& app, int height, int width) : Component{app, height, width} {
    fb().at(0, 0) = Pixel::from_utf8("╭");
    fb().at(height-1, 0) = Pixel::from_utf8("╰");
