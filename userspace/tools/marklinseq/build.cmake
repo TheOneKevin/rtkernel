@@ -1,5 +1,5 @@
 add_user_program(
-   tests/perf_counter
+   bin/marklinseq
    FILES
    "${CMAKE_CURRENT_LIST_DIR}/main.cc"
 )

@@ -1,0 +1,4 @@
+We will briefly describe the roles of files here:
+
+- `tracka_new.txt` holds the raw track topology data
+- `generate_dot.py` will take in `tracka_new.txt` and output a `.dot` file to visualize the graph of the track data

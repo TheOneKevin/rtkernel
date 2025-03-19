@@ -21,6 +21,7 @@ function(add_user_program target_path)
    set(EXTRA_FILES)
    if(ARG_SYSTEM_COMPONENT)
       list(APPEND EXTRA_FILES "${CMAKE_SOURCE_DIR}/userspace/services/_service_abi.cc")
+      list(APPEND ARG_DEFINES SYSTEM_COMPONENT)
    endif()
    add_executable(${target_name} ${ARG_FILES} ${EXTRA_FILES})
    # Add the current source directory as an include path
@@ -28,12 +29,12 @@ function(add_user_program target_path)
       ${target_name} PRIVATE
       "${CMAKE_CURRENT_LIST_DIR}/"
    )
-   # Set the user programs to output to /bin/
+   # Set the user programs to output to ${SYSROOT_PATH}
    set_target_properties(
       ${target_name}
       PROPERTIES
       OUTPUT_NAME "${target_file_component}"
-      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/${target_dir_component}"
+      RUNTIME_OUTPUT_DIRECTORY "${SYSROOT_PATH}/${target_dir_component}"
    )
    # Add the USERSPACE define to the compilation
    target_compile_definitions(
@@ -340,4 +341,114 @@ function(try_apply_patch)
    # Create marker file to indicate this patch has been applied
    file(WRITE "${patch_marker}" "Patch applied on: ${CMAKE_CURRENT_LIST_FILE}")
    message(STATUS "Successfully applied patch: ${patch_name}")
+endfunction()
+
+################################################################################
+# Function to add a dependency from a tar.gz archive
+# Parameters:
+#   URL - URL to download the tar.gz file from
+#   NAME - Name for the dependency
+#   VERSION - Version of the dependency
+#   OUTPUT_DIR - Variable name to store the resulting source directory
+################################################################################
+
+function(add_tar_gz_dependency)
+   # Parse arguments
+   set(options "")
+   set(oneValueArgs URL NAME VERSION OUTPUT_DIR)
+   set(multiValueArgs "")
+   cmake_parse_arguments(ARG "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+   # Validate required arguments
+   if(NOT DEFINED ARG_URL)
+      message(FATAL_ERROR "URL parameter is required for add_tar_gz_dependency")
+   endif()
+   if(NOT DEFINED ARG_NAME)
+      message(FATAL_ERROR "NAME parameter is required for add_tar_gz_dependency")
+   endif()
+   if(NOT DEFINED ARG_VERSION)
+      message(FATAL_ERROR "VERSION parameter is required for add_tar_gz_dependency")
+   endif()
+   if(NOT DEFINED ARG_OUTPUT_DIR)
+      message(FATAL_ERROR "OUTPUT_DIR parameter is required for add_tar_gz_dependency")
+   endif()
+
+   # Set up dependency variables
+   set(DOWNLOAD_DIR "${CMAKE_CURRENT_BINARY_DIR}/_deps")
+   set(SOURCE_DIR "${DOWNLOAD_DIR}/${ARG_NAME}-${ARG_VERSION}")
+   set(TARBALL_PATH "${DOWNLOAD_DIR}/${ARG_NAME}-${ARG_VERSION}.tar.gz")
+
+   # Check if the directory already exists
+   if(NOT EXISTS ${SOURCE_DIR})
+      # Create the download directory if it doesn't exist
+      file(MAKE_DIRECTORY ${DOWNLOAD_DIR})
+
+      # Download the tarball
+      message(STATUS "Downloading ${ARG_NAME} ${ARG_VERSION}...")
+      file(DOWNLOAD ${ARG_URL} ${TARBALL_PATH}
+         STATUS DOWNLOAD_STATUS)
+
+      list(GET DOWNLOAD_STATUS 0 STATUS_CODE)
+      if(NOT STATUS_CODE EQUAL 0)
+         list(GET DOWNLOAD_STATUS 1 ERROR_MESSAGE)
+         message(FATAL_ERROR "Error downloading ${ARG_NAME}: ${ERROR_MESSAGE}")
+      endif()
+
+      # Extract the tarball
+      message(STATUS "Extracting ${ARG_NAME} source...")
+      execute_process(
+         COMMAND ${CMAKE_COMMAND} -E tar xzf ${TARBALL_PATH}
+         WORKING_DIRECTORY ${DOWNLOAD_DIR}
+         RESULT_VARIABLE EXTRACT_RESULT OUTPUT_QUIET
+      )
+
+      if(NOT EXTRACT_RESULT EQUAL 0)
+      # Apply patch if provided
+      if(DEFINED ARG_PATCH_FILE)
+         message(STATUS "Applying patch...")
+         
+      endif()
+         message(FATAL_ERROR "Failed to extract ${ARG_NAME} source")
+      endif()
+
+      # Initialize git repository and commit
+      message(STATUS "Initializing git repository...")
+      execute_process(
+         COMMAND git init -b main
+         WORKING_DIRECTORY ${SOURCE_DIR}
+         RESULT_VARIABLE GIT_INIT_RESULT OUTPUT_QUIET
+      )
+
+      if(NOT GIT_INIT_RESULT EQUAL 0)
+         message(FATAL_ERROR "Failed to initialize git repository")
+      endif()
+
+      execute_process(
+         COMMAND git add .
+         WORKING_DIRECTORY ${SOURCE_DIR}
+         RESULT_VARIABLE GIT_ADD_RESULT OUTPUT_QUIET
+      )
+
+      if(NOT GIT_ADD_RESULT EQUAL 0)
+         message(FATAL_ERROR "Failed to add files to git")
+      endif()
+
+      execute_process(
+         COMMAND git config --local user.email "john@doe.com"
+         COMMAND git config --local user.name "John Doe"
+         COMMAND git commit -m "Initial commit of ${ARG_NAME} ${ARG_VERSION} source"
+         WORKING_DIRECTORY ${SOURCE_DIR}
+         RESULT_VARIABLE GIT_COMMIT_RESULT OUTPUT_QUIET
+      )
+
+      if(NOT GIT_COMMIT_RESULT EQUAL 0)
+         message(FATAL_ERROR "Failed to commit files to git")
+      endif()
+   else()
+      message(STATUS "${ARG_NAME} source directory already exists at: ${SOURCE_DIR}")
+   endif()
+
+   # Set the output variable in the parent scope
+   set(${ARG_OUTPUT_DIR} ${SOURCE_DIR} PARENT_SCOPE)
+   message(STATUS "Using ${ARG_NAME} source directory: ${SOURCE_DIR}")
 endfunction()

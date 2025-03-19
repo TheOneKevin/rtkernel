@@ -10,6 +10,7 @@
 #include "user/private/_IO_FILE.h"
 #include "user/rpc.h"
 #include "user/syscalls.h"
+#include "user/thread.h"
 
 using namespace user;
 using user::services::task_desc;
@@ -120,10 +121,10 @@ int user::services::putc(FILE* fp, char c) {
    // Determine if we should flush or not (depending on setvbuf type)
    const bool is_full = fp->buffer_ptr == fp->buffer->capacity();
    bool should_flush = is_full;
-   if(fp->buffer_type == _IONBF) {
+   if (fp->buffer_type == _IONBF) {
       should_flush = true;
    }
-   if(fp->buffer_type == _IOLBF) {
+   if (fp->buffer_type == _IOLBF) {
       should_flush |= c == '\n';
    }
 
@@ -136,7 +137,7 @@ int user::services::putc(FILE* fp, char c) {
    return 0;
 }
 
-int user::services::getc(FILE* fp, int timeout) {
+int user::services::getc(FILE* fp, us_t timeout) {
    if (fp == nullptr || fp->client == nullptr) [[unlikely]] {
       errno = EINVAL;
       return EOF;
@@ -155,6 +156,30 @@ int user::services::getc(FILE* fp, int timeout) {
       }
    }
    return fp->rx_buffer->pop();
+}
+
+tick_t user::services::time() {
+   if (thread::get_parent_tid() == tid_t::INVALID) [[unlikely]] {
+      return 0_ticks;
+   }
+   auto& clock_server = who_is("/dev/rtc");
+   return clock_server.invoke<rpc_wrapper::clock::Time>();
+}
+
+void user::services::delay(tick_t ticks) {
+   if (thread::get_parent_tid() == tid_t::INVALID) [[unlikely]] {
+      return;
+   }
+   auto& clock_server = who_is("/dev/rtc");
+   clock_server.invoke<rpc_wrapper::clock::Delay>(ticks);
+}
+
+void user::services::delay_until(tick_t ticks) {
+   if (thread::get_parent_tid() == tid_t::INVALID) [[unlikely]] {
+      return;
+   }
+   auto& clock_server = who_is("/dev/rtc");
+   clock_server.invoke<rpc_wrapper::clock::DelayUntil>(ticks);
 }
 
 //===----------------------------------------------------------------------===//

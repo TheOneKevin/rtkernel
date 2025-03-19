@@ -92,12 +92,16 @@ namespace platform::arch {
       asm volatile("MSR TPIDR_EL0, %0" ::"r"(value));
    }
 
-   static inline uint64_t read_arm_timer_ms() {
+   static inline uint64_t read_cntpct_el0() {
       uint64_t counter;
-      uint64_t freq;
       asm volatile("MRS %0, CNTPCT_EL0" : "=r"(counter));
+      return counter;
+   }
+
+   static inline uint64_t cntfrq_el0() {
+      uint64_t freq;
       asm volatile("MRS %0, CNTFRQ_EL0" : "=r"(freq));
-      return counter * 1000 / freq;
+      return freq;
    }
 
    /// @brief Disable interrupts by setting DAIFSet bits
@@ -113,7 +117,8 @@ namespace platform::arch {
    }
 
    /// @brief Disable interrupts & force the processor into a low-power state
-   [[noreturn]] static inline void halt() {
+   [[noreturn]]
+   static inline void halt() {
       disable_interrupts();
       while (1) asm volatile("wfi" ::: "memory");
    }

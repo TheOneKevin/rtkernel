@@ -1,0 +1,142 @@
+diff --git a/src/lauxlib.c b/src/lauxlib.c
+index 923105e..f9e7fde 100644
+--- a/src/lauxlib.c
++++ b/src/lauxlib.c
+@@ -783,6 +783,8 @@ static int skipcomment (FILE *f, int *cp) {
+ 
+ LUALIB_API int luaL_loadfilex (lua_State *L, const char *filename,
+                                              const char *mode) {
++  return -1;
++#if 0
+   LoadF lf;
+   int status, readstatus;
+   int c;
+@@ -821,6 +823,7 @@ LUALIB_API int luaL_loadfilex (lua_State *L, const char *filename,
+   }
+   lua_remove(L, fnameindex);
+   return status;
++#endif
+ }
+ 
+ 
+diff --git a/src/lbaselib.c b/src/lbaselib.c
+index 1d60c9d..b606dc0 100644
+--- a/src/lbaselib.c
++++ b/src/lbaselib.c
+@@ -506,11 +506,11 @@ static int luaB_tostring (lua_State *L) {
+ static const luaL_Reg base_funcs[] = {
+   {"assert", luaB_assert},
+   {"collectgarbage", luaB_collectgarbage},
+-  {"dofile", luaB_dofile},
++//   {"dofile", luaB_dofile},
+   {"error", luaB_error},
+   {"getmetatable", luaB_getmetatable},
+   {"ipairs", luaB_ipairs},
+-  {"loadfile", luaB_loadfile},
++//   {"loadfile", luaB_loadfile},
+   {"load", luaB_load},
+   {"next", luaB_next},
+   {"pairs", luaB_pairs},
+diff --git a/src/linit.c b/src/linit.c
+index 69808f8..1b31e35 100644
+--- a/src/linit.c
++++ b/src/linit.c
+@@ -41,15 +41,15 @@
+ */
+ static const luaL_Reg loadedlibs[] = {
+   {LUA_GNAME, luaopen_base},
+-  {LUA_LOADLIBNAME, luaopen_package},
+-  {LUA_COLIBNAME, luaopen_coroutine},
++//   {LUA_LOADLIBNAME, luaopen_package},
++//   {LUA_COLIBNAME, luaopen_coroutine},
+   {LUA_TABLIBNAME, luaopen_table},
+-  {LUA_IOLIBNAME, luaopen_io},
+-  {LUA_OSLIBNAME, luaopen_os},
++//   {LUA_IOLIBNAME, luaopen_io},
++//   {LUA_OSLIBNAME, luaopen_os},
+   {LUA_STRLIBNAME, luaopen_string},
+-  {LUA_MATHLIBNAME, luaopen_math},
+-  {LUA_UTF8LIBNAME, luaopen_utf8},
+-  {LUA_DBLIBNAME, luaopen_debug},
++//   {LUA_MATHLIBNAME, luaopen_math},
++//   {LUA_UTF8LIBNAME, luaopen_utf8},
++//   {LUA_DBLIBNAME, luaopen_debug},
+   {NULL, NULL}
+ };
+ 
+diff --git a/src/lstate.c b/src/lstate.c
+index 7fefacb..9b95b23 100644
+--- a/src/lstate.c
++++ b/src/lstate.c
+@@ -57,7 +57,10 @@ typedef struct LG {
+ */
+ #if !defined(luai_makeseed)
+ 
+-#include <time.h>
++#include <core/constants.h>
++namespace user::services {
++   extern tick_t time();
++}
+ 
+ /*
+ ** Compute an initial seed with some level of randomness.
+@@ -70,7 +73,7 @@ typedef struct LG {
+ 
+ static unsigned int luai_makeseed (lua_State *L) {
+   char buff[3 * sizeof(size_t)];
+-  unsigned int h = cast_uint(time(NULL));
++  unsigned int h = uint32_t(us_t(user::services::time()));
+   int p = 0;
+   addbuff(buff, p, L);  /* heap variable */
+   addbuff(buff, p, &h);  /* local variable */
+diff --git a/src/lstate.h b/src/lstate.h
+index 007704c..bd5b7e1 100644
+--- a/src/lstate.h
++++ b/src/lstate.h
+@@ -127,8 +127,8 @@ struct lua_longjmp;  /* defined in ldo.c */
+ ** is thread safe
+ */
+ #if !defined(l_signalT)
+-#include <signal.h>
+-#define l_signalT	sig_atomic_t
++// #include <signal.h>
++#define l_signalT	int
+ #endif
+ 
+ 
+diff --git a/src/ltablib.c b/src/ltablib.c
+index e6bc4d0..c8c1698 100644
+--- a/src/ltablib.c
++++ b/src/ltablib.c
+@@ -232,7 +232,7 @@ typedef unsigned int IdxT;
+ */
+ #if !defined(l_randomizePivot)		/* { */
+ 
+-#include <time.h>
++#include <user/services.h>
+ 
+ /* size of 'e' measured in number of 'unsigned int's */
+ #define sof(e)		(sizeof(e) / sizeof(unsigned int))
+@@ -244,8 +244,8 @@ typedef unsigned int IdxT;
+ ** is to copy them to an array of a known type and use the array values.
+ */
+ static unsigned int l_randomizePivot (void) {
+-  clock_t c = clock();
+-  time_t t = time(NULL);
++  auto c = user::services::time();
++  auto t = c;
+   unsigned int buff[sof(c) + sof(t)];
+   unsigned int i, rnd = 0;
+   memcpy(buff, &c, sof(c) * sizeof(unsigned int));
+diff --git a/src/luaconf.h b/src/luaconf.h
+index 33bb580..f30af62 100644
+--- a/src/luaconf.h
++++ b/src/luaconf.h
+@@ -661,6 +661,7 @@
+ #endif
+ #endif
+ 
++#define lua_getlocaledecpoint() ((char)'.')
+ 
+ /*
+ @@ lua_getlocaledecpoint gets the locale "radix character" (decimal point).

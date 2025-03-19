@@ -84,25 +84,6 @@ index 7b7b96f..e38a7e0 100644
  #ifdef __cplusplus
  }
  #endif //__cplusplus
-diff --git a/src/stdio/fprintf.c b/src/stdio/fprintf.c
-new file mode 100644
-index 0000000..7797d71
---- /dev/null
-+++ b/src/stdio/fprintf.c
-@@ -0,0 +1,13 @@
-+#include <stdio.h>
-+
-+#include <printf/printf.h>
-+
-+int fprintf(FILE* __restrict file, const char* __restrict fmt, ...) {
-+   if(file != stdout && file != stderr) return 0;
-+   va_list args;
-+   va_start(args, fmt);
-+   int ret = -1;
-+   ret = vprintf(fmt, args);
-+   va_end(args);
-+   return ret;
-+}
 diff --git a/src/stdlib/calloc.c b/src/stdlib/calloc.c
 index ae5ac3b..f35fbef 100644
 --- a/src/stdlib/calloc.c

@@ -72,6 +72,10 @@ file(
    "${libc_repo_SOURCE_DIR}/src/stdio/*.c"
    "${libc_repo_SOURCE_DIR}/src/string/*.c"
    "${libc_repo_SOURCE_DIR}/src/wchar/*.c"
+   "${libc_repo_SOURCE_DIR}/openlibm/src/e_pow*.c"
+   "${libc_repo_SOURCE_DIR}/openlibm/src/e_sqrt*.c"
+   "${libc_repo_SOURCE_DIR}/openlibm/src/e_fmod*.c"
+   "${libc_repo_SOURCE_DIR}/openlibm/src/e_exp*.c"
    "${libc_repo_SOURCE_DIR}/openlibm/src/s_*.c"
 )
 list(REMOVE_ITEM LIBC_GLOB_SOURCES "${libc_repo_SOURCE_DIR}/openlibm/src/s_atanl.c")
@@ -95,13 +99,16 @@ add_library(c STATIC
 
    "${libc_repo_SOURCE_DIR}/src/assert/assert.c"
    "${libc_repo_SOURCE_DIR}/src/locale/langinfo.c"
-   "${libc_repo_SOURCE_DIR}/src/stdio/fprintf.c"
 
    "${libc_repo_SOURCE_DIR}/src/support/fls.c"
    "${libc_repo_SOURCE_DIR}/src/support/flsl.c"
    "${libc_repo_SOURCE_DIR}/src/support/flsll.c"
 
    "${libc_repo_SOURCE_DIR}/openlibm/aarch64/fenv.c"
+
+   # Our custom implementations
+   "${CMAKE_CURRENT_LIST_DIR}/src/fprintf.c"
+   "${CMAKE_CURRENT_LIST_DIR}/src/strtod.c"
 
    ${LIBC_GLOB_SOURCES}
 )

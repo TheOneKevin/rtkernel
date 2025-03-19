@@ -98,8 +98,8 @@ int libkernel::_log_internal(LL ty, std::source_location const& loc, const char*
    uint64_t time = platform::PeripheralMemoryMap.SysTimer.CHI.val();
    time <<= 32;
    time |= platform::PeripheralMemoryMap.SysTimer.CLO.val();
-   uint64_t seconds = time / 1_s;
-   uint64_t ms = time / 100_ms;
+   uint64_t seconds = us_t{time} / 1_s;
+   uint64_t ms = us_t{time} / 100_ms;
    cxx::format<stream<1>>(nullptr, "\e[38;5;247m[%08lld.%03lld] ", seconds, ms);
    print_fn_name(loc);
    if (ty == LL::ERROR) cxx::format<stream<1>>(nullptr, "\e[31m");

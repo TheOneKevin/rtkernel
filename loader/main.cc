@@ -89,7 +89,6 @@ void loader_main(void* dtb) {
    // 1d. Parse the default loader arguments (from CMake), then the supplied arguments
    loader::parse_bootargs(DEFAULT_BOOTARGS);
    loader::parse_bootargs(bootargs);
-   libkernel::set_log_mask(gLoaderData.kernel_log_mask);
 
    // 2. Go through the initrd and find the kernel, as well as the end of the image
    libkernel::log(LL::VERBOSE, "Now dumping INITRD contents...\r\n");
@@ -104,12 +103,13 @@ void loader_main(void* dtb) {
                      " OCT_SIZE = %s\r\n"
                      "    MAGIC = %s\r\n",
                      file.header->name, file.size, file.header->size, file.header->magic);
-      if (!cxx::strcmp("rtkernel.elf", file.header->name)) kernel_image = file.file;
+      if (!cxx::strcmp("boot/rtkernel.elf", file.header->name)) kernel_image = file.file;
       initrd_end = file.end;
       // FIXME(kevin): Check integrity of the file, then find the kernel ELF
       // image and then load it.
    }
    initrd_end += 512 * 2;
+   assert(kernel_image, "Kernel image not found in INITRD");
    libkernel::log("End of INITRD is 0x%08llX\r\n", initrd_end);
 
    // 3. Now bootstrap the physical memory allocator & set up initial mappings

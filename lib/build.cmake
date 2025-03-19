@@ -25,4 +25,4 @@ target_compile_definitions(
 )
 target_link_options(user PRIVATE ${STANDARD_LINKER_FLAGS})
 target_compile_options(user PRIVATE ${USER_CXX_FLAGS})
-target_link_libraries(user mimalloc cxx unwind)
+target_link_libraries(user mimalloc cxx unwind lua)

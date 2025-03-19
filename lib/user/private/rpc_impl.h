@@ -320,7 +320,8 @@ private:
       constexpr bool IsDeferredReturnVoid = def ? std::is_void_v<DReturnTy> : true;
       constexpr bool IsDeferredArityMatch = FTraits::arity == DTraits::arity;
       constexpr bool IsDeferredArgsCompatible = are_args_compatible<FArgsTuple, DArgsTuple>();
-      constexpr bool IsArgsLegal = ArgSize != rpc::msg_size_t::dynamic_size;
+      constexpr bool IsArgsLegalSize = ArgSize != rpc::msg_size_t::dynamic_size;
+      constexpr bool IsArgsLegal = are_args_legal<FArgsTuple>();
 
       // static-assert to display the errors
       static_assert(IsDeferredReturnVoid, "Deferred function must return void");
@@ -328,7 +329,8 @@ private:
                     "Argument count mismatch - Deferred function must have the same arguments");
       static_assert(IsDeferredArgsCompatible,
                     "Incompatible argument types - Deferred function must have the same arguments");
-      static_assert(IsArgsLegal, "Handler has illegal dynamic sized arguments");
+      static_assert(IsArgsLegalSize, "Handler has illegal dynamic sized arguments");
+      static_assert(IsArgsLegal, "Handler has illegal argument types");
 
       // Early bail-out signal to avoid extra template errors
       return IsDeferredReturnVoid && IsDeferredArityMatch && IsDeferredArgsCompatible &&
@@ -361,7 +363,7 @@ private:
       constexpr auto func_name = type_name<rpc::_ns<Function>>();
       constexpr auto func_hash = _hash_sv_cv(func_name);
       static constexpr size_t prefix_len = sizeof("user::rpc::_ns<&");
-      auto name_str_v = func_name.substr(prefix_len-1, func_name.length()-prefix_len);
+      auto name_str_v = func_name.substr(prefix_len - 1, func_name.length() - prefix_len);
       std::string name_str{name_str_v};
       // 2. Add the handler to the hashmap if it doesn't exist
       if (handlers_.find(func_hash) != handlers_.end()) {
@@ -369,8 +371,10 @@ private:
                    func_hash);
          throw rpc::server_error{"Handler for function already exists"};
       }
+      if (!name_str.starts_with("user::internal::")) {
+         user::log("%s # %llX\r\n", name_str.c_str(), func_hash);
+      }
       // 3. Last sanity check before the _handler_wrapper<> is instantiated
-      user::log("%s # %llX\r\n", name_str.c_str(), func_hash);
       handlers_[func_hash] = std::pair<handler_t, bool>(_handler_wrapper<Deferred>, defer);
       presize_buffers<Function>();
    }

@@ -12,7 +12,11 @@ namespace user::services {
    void register_as(std::string_view name, int channel = 0);
    rpc::client& who_is(const char* name);
    int putc(FILE*, char c);
-   int getc(FILE*, int timeout = -1);
+   int getc(FILE*, us_t timeout = 0_us);
+
+   tick_t time();
+   void delay(tick_t ticks);
+   void delay_until(tick_t ticks);
 
    rpc::client& nameserver();
    task_desc who_is_channel(const char* name);

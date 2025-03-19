@@ -67,7 +67,7 @@ TaskName rpc_wrapper::pts::Name(int channel) {
    return path;
 }
 
-void Defer_Read(int channel, int) {
+void Defer_Read(int channel, us_t) {
    const auto sender = rpc::server().sender_tid();
    if (channel == 0) {
       // Slave channel: Read from RX (M->S) buffer. Block if there's no data.

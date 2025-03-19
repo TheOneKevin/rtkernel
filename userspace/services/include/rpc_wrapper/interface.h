@@ -2,6 +2,7 @@
 
 #include <user/rpc.h>
 
+#include "rpc_wrapper/marklin.h"
 #include "rpc_wrapper/tty.h"
 #include "user/syscalls.h"
 
@@ -14,19 +15,16 @@ struct TaskName {
    char name[MaxNameLength + 1];
 };
 
-constexpr int ServerPriority = 1;
-constexpr int NotifierPriority = 2;
-constexpr int IdlePriority = 31;
-
-void InitdSystemStart();
-
 //===----------------------------------------------------------------------===//
 // Service RPC definition
 //===----------------------------------------------------------------------===//
 
 namespace rpc_wrapper::io {
 
-   RxPacket Read(int channel, int timeout);
+   using RxPacket = user::rpc::MessageBuffer<_::RxPacketSize>;
+   using TxPacket = user::rpc::MessageBuffer<_::TxPacketSize>;
+
+   RxPacket Read(int channel, us_t timeout);
    void Write(TxPacket);
 
 } // namespace rpc_wrapper::io
@@ -45,16 +43,50 @@ namespace rpc_wrapper::ns {
 } // namespace rpc_wrapper::ns
 
 namespace rpc_wrapper::pts {
+
    ns::Task Open();
    TaskName Name(int channel);
    void Close(int N);
-}
+
+} // namespace rpc_wrapper::pts
 
 namespace rpc_wrapper::clock {
 
-   int Time();
-   int Delay(int ticks);
-   int DelayUntil(int ticks);
-   int UpdateTime(int new_time);
+   tick_t Time();
+   int Delay(tick_t ticks);
+   int DelayUntil(tick_t ticks);
 
 } // namespace rpc_wrapper::clock
+
+namespace rpc_wrapper::marklin {
+
+   using _::SwitchState;
+   using _::SensorRecording;
+
+   /**
+    * @brief
+    * Replace a train's sequence with the given serialized sequence. The train
+    * ID must be in the `channel` metadata field of the MessageBuffer.
+    */
+   void ReplaceSequence(_::SerializedSequenceT);
+
+   /**
+    * @brief
+    * Same as ReplaceSequence, however will block until the sequencer issues the
+    * NOTIFY_FINISH command.
+    */
+   void ReplaceSequenceAndWait(_::SerializedSequenceT);
+
+   void RegisterTrain(int train);
+
+   SwitchState GetSwitchState();
+
+   void SetSwitchState(SwitchState);
+
+   void StartRecordingSensors();
+
+   void StopRecordingSensors();
+
+   SensorRecording::Packet DumpSensorRecording(int page);
+
+} // namespace rpc_wrapper::marklin

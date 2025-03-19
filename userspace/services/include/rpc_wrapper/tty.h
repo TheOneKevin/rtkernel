@@ -29,20 +29,6 @@ namespace rpc_wrapper::io::_ {
    static constexpr size_t TxPacketSize = 256;
    static constexpr size_t NumInflightPackets = 256;
 
-} // namespace rpc_wrapper::io::_
-
-namespace rpc_wrapper::io {
-
-   using RxPacket = user::rpc::MessageBuffer<_::RxPacketSize>;
-   using TxPacket = user::rpc::MessageBuffer<_::TxPacketSize>;
-
-} // namespace rpc_wrapper::io
-
-namespace rpc_wrapper::io::_ {
-
    Config GetConfig();
-   TxPacket TxNotify();
-   void RxNotify(char);
-   void TtlNotify();
 
 } // namespace rpc_wrapper::io::_

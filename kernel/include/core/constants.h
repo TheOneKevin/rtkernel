@@ -48,7 +48,7 @@ namespace core {
    constexpr uint64_t UserInitrdAddress = 0x0000'fffe'0000'0000ULL;
 
    /// @brief Length of a kernel tick (in uS)
-   constexpr uint64_t KernelTickInterval = 10_ms;
+   constexpr auto KernelTickInterval = 10_ms;
 
    /// @brief Maximum number of priority levels for the threads
    constexpr int MaxPriorityNum = 32;
@@ -60,6 +60,24 @@ namespace core {
    constexpr auto MaxMessageLength = 256;
 
 } // namespace core
+
+//===----------------------------------------------------------------------===//
+// Special kernel tick type
+//===----------------------------------------------------------------------===//
+
+struct tick_t {
+   constexpr tick_t() : value{0} {}
+   constexpr explicit tick_t(unsigned long long x) : value{x} {}
+   constexpr explicit tick_t(us_t x) : value{x / core::KernelTickInterval} {}
+   constexpr explicit operator uint64_t() const { return value; }
+   constexpr explicit operator us_t() const { return value * core::KernelTickInterval; }
+   constexpr tick_t operator+(tick_t other) const { return tick_t{other.value + value}; }
+
+private:
+   unsigned long long value;
+};
+
+constexpr tick_t operator"" _ticks(unsigned long long x) { return tick_t{x}; }
 
 //===----------------------------------------------------------------------===//
 // Declare these lists in the global namespace
@@ -78,6 +96,7 @@ namespace core {
 
 DECLARE_ENUM(Syscall, SYSCALL_LIST_MACRO, uint16_t);
 DECLARE_STRING_TABLE(Syscall, syscall_names, SYSCALL_LIST_MACRO);
+#undef SYSCALL_LIST_MACRO
 
 #define EVENT_LIST_MACRO(F) \
    F(UPDATE_TIME)           \
@@ -89,7 +108,9 @@ DECLARE_STRING_TABLE(Syscall, syscall_names, SYSCALL_LIST_MACRO);
    F(UART3_TX)              \
    F(KCOUNTER_MAP)          \
    F(KCOUNTER_LENGTH)       \
-   F(KCOUNTER_OFFSET)
+   F(KCOUNTER_OFFSET)       \
+   F(SET_IDLE_THREAD)
 
 DECLARE_ENUM(Event, EVENT_LIST_MACRO, uint32_t);
 DECLARE_STRING_TABLE(Event, event_names, EVENT_LIST_MACRO);
+#undef EVENT_LIST_MACRO

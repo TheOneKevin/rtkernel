@@ -13,10 +13,13 @@ namespace libkernel {
    };
 
    class PerfMonitor {
+   public:
+      PerfStats stats;
+
+   private:
       bool do_start;
       uint64_t start;
       uint64_t counter;
-      PerfStats stats;
 
    public:
       PerfMonitor();
