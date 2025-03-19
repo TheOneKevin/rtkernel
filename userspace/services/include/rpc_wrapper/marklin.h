@@ -36,6 +36,7 @@ namespace rpc_wrapper::marklin::_ {
 #define SEQUENCE_TYPE_LIST_MACRO(F) \
    F(ANY_SEQUENCE)                  \
    F(STOP_SEQUENCE)                 \
+   F(TRY_RESERVE_SEQUENCE)          \
    F(CUSTOM_SEQUENCE)
       DECLARE_ENUM(Type, SEQUENCE_TYPE_LIST_MACRO, uint8_t)
       DECLARE_STRING_TABLE(Type, type_names, SEQUENCE_TYPE_LIST_MACRO)

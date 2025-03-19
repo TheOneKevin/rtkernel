@@ -188,7 +188,7 @@ TrackGraph::iterator TrackGraph::dijkstra(const Pos& src, const Pos& dest) {
       if (curr_node == end_node) {
          // Result it should start from the start node with all switch states
          // stored in the current iterator
-         result_it = {start_node, curr->node_it.sw_state_};
+         result_it = {start_node, curr->node_it.get_switch_state()};
          delete curr;
          break;
       }
@@ -204,12 +204,12 @@ TrackGraph::iterator TrackGraph::dijkstra(const Pos& src, const Pos& dest) {
          int dest_idx = edge->dest - track_;
          if (new_cost < dist[dest_idx]) {
             dist[dest_idx] = new_cost;
-            iterator new_it = {edge->dest, curr->node_it.sw_state_};
+            iterator new_it = {edge->dest, curr->node_it.get_switch_state() };
             // Only branch node will change the switch state
             if (curr_node->type == NODE_BRANCH) {
                SwitchState::Type curr_type =
                      (i == 0) ? SwitchState::Type::STRAIGHT : SwitchState::Type::CURVED;
-               new_it.sw_state_.set_switch(curr_node->num, curr_type);
+               new_it.get_switch_state().set_switch(curr_node->num, curr_type);
             }
             pqueue.emplace(new State{new_cost, curr, new_it});
          }
@@ -233,8 +233,7 @@ TrackGraph::iterator& TrackGraph::iterator::operator++() {
    if (!cur_) {
       throw std::invalid_argument{"nullptr node"};
    }
-
-   track_edge const* edge = get_curr_edge(cur_, sw_state_);
+   track_edge const* edge = get_curr_edge(cur_, get_switch_state());
    cur_ = edge->dest;
    return *this;
 }
@@ -243,9 +242,22 @@ TrackGraph::iterator& TrackGraph::iterator::operator--() {
    if (!cur_) {
       throw std::invalid_argument{"nullptr node"};
    }
-
    track_node const* reverse = cur_->reverse;
-   track_node const* prev_reverse = get_curr_edge(reverse, sw_state_)->dest;
+   track_node const* prev_reverse = get_curr_edge(reverse, get_switch_state())->dest;
    cur_ = prev_reverse->reverse;
    return *this;
+}
+
+//===----------------------------------------------------------------------===//
+// TrackGraph position
+//===----------------------------------------------------------------------===//
+
+TrackGraph::iterator TrackGraph::Pos::it() const {
+   TrackGraph& track = TrackGraph::inst();
+   if(normal_sw_ != std::nullopt) {
+      if(track.sw_state_.value() != normal_sw_->value()) {
+         throw std::runtime_error{""};
+      }
+   }
+   return TrackGraph::iterator{node_, std::nullopt};
 }

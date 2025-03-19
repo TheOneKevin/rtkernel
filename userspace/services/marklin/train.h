@@ -56,6 +56,17 @@ public:
    void get_new_sequence(SequenceType);
 
 private:
+   /// @brief A position on the track the sequencer can understand
+   struct SeqPos {
+      SensorId sensor;
+      tick_t delay;
+   };
+
+private:
+   void get_stop_sequence();
+   void get_try_reserve_sequence();
+
+private:
    FILE* marklin_;
    State state_;
    /// @brief The sequencer client associated with this train

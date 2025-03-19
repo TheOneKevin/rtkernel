@@ -39,4 +39,9 @@ void Train::upload_sequence(SequenceType type, SerializedSequenceT seq) {
 void Train::get_new_sequence(SequenceType type) {
    assert(next_seq_type_ == std::nullopt);
    next_seq_type_ = type;
+   switch (type) {
+      case SequenceType::STOP_SEQUENCE:
+         get_stop_sequence();
+         break;
+   }
 }
