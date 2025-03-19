@@ -15,7 +15,7 @@ namespace io {
    extern std::unordered_map<tid_t, Config> configs;
 
    rpc_wrapper::io::TxPacket TxNotify();
-   void RxNotify(char);
+   void RxNotify(rpc_wrapper::io::RxPacket);
    void TtlNotify();
    void server_main(Config config);
    void notifier_main(Config config);

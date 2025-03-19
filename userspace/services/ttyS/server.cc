@@ -20,7 +20,8 @@ struct TidContainer final {
    tid_t id;
    std::optional<TxPacket> data;
    us_t ttl;
-   TidContainer(tid_t id, TxPacket&& data) : id{id}, data{std::forward<TxPacket>(data)}, ttl{0_us} {}
+   TidContainer(tid_t id, TxPacket&& data)
+         : id{id}, data{std::forward<TxPacket>(data)}, ttl{0_us} {}
    TidContainer(tid_t id, us_t ttl) : id{id}, data{std::nullopt}, ttl{ttl} {}
 };
 
@@ -39,8 +40,8 @@ static auto local_time = 0_us;
 static NotifierState tx_notifier{};
 static NotifierState rx_notifier{};
 static PacketRingBuffer<_::NumInflightPackets, _::TxPacketSize> tx_packets{};
-static cxx::CircularFifo<256, char> rx_buffer{};
-RxPacket rx_packet{};
+static PacketRingBuffer<4, _::RxPacketSize> rx_packets{};
+RxPacket dummy_packet{};
 
 //===----------------------------------------------------------------------===//
 // I/O Notification handler
@@ -68,22 +69,29 @@ static void Defer_TxNotify() {
    }
 }
 
-static void Defer_RxNotify(char c) {
+static void Defer_RxNotify(RxPacket pkt) {
    auto& notifier = rx_notifier;
    notifier.is_blocked = false;
    // Drop RX packets if the buffer is full
-   rx_buffer.push(c);
+   bool pkt_lost = false;
+   if (pkt.size() > 0) {
+      if (rx_packets.can_fit(pkt)) {
+         rx_packets.push(pkt);
+      } else {
+         pkt_lost = true;
+      }
+   }
    // Is there anyone waiting for us? Drain as much of the buffer as we can
-   while (!notifier.blocked.empty() && !rx_buffer.empty()) {
+   while (!notifier.blocked.empty() && !rx_packets.empty()) {
       const auto id = notifier.blocked.back().id;
-      rx_packet.resize(0);
-      rx_packet.append(rx_buffer.pop());
-      rpc::defer_reply<Read>(id, rx_packet);
+      TxPacket pkt{rx_packets.peek()};
+      rpc::defer_reply<Read>(id, std::move(pkt));
+      rx_packets.pop();
       notifier.blocked.pop_back();
    }
    // Is the buffer full? If it is full, then don't let the notifier
    // spam us anymore. Otherwise, let notifier know we're done here.
-   if (rx_buffer.full()) {
+   if (pkt_lost && !rx_packets.can_fit(pkt)) {
       notifier.is_blocked = true;
    } else {
       rpc::defer_reply<io::RxNotify>(notifier.owner);
@@ -96,8 +104,8 @@ void io::TtlNotify() {
    std::erase_if(rx_notifier.blocked, [](TidContainer& t) {
       const bool dead = local_time >= t.ttl && t.ttl > 0_us;
       if (dead) {
-         rx_packet.resize(0);
-         rpc::defer_reply<Read>(t.id, rx_packet);
+         dummy_packet.resize(0);
+         rpc::defer_reply<Read>(t.id, dummy_packet);
       }
       return dead;
    });
@@ -113,10 +121,10 @@ static void Defer_Read(int, us_t timeout) {
    // 1. If the notifier buffer is not empty, then reply to the caller and
    //    drain the buffer by 1 character.
    // 2. Otherwise, we're out of characters. So, block the caller.
-   if (!rx_buffer.empty()) {
-      rx_packet.resize(0);
-      rx_packet.append(rx_buffer.pop());
-      rpc::defer_reply<Read>(rpc::server().sender_tid(), rx_packet);
+   if (!rx_packets.empty()) {
+      RxPacket pkt{rx_packets.peek()};
+      rpc::defer_reply<Read>(rpc::server().sender_tid(), std::move(pkt));
+      rx_packets.pop();
    } else {
       auto ttl = 0_us;
       if (timeout > 0_us) {
@@ -125,7 +133,7 @@ static void Defer_Read(int, us_t timeout) {
       notifier.blocked.emplace_back(rpc::server().sender_tid(), ttl);
    }
    // Unblock the notifier if there is buffer space
-   if (!rx_buffer.full() && notifier.is_blocked) {
+   if (!rx_packets.is_full() && notifier.is_blocked) {
       notifier.is_blocked = false;
       rpc::defer_reply<io::RxNotify>(notifier.owner);
    }
