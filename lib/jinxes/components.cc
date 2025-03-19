@@ -5,6 +5,8 @@
 
 #include "framebuffer.h"
 
+using namespace jinxes;
+
 App::App(int height, int width) {
    fb0_ = new FrameBuffer(height, width);
    fb1_ = new FrameBuffer(height, width);

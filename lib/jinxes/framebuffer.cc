@@ -1,8 +1,9 @@
-
 #include "framebuffer.h"
 
 #include <cstdio>
 #include <stdexcept>
+
+using namespace jinxes;
 
 static constexpr int utf8_char_length(unsigned char first_byte) {
    if ((first_byte & 0x80) == 0) {
