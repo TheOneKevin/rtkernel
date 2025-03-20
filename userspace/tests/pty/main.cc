@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <user/services.h>
 
 #include <cassert>

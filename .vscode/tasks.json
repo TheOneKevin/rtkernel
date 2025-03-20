@@ -14,7 +14,7 @@
                "cmake . -B build",
                "-DENABLE_USER_LOGS=ON",
                "-DENABLE_KERNEL_O3=ON",
-               "-DENABLE_DEBUG=OFF",
+               "-DENABLE_DEBUG=ON",
                "-DENABLE_UART3_DEBUG=OFF",
             ]
          },
