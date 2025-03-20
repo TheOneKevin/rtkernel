@@ -12,18 +12,21 @@ define_property(GLOBAL
 # Define a new user program to add to the ramdisk
 function(add_user_program target_path)
    # Extract the source files from the remaining arguments
-   cmake_parse_arguments(ARG "SYSTEM_COMPONENT" "" "FILES;DEFINES;EXTRA_LIBS" ${ARGN})
+   cmake_parse_arguments(ARG "SYSTEM_COMPONENT" "SERVICE_ABI" "FILES;DEFINES;EXTRA_LIBS" ${ARGN})
    # Replace '/' in the target_path with '_'
    string(REPLACE "/" "_" target_name ${target_path})
    get_filename_component(target_dir_component "${target_path}.x" DIRECTORY)
    get_filename_component(target_file_component "${target_path}.x" NAME_WLE)
    # Create an executable target with the given name and source files
-   set(EXTRA_FILES)
-   if(ARG_SYSTEM_COMPONENT)
-      list(APPEND EXTRA_FILES "${CMAKE_SOURCE_DIR}/userspace/services/_service_abi.cc")
-      list(APPEND ARG_DEFINES SYSTEM_COMPONENT)
+   if(NOT DEFINED ARG_SERVICE_ABI)
+      set(ARG_SERVICE_ABI "${CMAKE_SOURCE_DIR}/lib/user/_service_abi.cc")
    endif()
-   add_executable(${target_name} ${ARG_FILES} ${EXTRA_FILES})
+   if(ARG_SYSTEM_COMPONENT)
+      list(APPEND ARG_DEFINES SYSTEM_COMPONENT)
+   else()
+      set(ARG_SERVICE_ABI "${CMAKE_SOURCE_DIR}/lib/user/_user_abi.cc")
+   endif()
+   add_executable(${target_name} ${ARG_FILES} ${ARG_SERVICE_ABI})
    # Add the current source directory as an include path
    target_include_directories(
       ${target_name} PRIVATE
@@ -403,11 +406,11 @@ function(add_tar_gz_dependency)
       )
 
       if(NOT EXTRACT_RESULT EQUAL 0)
-      # Apply patch if provided
-      if(DEFINED ARG_PATCH_FILE)
-         message(STATUS "Applying patch...")
-         
-      endif()
+         # Apply patch if provided
+         if(DEFINED ARG_PATCH_FILE)
+            message(STATUS "Applying patch...")
+
+         endif()
          message(FATAL_ERROR "Failed to extract ${ARG_NAME} source")
       endif()
 

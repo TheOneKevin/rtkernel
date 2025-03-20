@@ -42,7 +42,7 @@ namespace user {
             }
          }
          buf[j] = 0;
-         fctprintf(internal::stdlog_, nullptr, "\x1b[38;5;213m\e[1m%s\e[0m: ", buf);
+         fctprintf(internal::stdlog_, nullptr, "\e[38;5;213m\e[1m%s\e[0m: ", buf);
       }
    } // namespace internal
 
@@ -62,7 +62,7 @@ namespace user {
       log(const char* format, Ts&&... ts,
           const std::source_location& loc = std::source_location::current()) FORMAT_PRINTF(2, 3) {
          const auto id = thread::get_tid();
-         fctprintf(internal::stdlog_, nullptr, "\x1b[38;5;213m[%03ld]\e[0m ", long(id));
+         fctprintf(internal::stdlog_, nullptr, "\e[38;5;213m[%03ld]\e[0m ", long(id));
          internal::print_fn_name(loc);
          fctprintf(internal::stdlog_, nullptr, format, std::forward<Ts>(ts)...);
       }

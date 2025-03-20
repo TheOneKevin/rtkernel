@@ -115,7 +115,7 @@ void io::TtlNotify() {
 // Public server I/O handlers
 //===----------------------------------------------------------------------===//
 
-static void Defer_Read(int, us_t timeout) {
+static void Defer_Read(int, int, us_t timeout) {
    auto& notifier = rx_notifier;
    // Drain the notifier queue if possible
    // 1. If the notifier buffer is not empty, then reply to the caller and

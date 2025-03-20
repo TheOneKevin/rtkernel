@@ -24,7 +24,7 @@ namespace rpc_wrapper::io {
    using RxPacket = user::rpc::MessageBuffer<_::RxPacketSize>;
    using TxPacket = user::rpc::MessageBuffer<_::TxPacketSize>;
 
-   RxPacket Read(int channel, us_t timeout);
+   RxPacket Read(int offset, int channel, us_t timeout);
    void Write(TxPacket);
 
 } // namespace rpc_wrapper::io

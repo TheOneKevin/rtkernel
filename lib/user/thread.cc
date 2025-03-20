@@ -21,20 +21,21 @@ void user::internal::_get_thread_args(ThreadInitArgsPacket pkt) {
    const auto sz = pkt.size();
    auto const* end = ptr + sz;
    auto const* current = ptr;
+   stdio_file_path_ = "";
 
-   // Parse thread name (first null-terminated string)
+   // Parse stdio path
    if (current < end && *current) {
-      args_.emplace_back(current);
-      current += args_[0].length() + 1; // Skip past null terminator
+      stdio_file_path_ = std::string(current);
+      current += stdio_file_path_.length() + 1; // Skip past null terminator
    }
-
+   
    // Parse arguments (until we hit double null)
    while (current < end && *current) {
       args_.emplace_back(current);
       current += args_.back().length() + 1; // Skip past null terminator
    }
 
-   // Skip the double null separator
+   // Skip the second null separator
    if (current < end) {
       current++;
    }
@@ -56,10 +57,13 @@ void user::internal::_get_thread_args(ThreadInitArgsPacket pkt) {
 
 user::thread::args::args() : args_{}, env_{} {
    for (auto& [key, value] : user::internal::environ_) env_[key] = value;
+   stdio_path_ = internal::stdio_file_path_;
 }
 
 ThreadInitArgsPacket user::thread::args::buffer(std::string_view thread_name) {
    buffer_.resize(0);
+   buffer_.append(stdio_path_.data(), stdio_path_.length());
+   buffer_.append(0);
    buffer_.append(thread_name.data(), thread_name.length());
    buffer_.append(0);
    for (auto& name : args_) {
