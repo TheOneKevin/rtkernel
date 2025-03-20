@@ -2,7 +2,9 @@
 
 #include <stdint.h>
 
+#include <cstdint>
 #include <optional>
+#include <unordered_map>
 #include <unordered_set>
 
 #include "rpc_wrapper/marklin.h"
@@ -13,6 +15,13 @@ using rpc_wrapper::marklin::_::SensorId;
 using rpc_wrapper::marklin::_::SwitchState;
 
 enum class mm_t : int64_t {};
+constexpr mm_t operator+(mm_t a, mm_t b) { return mm_t{int64_t(a) + int64_t(b)}; }
+constexpr mm_t operator-(mm_t a, mm_t b) { return mm_t{int64_t(a) - int64_t(b)}; }
+constexpr bool operator>=(mm_t a, int64_t b) { return int64_t(a) >= b; }
+constexpr bool operator==(mm_t a, int64_t b) { return int64_t(a) == b; }
+constexpr bool operator<=(mm_t a, int64_t b) { return int64_t(a) <= b; }
+constexpr bool operator>(mm_t a, int64_t b) { return int64_t(a) > b; }
+constexpr bool operator<(mm_t a, int64_t b) { return int64_t(a) < b; }
 
 /**
  * @brief
@@ -22,109 +31,136 @@ enum class mm_t : int64_t {};
  */
 class TrackGraph {
 public:
-   struct iterator;
-   struct Pos;
+   /**
+    * @brief
+    * Bidirectional iterator, only iterates over sensor, entry, or exit nodes on
+    * the track graph.
+    *
+    * Optionally contains a switch state independent of the global track switch
+    * state to determine the prev/next node. If it is nullopt, then the global
+    * track switch state will be used.
+    */
+   class iterator;
+
+   /**
+    * @brief
+    * Describes 1 specific location on the track exactly, as an (+/-) from a node.
+    * The node can be any type of node.
+    */
+   class Pos;
+
+   /**
+    * @brief
+    * Normalization of `Pos`, where the node will be a sensor node and the offset
+    * will be positive.
+    */
+   class NormPos;
+
    enum class Type { TrackA, TrackB };
 
 public:
    static TrackGraph& inst();
    static Type track_type() { return track_type_; }
    static void set_track_type(Type type) { track_type_ = type; }
-   static const char* get_node_name(iterator it); // Debug-only
 
-   track_node const* get_sensor(SensorId id);
-   track_node const* get_switch(int id, bool is_merge);
-   track_node const* get_boundary(int id, bool is_exit);
-
-   // TODO(frank): Remove and implement distance_to()
-   int get_curr_dist(track_node const* src, track_node const* dest);
-   iterator dijkstra(const Pos& src, const Pos& dest);
+   Pos get_sensor(SensorId id, int64_t offset);
+   Pos get_switch(int id, bool is_merge, SwitchState::Type dir, int64_t offset);
+   Pos get_boundary(int id, bool is_exit, int64_t offset);
+   void update_switch(int sw_id, SwitchState::Type type);
+   iterator dijkstra(const iterator& src, const Pos& dest);
 
    /**
     * @brief
     * Reserves all the edges from src -> dest, including all reverse paths
     * ending at a sensor.
     */
-   bool reserve_seg(track_node const* src, track_node const* dest);
-   void release_seg(track_node const* src, track_node const* dest);
+   bool reserve_seg(uint8_t train, iterator src, iterator dest);
+   void release_seg(uint8_t train, iterator src, iterator dest);
 
 private:
-   static Type track_type_;
-   track_node const* track_;
-   SwitchState sw_state_;
-
-   // TODO(frank): Implement. This is a basic idea.
-   struct SegmentData {
-      int owner_train;
-      std::vector<track_edge const*> edges;
-   };
-   struct {
-      // ...
-   } segments_;
-
-   // track_node for reserve_segs_ should be sensor node only
-   // std::unordered_set<std::pair<track_node const*, track_node const*>> reserve_segs_;
+   using Segments = std::unordered_set<track_edge const*>;
 
    TrackGraph(Type type);
    ~TrackGraph();
    TrackGraph(const TrackGraph&) = delete;
    TrackGraph& operator=(const TrackGraph&) = delete;
+   void get_segments(Segments& result, iterator src, iterator dest);
+
+private:
+   static Type track_type_;
+   track_node const* track_;
+   SwitchState sw_state_;
+   std::unordered_map<uint8_t, Segments> reserved_map_;
 };
 
-/**
- * @brief
- *
- */
-struct TrackGraph::iterator {
+class TrackGraph::iterator {
    friend class TrackGraph;
-   friend class TrackPos;
 
 public:
    iterator() : cur_{nullptr}, sw_state_{} {}
    iterator& operator++();
-   iterator& operator--();
+   operator bool() const { return cur_ != nullptr; }
    bool operator==(const iterator& other) const { return cur_ == other.cur_; };
    bool operator!=(const iterator& other) const { return !(*this == other); };
    track_node const* operator*() const { return cur_; }
+
+   const char* name() const;
+   SwitchState sw_state() const;
    mm_t distance_to(iterator const& other) const;
+   std::optional<SensorId> to_sensor() const;
 
 private:
-   iterator(track_node const* node, std::optional<SwitchState> sw_state)
-         : cur_{node}, sw_state_{sw_state} {}
-   SwitchState get_switch_state() const { return sw_state_.value_or(TrackGraph::inst().sw_state_); }
+   iterator(track_node const* node, std::optional<SwitchState> sw_state);
+
+private:
    track_node const* cur_;
    std::optional<SwitchState> sw_state_;
 };
 
-/**
- * @brief
- * Describes 1 specific location on the track exactly, as an (+/-) from a node.
- * The node can be any node, however after normalization
- */
-struct TrackGraph::Pos {
+class TrackGraph::Pos {
+   friend class TrackGraph;
+
 public:
-   Pos(track_node const* node, int64_t offset) : node_{node}, offset_{offset} { normalize(); }
-   TrackGraph::iterator it() const;
-   auto offset() const { return offset_; }
-   mm_t distance_to(TrackGraph::Pos const& other) const;
+   Pos(track_node const* node, int64_t offset, int direction);
+   const char* name() const;
+   mm_t offset() const { return offset_; }
 
    /**
     * @brief
-    * True if and only if `node_` is a sensor node and `offset_` is positive.
+    * Get the distance between this position and another position based on the
+    * global track switch state.
     */
-   bool is_normal() const;
+   mm_t distance_to(Pos const& other) const;
 
    /**
     * @brief
-    * Return Pos such that is_normal() is true. If this is not possible, then
-    * we do nothing. This will try to find `offset_` >= 0 as small as possible.
-    * NOTE: If someone changes the global switch state, the returned position
-    * is invalid.
+    * Try to transfer the current track node to a enter or sensor node that can
+    * make the offset >= 0 as small as possible.
+    *
+    * @param sw_state The switch state to be used for normalization
     */
-   TrackGraph::Pos normalize();
+   NormPos normalize(std::optional<SwitchState> sw_state_op = std::nullopt) const;
 
 private:
    track_node const* node_;
-   int64_t offset_;
-   std::optional<SwitchState> normal_sw_ = std::nullopt;
+   mm_t offset_;
+   int direction;
+};
+
+class TrackGraph::NormPos {
+   friend class TrackGraph;
+
+public:
+   iterator it() const { return iterator{node_, sw_state_}; }
+   mm_t offset() const { return offset_; }
+   mm_t distance_to(NormPos const& other) const;
+
+private:
+   // Only can be initially constructed from Pos::normalize()
+   NormPos(track_node const* node, mm_t offset, SwitchState sw_state);
+
+private:
+   track_node const* node_;
+   mm_t offset_;
+   SwitchState sw_state_;
 };
