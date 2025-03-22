@@ -33,8 +33,21 @@ static us_t time() {
 static bool wait_for_rx(us_t timeout) {
    const auto start = time();
    auto now = start;
-   while (now - start < 5_ms) {
+   while (now - start < timeout) {
       if (platform::PeripheralMemoryMap.UART0.FR->rx_fifo_empty) {
+         now = time();
+      } else {
+         return true;
+      }
+   }
+   return false;
+}
+
+static bool wait_for_rx3(us_t timeout) {
+   const auto start = time();
+   auto now = start;
+   while (now - start < timeout) {
+      if (platform::PeripheralMemoryMap.UART3.FR->rx_fifo_empty) {
          now = time();
       } else {
          return true;
@@ -79,6 +92,26 @@ static void uart0_tx(rpc::client& iod) {
 
 static void uart3_rx(rpc::client& iod) {
    RxPacket rx_packet{};
+   rx_packet.resize(0);
+   while (true) {
+      if (rx_packet.full()) {
+         // If the packet is full, flush it immediately
+         iod.invoke<io::RxNotify>(rx_packet);
+         rx_packet.resize(0);
+      } else if (wait_for_rx3(5_ms)) {
+         // Wait for data to come in, if there is data, then append to buffer
+         char ch = platform::PeripheralMemoryMap.UART3.DR->data;
+         rx_packet.append(ch);
+      } else {
+         // Otherwise, we timed out, so flush the buffer and park ourselves
+         iod.invoke<io::RxNotify>(rx_packet);
+         rx_packet.resize(0);
+         // This is a possibly long wait
+         syscalls::AwaitEvent(Event::UART3_RX);
+      }
+   }
+#if 0
+   RxPacket rx_packet{};
    while (true) {
       if (platform::PeripheralMemoryMap.UART3.FR->rx_fifo_empty) {
          user::syscalls::AwaitEvent(Event::UART3_RX);
@@ -88,6 +121,7 @@ static void uart3_rx(rpc::client& iod) {
       rx_packet.append(ch);
       iod.invoke<io::RxNotify>(rx_packet);
    }
+#endif
 }
 
 static void uart3_send_char(char c) {
