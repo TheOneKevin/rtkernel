@@ -72,6 +72,7 @@ struct tick_t {
    constexpr explicit operator uint64_t() const { return value; }
    constexpr explicit operator us_t() const { return value * core::KernelTickInterval; }
    constexpr tick_t operator+(tick_t other) const { return tick_t{other.value + value}; }
+   constexpr tick_t operator-(tick_t other) const { return tick_t{value - other.value}; }
 
 private:
    unsigned long long value;

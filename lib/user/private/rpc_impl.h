@@ -157,6 +157,7 @@ public:
          resp_s->seek_to(0);
          const auto reply_error = unpack<error_type_t>(*resp_s);
          if (syscall_status <= 0) {
+            user::log("%s call failed\r\n", std::string{func_name}.c_str());
             throw client_error{"Negative syscall return"};
          }
          if (reply_error != error_type_t::OK) {

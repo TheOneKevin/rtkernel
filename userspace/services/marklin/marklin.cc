@@ -3,7 +3,6 @@
 #include <user/rpc.h>
 
 #include <queue>
-#include <stdexcept>
 #include <unordered_map>
 
 #include "rpc_wrapper/interface.h"
@@ -124,9 +123,12 @@ void NotifySensorData(RawSensorData raw) {
          if (enable_sensor_recording) {
             sensor_data.events.emplace_back(id, raw.time);
          }
-         // And unblock all the sequencers waiting on the rising edge
+         // And unblock all the sequencers waiting on the rising edge. Notify
+         // the train the sequencer belongs to that the sensor has tripped.
          while (!sensor.waiting_seqs.empty()) {
-            rpc::defer_reply<seq::WaitForSensor>(sensor.waiting_seqs.back());
+            auto seq_id = sensor.waiting_seqs.back();
+            map_id2train[map_seq2train[seq_id]].notify_next_sensor_hit(raw.time);
+            rpc::defer_reply<seq::WaitForSensor>(seq_id);
             sensor.waiting_seqs.pop();
          }
       }
@@ -165,7 +167,7 @@ void rpc_pub::RegisterTrain(int train) {
    // Send the Marklin GO command
    std::putc(0x60, marklin_fp);
    std::fflush(marklin_fp);
-   user::log("Registering the train ID = %d\r\n", id);
+   user::log("Registering the train ID %d tid = %d\r\n", train, (int)id);
 }
 
 SwitchState rpc_pub::GetSwitchState() {
@@ -192,6 +194,13 @@ void rpc_pub::StopRecordingSensors() {
 SensorRecording::Packet rpc_pub::DumpSensorRecording(int page) {
    // Dump the buffer at the page
    return sensor_data.serialize(page);
+}
+
+int rpc_pub::SetTrainLocation(int train, char t1, char t2, int id) {
+   auto t = map_id2train.find(train);
+   if (t == map_id2train.end()) return -1;
+   char type[3] = {t1, t2, 0};
+   return t->second.set_location(type, id);
 }
 
 //===----------------------------------------------------------------------===//
@@ -232,6 +241,7 @@ void marklin_master_main(int child_prio) {
    rpc::server().add_handler<rpc_pub::StartRecordingSensors>();
    rpc::server().add_handler<rpc_pub::StopRecordingSensors>();
    rpc::server().add_handler<rpc_pub::DumpSensorRecording>();
+   rpc::server().add_handler<rpc_pub::SetTrainLocation>();
 
    // Make self visible
    user::services::register_as("/dev/marklin");

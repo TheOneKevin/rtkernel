@@ -48,6 +48,50 @@ static int l_train_init(lua_State* L) {
    return LUA_OK;
 }
 
+static int l_train_locate(lua_State* L) {
+   // Extract and sanity check the arguments
+   if (!lua_isinteger(L, 1)) {
+      return luaL_error(L, "Expected integer (train id) as 1st argument");
+   }
+   if (!lua_isstring(L, 2)) {
+      return luaL_error(L, "Expected string (node name) as 2nd argument");
+   }
+   int train_id = lua_tointeger(L, 1);
+   const char* loc = lua_tostring(L, 2);
+   const char* loc_start;
+   char name[3];
+   size_t loc_len = strlen(loc);
+   int id;
+   if (loc_len < 3) {
+      return luaL_error(L, "Node name incorrect");
+   }
+   if (loc[0] == 'E' && loc[1] == 'N') {
+      loc_start = loc + 2;
+      name[0] = 'E';
+      name[1] = 'N';
+      name[2] = 0;
+   } else if (loc[0] >= 'A' && loc[0] <= 'E') {
+      loc_start = loc + 1;
+      name[0] = loc[0];
+      name[1] = 0;
+   } else {
+      return luaL_error(L, "Node name incorrect");
+   }
+   {
+      auto result = std::from_chars(loc_start, loc + loc_len, id);
+      if (result.ec == std::errc::invalid_argument) {
+         return luaL_error(L, "Node name incorrect");
+      }
+   }
+   int rc = marklin->invoke<rpc_wrapper::marklin::SetTrainLocation>(train_id, name[0], name[1], id);
+   if (rc != 0) {
+      return luaL_error(L, "Failed to set train location");
+   }
+   // Return a nil value
+   lua_pushnil(L);
+   return LUA_OK;
+}
+
 static int l_train_set_switch(lua_State* L) {
    using SwitchType = rpc_wrapper::marklin::SwitchState::Type;
 
@@ -238,6 +282,7 @@ static void run_script(std::string& buf) {
    ADD_TABLE_METHOD("start_sequence", l_train_start_sequence);
    ADD_TABLE_METHOD("end_sequence", l_train_end_sequence);
    ADD_TABLE_METHOD("sequence", l_train_sequence);
+   ADD_TABLE_METHOD("locate", l_train_locate);
    lua_setglobal(L, "train");
 
    // Add the enum values to the global scope

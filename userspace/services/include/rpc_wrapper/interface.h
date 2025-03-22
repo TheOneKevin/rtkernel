@@ -79,6 +79,8 @@ namespace rpc_wrapper::marklin {
 
    void RegisterTrain(int train);
 
+   int SetTrainLocation(int train, char t1, char t2, int id);
+
    SwitchState GetSwitchState();
 
    void SetSwitchState(SwitchState);
