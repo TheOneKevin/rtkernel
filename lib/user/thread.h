@@ -77,6 +77,11 @@ namespace user::thread {
    static inline std::string_view current_name() { return argv(0); }
 
    /**
+    * @brief Prints the stack trace of the current thread at the current PC.
+    */
+   void print_stack_trace();
+
+   /**
     * @brief Waits for the given direct child thread to exit. Behaviour is
     * undefined if the given ID is not a direct child.
     */
