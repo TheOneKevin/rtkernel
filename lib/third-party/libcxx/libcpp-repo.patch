@@ -1,3 +1,16 @@
+diff --git a/include/c++/__config.in b/include/c++/__config.in
+index 1de6dab..b354c02 100644
+--- a/include/c++/__config.in
++++ b/include/c++/__config.in
+@@ -1312,7 +1312,7 @@ _LIBCPP_FUNC_VIS extern "C" void __sanitizer_annotate_contiguous_container(
+ #endif
+ 
+ #if !defined(__cpp_coroutines) || __cpp_coroutines < 201703L
+-#define _LIBCPP_HAS_NO_COROUTINES
++// #define _LIBCPP_HAS_NO_COROUTINES
+ #endif
+ 
+ // FIXME: Correct this macro when either (A) a feature test macro for the
 diff --git a/include/c++/support/baremetal/__nop_locale_mgmt.h b/include/c++/support/baremetal/__nop_locale_mgmt.h
 index f33d389..d06faf3 100644
 --- a/include/c++/support/baremetal/__nop_locale_mgmt.h

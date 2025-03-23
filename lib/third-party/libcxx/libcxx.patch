@@ -1,3 +1,24 @@
+diff --git a/.patch_libcxx.patch_e22e5b131045a99e2673f1c34f343f28 b/.patch_libcxx.patch_e22e5b131045a99e2673f1c34f343f28
+new file mode 100644
+index 000000000..26485475a
+--- /dev/null
++++ b/.patch_libcxx.patch_e22e5b131045a99e2673f1c34f343f28
+@@ -0,0 +1 @@
++Patch applied on: /home/kevin/Documents/School/cs452-kernel/lib/third-party/libcxx/build.cmake
+\ No newline at end of file
+diff --git a/include/__config b/include/__config
+index 044cd0ceb..9af836b1b 100644
+--- a/include/__config
++++ b/include/__config
+@@ -1310,7 +1310,7 @@ _LIBCPP_FUNC_VIS extern "C" void __sanitizer_annotate_contiguous_container(
+ #endif
+ 
+ #if !defined(__cpp_coroutines) || __cpp_coroutines < 201703L
+-#define _LIBCPP_HAS_NO_COROUTINES
++// #define _LIBCPP_HAS_NO_COROUTINES
+ #endif
+ 
+ // FIXME: Correct this macro when either (A) a feature test macro for the
 diff --git a/include/cstddef b/include/cstddef
 index bd62d6db3..0baf2ad07 100644
 --- a/include/cstddef
@@ -11,6 +32,25 @@ index bd62d6db3..0baf2ad07 100644
  #include <__nullptr>
  
  _LIBCPP_BEGIN_NAMESPACE_STD
+diff --git a/include/experimental/__config b/include/experimental/__config
+index 375dc3743..9724b8a63 100644
+--- a/include/experimental/__config
++++ b/include/experimental/__config
+@@ -50,12 +50,12 @@
+     } } _LIBCPP_END_NAMESPACE_EXPERIMENTAL
+ 
+ #define _LIBCPP_BEGIN_NAMESPACE_EXPERIMENTAL_COROUTINES \
+-  _LIBCPP_BEGIN_NAMESPACE_EXPERIMENTAL inline namespace coroutines_v1 {
++_LIBCPP_BEGIN_NAMESPACE_STD inline namespace coroutines_v1 {
+ 
+ #define _LIBCPP_END_NAMESPACE_EXPERIMENTAL_COROUTINES \
+   } _LIBCPP_END_NAMESPACE_EXPERIMENTAL
+ 
+-#define _VSTD_CORO _VSTD_EXPERIMENTAL::coroutines_v1
++#define _VSTD_CORO _VSTD::coroutines_v1
+ 
+ #define _LIBCPP_BEGIN_NAMESPACE_EXPERIMENTAL_SIMD \
+     _LIBCPP_BEGIN_NAMESPACE_EXPERIMENTAL inline namespace parallelism_v2 {
 diff --git a/include/new b/include/new
 index 40d351e9b..c2079a610 100644
 --- a/include/new
