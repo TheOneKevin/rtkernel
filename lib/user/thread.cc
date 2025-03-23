@@ -93,20 +93,20 @@ static bool _walk_stack(user::internal::stackframe* fr, void* data) {
    auto sh = p->get_symbol_name(fr->pc);
    static char buffer[256];
    if (!sh) {
-      user::log("PC 0x%08llX: (unknown symbol)\r\n", fr->pc);
+      user::log("PC 0x%08lX: (unknown symbol)\r\n", fr->pc);
    } else {
       int status = 0;
       size_t name_length = strlen(sh);
       size_t demangled_length = 0;
       if (name_length > sizeof(buffer) - 1) {
-         user::log("PC 0x%08llX: %s (too long to demangle)\r\n", fr->pc, sh);
+         user::log("PC 0x%08lX: %s (too long to demangle)\r\n", fr->pc, sh);
       } else {
          auto name = __cxxabiv1::__cxa_demangle(sh, buffer, &demangled_length, &status);
          if (!status && demangled_length < sizeof(buffer)) {
             buffer[demangled_length] = 0;
-            user::log("PC 0x%08llX: %s\r\n", fr->pc, name);
+            user::log("PC 0x%08lX: %s\r\n", fr->pc, name);
          } else {
-            user::log("PC 0x%08llX: %s (failed to demangle)\r\n", fr->pc, sh);
+            user::log("PC 0x%08lX: %s (failed to demangle)\r\n", fr->pc, sh);
          }
       }
    }

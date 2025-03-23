@@ -231,7 +231,7 @@ public:
       auto func_hash = unpack<size_t>(stream);
       auto handler = handlers_.find(func_hash);
       if (handler == handlers_.end()) {
-         user::log("Handler for function %llX not found!\r\n", func_hash);
+         user::log("Handler for function %zX not found!\r\n", func_hash);
          throw rpc::server_error{"Handler for function not found!"};
       }
 
@@ -368,12 +368,12 @@ private:
       std::string name_str{name_str_v};
       // 2. Add the handler to the hashmap if it doesn't exist
       if (handlers_.find(func_hash) != handlers_.end()) {
-         user::log("Handler for function %s # %llX already exists!\r\n", name_str.c_str(),
+         user::log("Handler for function %s # %zX already exists!\r\n", name_str.c_str(),
                    func_hash);
          throw rpc::server_error{"Handler for function already exists"};
       }
       if (!name_str.starts_with("user::internal::")) {
-         user::log("%s # %llX\r\n", name_str.c_str(), func_hash);
+         user::log("%s # %zX\r\n", name_str.c_str(), func_hash);
       }
       // 3. Last sanity check before the _handler_wrapper<> is instantiated
       handlers_[func_hash] = std::pair<handler_t, bool>(_handler_wrapper<Deferred>, defer);

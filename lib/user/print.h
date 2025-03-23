@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cxx/format.h>
+#include <printf/printf.h>
 #include <user/thread.h>
 
 #include <cstdio>
@@ -11,7 +12,7 @@ namespace user {
       // Put character as a log (instead of stdout/err)
       extern "C" WEAK void putchar_log_(char c);
       // Redirect to the C library output
-      static void stdout_(char c, char**) {
+      static void stdout_(char c, void*) {
 #ifdef USE_BLOCKING_IO
          putchar_log_(c);
 #else
@@ -19,7 +20,7 @@ namespace user {
 #endif
       }
       // Redirect to the log stream
-      static void stdlog_(char c, char**) { putchar_log_(c); }
+      static void stdlog_(char c, void*) { putchar_log_(c); }
       // Print function name straight into the output stream for logging
       constexpr void print_fn_name(std::source_location const& loc) {
          enum class State { BEGIN, FOUND_SPACE, END };
@@ -41,16 +42,16 @@ namespace user {
             }
          }
          buf[j] = 0;
-         cxx::format<stdlog_>(nullptr, "\x1b[38;5;213m\e[1m%s\e[0m: ", buf);
+         fctprintf(internal::stdlog_, nullptr, "\x1b[38;5;213m\e[1m%s\e[0m: ", buf);
       }
    } // namespace internal
 
    [[maybe_unused]]
-   static int print(const char* fmt, ...) {
+   FORMAT_PRINTF(1, 2) static int print(const char* fmt, ...) {
+      int ret;
       va_list args;
       va_start(args, fmt);
-      int ret = -1;
-      ret = cxx::vformat<internal::stdout_>(nullptr, fmt, args);
+      ret = vfctprintf(internal::stdout_, nullptr, fmt, args);
       va_end(args);
       return ret;
    }
@@ -59,11 +60,11 @@ namespace user {
    template <typename... Ts>
    struct log {
       log(const char* format, Ts&&... ts,
-          const std::source_location& loc = std::source_location::current()) {
+          const std::source_location& loc = std::source_location::current()) FORMAT_PRINTF(2, 3) {
          const auto id = thread::get_tid();
-         cxx::format<internal::stdlog_>(nullptr, "\x1b[38;5;213m[%03d]\e[0m ", id);
+         fctprintf(internal::stdlog_, nullptr, "\x1b[38;5;213m[%03ld]\e[0m ", long(id));
          internal::print_fn_name(loc);
-         cxx::format<internal::stdlog_>(nullptr, format, std::forward<Ts>(ts)...);
+         fctprintf(internal::stdlog_, nullptr, format, std::forward<Ts>(ts)...);
       }
    };
 
