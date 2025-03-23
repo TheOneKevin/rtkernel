@@ -74,8 +74,15 @@ public:
     * Reserves all the edges from src -> dest, including all reverse paths
     * ending at a sensor.
     */
+   [[deprecated]]
    bool reserve_seg(uint8_t train, iterator src, iterator dest);
+   [[deprecated]]
    void release_seg(uint8_t train, iterator src, iterator dest);
+
+   // Try to push 1 segment
+   bool try_push_segment(uint8_t train, iterator src, iterator dest);
+   // Pop 1 segment
+   void pop_segment(uint8_t train);
 
 private:
    using Segments = std::unordered_set<track_edge const*>;
