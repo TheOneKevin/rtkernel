@@ -1,0 +1,5 @@
+getchlib==1.1.2
+Jinja2==3.1.6
+pipdeptree==2.25.1
+rich==13.9.4
+setuptools==59.6.0
