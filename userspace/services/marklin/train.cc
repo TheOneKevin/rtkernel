@@ -40,12 +40,12 @@ int Train::set_location(char name[3], int id) {
    user::log("%d %s %d\r\n", (int)state_.id, name, id);
    if (name[0] == 'E' && name[1] == 'N') {
       auto nit = TrackGraph::inst().get_boundary(id, false, 0).normalize();
-      state_.last_sensor = nit->it();
+      state_.last_sensor = nit.it();
    } else if (name[0] >= 'A' && name[0] <= 'E') {
       state_.last_sensor = TrackGraph::inst()
                                  .get_sensor(SensorId{.bank = name[0], .index = id}, 0)
                                  .normalize()
-                                 ->it();
+                                 .it();
    } else {
       user::log("warning: unknown location node\r\n");
       return -1;
@@ -54,6 +54,7 @@ int Train::set_location(char name[3], int id) {
 }
 
 void Train::notify_next_sensor_hit(tick_t when) {
+   using mm_per_tick = double;
    if (!state_.last_sensor) return;
    // Do speed calculations here. We have to be careful with the iterator ++
    // operator as it will modify the iterator.
@@ -61,23 +62,23 @@ void Train::notify_next_sensor_hit(tick_t when) {
    const auto last_sensor = it;
    const auto cur_sensor = ++it;
    const auto next_sensor = ++it;
-   const auto deltaX = last_sensor.distance_to(cur_sensor);
+   const mm_t deltaX = last_sensor.distance_to(cur_sensor);
    // Then, the velocity is in mm/tick
-   const auto deltaT = when - state_.last_sensor_time;
-   user::log("deltaX = %lld mm\r\n", deltaX);
-   user::log("deltaT = %lld ticks\r\n", deltaT);
-   if(us_t{deltaT} == 0_us) {
+   const tick_t deltaT = when - state_.last_sensor_time;
+   user::log("deltaX = %lld mm\r\n", int64_t(deltaX));
+   user::log("deltaT = %lld ticks\r\n", int64_t{deltaT});
+   if(deltaT == 0_ticks) {
       return;
    }
-   const auto last_velocity = int64_t(deltaX) / int64_t(us_t{deltaT});
+   const mm_per_tick last_velocity = double(deltaX) / double(deltaT);
    // And we can estimate the next arrival time
-   const auto arrival_error = int64_t(us_t{when}) - int64_t(state_.estimated_next_arrival);
-   us_t next_arrival = us_t{0};
+   const tick_t arrival_error = when - state_.estimated_next_arrival;
+   tick_t next_arrival = 0_ticks;
    if (next_sensor) {
       const auto next_deltaX = cur_sensor.distance_to(next_sensor);
-      const auto next_deltaT = int64_t(next_deltaX) / last_velocity;
-      const auto next_deltaT_abs = uint64_t(std::max(next_deltaT, 0L));
-      next_arrival = us_t{when} + us_t{next_deltaT_abs};
+      const auto next_deltaT = double(next_deltaX) / last_velocity;
+      const auto next_deltaT_abs = tick_t{uint64_t(std::abs(next_deltaT))};
+      next_arrival = when + next_deltaT_abs;
    }
    // Update the current state
    ++state_.last_sensor;
@@ -85,13 +86,12 @@ void Train::notify_next_sensor_hit(tick_t when) {
    state_.last_sensor_time = when;
    state_.last_arrival_time_error = arrival_error;
    state_.estimated_next_arrival = next_arrival;
-
    // Dump it
    dump();
 }
 
 void Train::dump() const {
-   user::log("id=%d sl=%d avg_v=%lld mm/tick est_t=%lld us e=%lld us id=%s\r\n", (int)state_.id,
+   user::log("id=%d sl=%d avg_v=%f mm/tick est_t=%lld us e=%lld us id=%s\r\n", (int)state_.id,
              state_.speed_level, state_.average_last_velocity, state_.estimated_next_arrival,
              state_.last_arrival_time_error, state_.last_sensor.name());
 }

@@ -19,7 +19,9 @@ public: // Public API functions here
    }
 
    /**
-    * @brief ...
+    * @brief Tell the train it's own location. This is required when the train
+    * is initially placed on the tracks. `name` is either `EN` for an entry
+    * node or one of `[A-E]` for sensors. The `id` is the numerical identifier.
     */
    int set_location(char name[3], int id);
 
@@ -105,11 +107,11 @@ private:
       uint8_t id;
       int speed_level;
       /// @brief Measured velocity of the last sensor-sensor segment
-      int64_t average_last_velocity;
+      double average_last_velocity;
       /// @brief Estimated arrival time of the next sensor
-      us_t estimated_next_arrival;
+      tick_t estimated_next_arrival;
       /// @brief Delta between the estimated arrival and actual arrival
-      int64_t last_arrival_time_error;
+      tick_t last_arrival_time_error;
       /// @brief Last sensor that was hit
       TrackGraph::iterator last_sensor;
       /// @brief Time the last sensor was hit

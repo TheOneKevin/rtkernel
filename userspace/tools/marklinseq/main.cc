@@ -50,14 +50,13 @@ static int l_train_init(lua_State* L) {
 
 static int l_train_locate(lua_State* L) {
    // Extract and sanity check the arguments
-   if (!lua_isinteger(L, 1)) {
-      return luaL_error(L, "Expected integer (train id) as 1st argument");
+   if (train_id == -1) {
+      return luaL_error(L, "Train must be initialized");
    }
-   if (!lua_isstring(L, 2)) {
-      return luaL_error(L, "Expected string (node name) as 2nd argument");
+   if (!lua_isstring(L, 1)) {
+      return luaL_error(L, "Expected string (node name) as 1st argument");
    }
-   int train_id = lua_tointeger(L, 1);
-   const char* loc = lua_tostring(L, 2);
+   const char* loc = lua_tostring(L, 1);
    const char* loc_start;
    char name[3];
    size_t loc_len = strlen(loc);
@@ -177,7 +176,7 @@ static int l_train_sequence(lua_State* L) {
    using Op = SequenceCommand::Op;
    using SequenceType = SequenceCommand::Type;
    // Extract and sanity check the arguments
-   if (train_id == 1) {
+   if (train_id == -1) {
       return luaL_error(L, "Train must be initialized");
    }
    if (!lua_isinteger(L, 1)) {
