@@ -25,6 +25,8 @@ set(UOPTLEVEL "-O3" CACHE STRING "Set optimization level. Valid options: -O0/1/2
 option(ENABLE_LTO "Enable inter-module optimization globally." ON)
 option(ENABLE_DEBUG "When off, defines NDEBUG. When on, emits debug symbols." OFF)
 option(ENABLE_UART3_DEBUG "When on, uses UART3 for debug output. Same port config as UART1." OFF)
+option(ENABLE_QEMU "Enable a special build with Qemu support" OFF)
+option(ENABLE_UART3_CTS "Enable CTS control flow support for UART3" ON)
 option(ENABLE_CLANG_OVERRIDE "When on, does not attempt to search for Clang version." OFF)
 
 # Global string options

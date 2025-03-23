@@ -7,8 +7,8 @@
 void s88_main() {
    user::rpc::client client{user::thread::get_parent_tid()};
    FILE* fp = fopen("/dev/ttyS3", "rw");
+   tick_t last_time = 0_ticks;
    while (true) {
-      // De-bounce
       std::putc(0xC0, fp); // Request a sensor reset
       std::putc(0x85, fp); // Send sensor data request
       std::fflush(fp);
@@ -35,11 +35,11 @@ void s88_main() {
       // If the sensor data is complete, then send it
       if (!error) {
          client.invoke<NotifySensorData>(sensor_data);
-      } else {
-         // user::log("S88 ERROR!\r\n");
-         // If there's an error, drain the rest of the buffer
-         // int res = 0xFF;
-         // while (res > 0) res = user::services::getc(fp, 10_ms);
       }
+      // If we're too fast, just delay a bit
+      if(last_time - time < 1_ticks) {
+         user::services::delay_until(time + 1_ticks);
+      }
+      last_time = time;
    }
 }
