@@ -99,6 +99,7 @@ if(ENABLE_QEMU)
    set(ENABLE_UART3_CTS OFF)
    opt_message("Compiling with QEMU support")
 else()
+   set(ENABLE_UART3_CTS ON)
    opt_message("Compiling with baremetal support")
 endif()
 

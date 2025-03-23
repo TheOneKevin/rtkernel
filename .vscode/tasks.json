@@ -12,6 +12,7 @@
          "osx": {
             "command": [
                "cmake . -B build",
+               "-DENABLE_QEMU=OFF",
                "-DENABLE_USER_LOGS=ON",
                "-DENABLE_KERNEL_O3=ON",
                "-DENABLE_DEBUG=ON",
