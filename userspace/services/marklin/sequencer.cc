@@ -34,7 +34,7 @@ bool SequenceCommand::run(tid_t handler, Sequencer& seq) {
          break;
       }
       case Op::WAIT_FOR_SENSOR: {
-         SensorId id{.bank = char(args & 0xFF), .index = int(args >> 8)};
+         SensorId id{.bank = char(args & 0xFF), .index = (unsigned char)(args >> 8)};
          client.invoke<seq::WaitForSensor>(id);
          break;
       }

@@ -2,9 +2,9 @@
 
 #include <experimental/coroutine>
 #include <optional>
-#include <stack>
 
 #include "corolib.h"
+#include "rpc_wrapper/interface.h"
 #include "rpc_wrapper/marklin.h"
 #include "track_graph.h"
 #include "user/syscalls.h"
@@ -16,17 +16,16 @@ class Train {
    using CoFunc = rpc_wrapper::marklin::_::SequenceCommand::CoFunc;
    using SerializedSequenceT = rpc_wrapper::marklin::_::SerializedSequenceT;
    using Sequencer = rpc_wrapper::marklin::_::Sequencer;
+   using NodeId = rpc_wrapper::marklin::NodeId;
 
 public: // Constructors, destructors and operators here
    Train(uint8_t id, FILE* marklin, tid_t sequencer);
 
 public: // Public API functions here
    /**
-    * @brief Tell the train it's own location. This is required when the train
-    * is initially placed on the tracks. `name` is either `EN` for an entry
-    * node or one of `[A-E]` for sensors. The `id` is the numerical identifier.
+    * @brief 
     */
-   int set_location(char name[3], int id);
+   int on_location_changed(NodeId);
 
    /**
     * @brief Gets the associated sequencer's TID
@@ -58,9 +57,10 @@ public: // Public API functions here
 
    /**
     * @brief Get the next segment `(start_pos, end_pos)` of the train along the
-    * route. Returns `std::nullopt` if this is the last segment.
+    * route such that the total length is at least `dX`. Returns `std::nullopt`
+    * if this is the last segment.
     */
-   std::optional<std::pair<TrackIt, TrackIt>> next_segment() const;
+   std::optional<std::pair<TrackIt, TrackIt>> next_segment(mm_t dX) const;
 
 public: // Train event handlers here
    /**
@@ -77,6 +77,16 @@ public: // Train event handlers here
     * @brief Called when the user wants to upload their own sequence.
     */
    void on_user_new_sequence(tid_t caller, SerializedSequenceT, bool blocking);
+
+   /**
+    * @brief Called when the user wants to suggest a new train state
+    */
+   void on_user_train_control(rpc_wrapper::marklin::_::TrainControl);
+
+   /**
+    * @brief Called when value of `are_switches_managed()` changes
+    */
+   void on_switch_mode_change();
 
 private: // Data structures here
    /**
@@ -107,10 +117,9 @@ private: // Data structures here
     * @brief Mutable state of the train. This is the state that can be changed
     * on-demand and dynamically.
     */
-   struct MutState {
+   struct RouteInfo {
+      /// @brief Current speed-level of the train
       int speed_level = -1;
-      /// @brief If present, the assigned terminal point of the train
-      std::optional<NormPos> terminal_pos = std::nullopt;
       /// @brief Current route of the train starting from `k_state_.last_sensor`
       TrackIt cur_route{};
    };
@@ -162,14 +171,14 @@ private: // Train's current internal state
    user::rpc::client sequencer_;
    bool is_sequencer_deferred_;
    KinematicState k_state_;
-   MutState cur_state_;
+   RouteInfo cur_state_;
    struct {
       EventRegistry events{};
       std::vector<TrainTask> tasks{};
    } coro_state_;
 
 private: // User's next requested states/commands are placed here
-   std::optional<MutState> next_req_state_;
+   std::optional<RouteInfo> next_req_state_;
    struct {
       bool present = false;
       bool blocking = false;

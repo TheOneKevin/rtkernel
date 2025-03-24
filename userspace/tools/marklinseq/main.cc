@@ -40,11 +40,9 @@ static int l_train_init(lua_State* L) {
    }
    // Return a nil value
    lua_pushnil(L);
-
-   // Ask the marklin master to initialize the train
+   // Store the ID as that will be the global context we use
    int id = lua_tointeger(L, 1);
    train_id = id;
-   marklin->invoke<rpc_wrapper::marklin::RegisterTrain>(id);
    return LUA_OK;
 }
 
@@ -82,9 +80,10 @@ static int l_train_locate(lua_State* L) {
          return luaL_error(L, "Node name incorrect");
       }
    }
-   int rc = marklin->invoke<rpc_wrapper::marklin::SetTrainLocation>(train_id, name[0], name[1], id);
+   int rc = marklin->invoke<rpc_wrapper::marklin::RegisterTrain>(
+         train_id, rpc_wrapper::marklin::NodeId{.str_id{name[0], name[1]}, .num_id = id});
    if (rc != 0) {
-      return luaL_error(L, "Failed to set train location");
+      return luaL_error(L, "Failed to register and set train location");
    }
    // Return a nil value
    lua_pushnil(L);
@@ -115,9 +114,9 @@ static int l_train_set_switch(lua_State* L) {
    lua_pushnil(L);
 
    // This is inefficient but it's a test script, so, whatever
-   auto st = marklin->invoke<rpc_wrapper::marklin::GetSwitchState>();
-   st.set_switch(idx, is_S ? SwitchType::STRAIGHT : SwitchType::CURVED);
-   marklin->invoke<rpc_wrapper::marklin::SetSwitchState>(st);
+   auto st = marklin->invoke<rpc_wrapper::marklin::QueryState>();
+   st.switches.set_switch(idx, is_S ? SwitchType::STRAIGHT : SwitchType::CURVED);
+   marklin->invoke<rpc_wrapper::marklin::ControlSwitches>(false, st.switches);
    return LUA_OK;
 }
 
@@ -213,7 +212,7 @@ static int l_train_sequence(lua_State* L) {
             return luaL_error(L, "WAIT_FOR_SENSOR invalid sensor bank");
          }
          auto sv = std::string_view{&sensor[1]};
-         int idx;
+         unsigned char idx;
          auto result = std::from_chars(sv.data(), sv.data() + sv.size(), idx);
          if (result.ec == std::errc::invalid_argument || idx < 1 || idx > 16) {
             return luaL_error(L, "WAIT_FOR_SENSOR invalid sensor index");
@@ -293,6 +292,9 @@ static void run_script(std::string& buf) {
          lua_setglobal(L, SequenceCommand::CoFunc_to_string(CoFunc(i), ""));
       }
    }
+
+   // Reset global state
+   train_id = -1;
 
    // Load (parse) the string
    if (luaL_loadbuffer(L, buf.c_str(), buf.length(), "User Input") != LUA_OK) {

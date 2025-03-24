@@ -36,8 +36,9 @@ static struct SensorState {
 static SwitchState switches{};
 static int seq_prio;
 static FILE* marklin_fp;
-SensorRecording sensor_data{};
-bool enable_sensor_recording = false;
+static SensorRecording sensor_data{};
+static bool enable_sensor_recording = false;
+static bool switches_managed = true;
 
 //===----------------------------------------------------------------------===//
 // Private helper functions
@@ -113,7 +114,7 @@ void NotifySensorData(RawSensorData raw) {
       // For each rising edge...
       for (int i = 0; i < 16; i++) {
          if (!(rising_edge & (1 << i))) continue;
-         SensorId id{.bank = (char)((char)bank + 'A'), .index = 16 - i};
+         SensorId id{.bank = (char)((char)bank + 'A'), .index = (unsigned char)(16 - i)};
          user::log("Sensor tripped: %c%d\r\n", id.bank, id.index);
          // Record the trigger time
          auto& sensor = sensors.states[bank][id.index - 1];
@@ -151,32 +152,24 @@ static void Defer_ReplaceSequenceAndWait(SerializedSequenceT seq) {
    get_train_by_id(train_id).on_user_new_sequence(caller, std::move(seq), true);
 }
 
-void rpc_pub::RegisterTrain(int train) {
-   if (map_id2train.find(train) != map_id2train.end()) {
+int rpc_pub::RegisterTrain(int train, NodeId node) {
+   if (map_id2train.find(train) == map_id2train.end()) {
+      // Start a sequencer thread
+      thread::args args{};
+      args.putarg("sequencer");
+      auto id = thread::create(seq_prio, thread::current_name(), args);
+      // Create the train structure
+      map_id2train.emplace(train, std::forward<Train>(Train(train, marklin_fp, id)));
+      map_seq2train[id] = train;
+      // Send the Marklin GO command
+      std::putc(0x60, marklin_fp);
+      std::fflush(marklin_fp);
+      user::log("Registering the train ID %d tid = %d\r\n", train, (int)id);
+   } else {
       user::log("Warning: Already registered train id=%d\r\n", train);
-      return;
    }
-   // Start a sequencer thread
-   thread::args args{};
-   args.putarg("sequencer");
-   auto id = thread::create(seq_prio, thread::current_name(), args);
-   // Create the train structure
-   map_id2train.emplace(train, std::forward<Train>(Train(train, marklin_fp, id)));
-   map_seq2train[id] = train;
-   // Send the Marklin GO command
-   std::putc(0x60, marklin_fp);
-   std::fflush(marklin_fp);
-   user::log("Registering the train ID %d tid = %d\r\n", train, (int)id);
-}
-
-SwitchState rpc_pub::GetSwitchState() {
-   // Just return what our switches are set to right now
-   return switches;
-}
-
-void rpc_pub::SetSwitchState(SwitchState new_state) {
-   // Just update for now
-   update_switches(new_state, false);
+   // Now set the train's location
+   return map_id2train.find(train)->second.on_location_changed(node);
 }
 
 void rpc_pub::StartRecordingSensors() {
@@ -195,16 +188,33 @@ SensorRecording::Packet rpc_pub::DumpSensorRecording(int page) {
    return sensor_data.serialize(page);
 }
 
-int rpc_pub::SetTrainLocation(int train, char t1, char t2, int id) {
-   auto t = map_id2train.find(train);
-   if (t == map_id2train.end()) return -1;
-   char type[3] = {t1, t2, 0};
-   return t->second.set_location(type, id);
+GlobalState rpc_pub::QueryState() {
+   // ...
+   return GlobalState{.switches = switches};
+}
+
+void rpc_pub::ControlTrain(TrainControl ctl) {
+   int train_id = ctl.cmd.train_id;
+   get_train_by_id(train_id).on_user_train_control(ctl);
+}
+
+void rpc_pub::ControlSwitches(bool managed, SwitchState new_state) {
+   // If it is not managed, then let the trains know and forcibly set the
+   // switch states. This may be dangerous.
+   if (managed != switches_managed) {
+      switches_managed = managed;
+      for (auto& [k, v] : map_id2train) v.on_switch_mode_change();
+   }
+   if (!managed) {
+      update_switches(new_state, false);
+   }
 }
 
 //===----------------------------------------------------------------------===//
 // Main server thread
 //===----------------------------------------------------------------------===//
+
+bool are_switches_managed() { return switches_managed; }
 
 void marklin_master_main(int child_prio) {
    seq_prio = child_prio;
@@ -233,13 +243,13 @@ void marklin_master_main(int child_prio) {
    // Register the public functions
    rpc::server().add_handler<rpc_pub::ReplaceSequence>();
    rpc::server().add_handler<rpc_pub::RegisterTrain>();
-   rpc::server().add_handler<rpc_pub::SetSwitchState>();
-   rpc::server().add_handler<rpc_pub::GetSwitchState>();
    rpc::server().add_deferred<rpc_pub::ReplaceSequenceAndWait, Defer_ReplaceSequenceAndWait>();
    rpc::server().add_handler<rpc_pub::StartRecordingSensors>();
    rpc::server().add_handler<rpc_pub::StopRecordingSensors>();
    rpc::server().add_handler<rpc_pub::DumpSensorRecording>();
-   rpc::server().add_handler<rpc_pub::SetTrainLocation>();
+   rpc::server().add_handler<rpc_pub::QueryState>();
+   rpc::server().add_handler<rpc_pub::ControlTrain>();
+   rpc::server().add_handler<rpc_pub::ControlSwitches>();
 
    // Make self visible
    user::services::register_as("/dev/marklin");

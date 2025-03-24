@@ -67,7 +67,8 @@ TrainTask Train::coro_move_one_segment() {
    }
 
    // Grab the next segment and see if this is the last segment
-   const auto next_seg = next_segment();
+   const auto next_dX = compute_stop_distance(v0);
+   const auto next_seg = next_segment(next_dX);
    if (next_seg == std::nullopt) {
       // TODO: exact stopping
       // This is the last segment, so stop the train and wait for user input

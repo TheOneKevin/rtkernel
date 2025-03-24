@@ -14,14 +14,14 @@ void TrainTask::promise_type::unhandled_exception() {
 }
 
 void EventAwaitable::await_suspend(std::coroutine_handle<> h) {
-   user::log("Suspended coroutine %p by event %s\r\n", h.address(),
+   user::log("Suspended [%p] on event %s\r\n", h.address(),
              TrainEvent_to_string(event_, "UNKNOWN"));
    reg_.coros_[(int)event_].push_back(h);
 }
 
 void EventRegistry::notify(TrainEvent event_id) {
    for (auto& handle : coros_[(int)event_id]) {
-      user::log("Resuming coroutine %p by event %s\r\n", handle.address(),
+      user::log("Resuming [%p] by event %s\r\n", handle.address(),
              TrainEvent_to_string(event_id, "UNKNOWN"));
       handle.resume();
    }

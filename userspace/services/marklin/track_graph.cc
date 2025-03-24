@@ -504,7 +504,7 @@ std::optional<SensorId> TrackGraph::iterator::to_sensor() const {
 
    char bank = cur_->num / 16 + 'A';
    int index = cur_->num % 16 + 1;
-   return SensorId{bank, index};
+   return SensorId{bank, (unsigned char)index};
 }
 
 //===----------------------------------------------------------------------===//
@@ -641,7 +641,7 @@ std::optional<TrackGraph::NormPos> TrackGraph::NormPos::add_offset(mm_t offset) 
          if (new_offset < 0) return std::nullopt;
          break;
       }
-      
+
       new_node = get_prev_node(curr_node, sw_state_);
       assert(new_node && "nullptr prev for a non-enter node");
       mm_t dist = dist_between(new_node, curr_node, sw_state_);

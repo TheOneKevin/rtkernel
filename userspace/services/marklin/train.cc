@@ -20,6 +20,8 @@ using SequenceCommand = rpc_wrapper::marklin::_::SequenceCommand;
 using CoFunc = rpc_wrapper::marklin::_::SequenceCommand::CoFunc;
 using SerializedSequenceT = rpc_wrapper::marklin::_::SerializedSequenceT;
 using Sequencer = rpc_wrapper::marklin::_::Sequencer;
+using rpc_wrapper::marklin::NodeId;
+using rpc_wrapper::marklin::_::TrainControl;
 
 //===----------------------------------------------------------------------===//
 // Train public API functions
@@ -36,21 +38,6 @@ Train::Train(uint8_t id, FILE* marklin, tid_t sequencer)
         next_req_state_{std::nullopt},
         user_seq_{} {
    set_train_speed(0);
-}
-
-int Train::set_location(char name[3], int id) {
-   user::log("%d %s %d\r\n", (int)id_, name, id);
-   if (name[0] == 'E' && name[1] == 'N') {
-      auto nit = TrackGraph::inst().get_boundary(id, false, 0).normalize();
-      k_state_.last_sensor = nit.it();
-   } else if (name[0] >= 'A' && name[0] <= 'E') {
-      SensorId x{.bank = name[0], .index = id};
-      k_state_.last_sensor = TrackGraph::inst().get_sensor(x, 0).normalize().it();
-   } else {
-      user::log("warning: unknown location node\r\n");
-      return -1;
-   }
-   return 0;
 }
 
 void Train::set_train_speed(unsigned speed) {
@@ -94,11 +81,11 @@ void Train::dump() const {
 }
 
 std::pair<TrackIt, TrackIt> Train::cur_segment() const {
-   // TODO
+   // TODO(kevin): Segment tracking logic
 }
 
-std::optional<std::pair<TrackIt, TrackIt>> Train::next_segment() const {
-   // TODO
+std::optional<std::pair<TrackIt, TrackIt>> Train::next_segment(mm_t dX) const {
+   // TODO(kevin): Segment tracking logic
    return std::nullopt;
 }
 
@@ -140,7 +127,6 @@ void Train::on_next_sensor_hit(tick_t when) {
 }
 
 void Train::on_coro_command(SequenceCommand::Op op, CoFunc fn_id) {
-   // FIXME(kevin): Carefully consider the lifetime of the coroutines
    // Resume all coroutines waiting on us
    is_sequencer_deferred_ = true;
    switch (op) {
@@ -181,11 +167,56 @@ void Train::on_user_new_sequence(tid_t caller, SerializedSequenceT buf, bool blo
    coro_state_.events.notify(TrainEvent::USER_NEW_SEQUENCE);
 }
 
+void Train::on_user_train_control(TrainControl ctl) {
+   RouteInfo ri{};
+   if(next_req_state_) ri = next_req_state_.value();
+   if(ctl.cmd.set_speed_level) {
+      // TODO(kevin): New speed level
+      auto new_speed = ctl.new_speed_level;
+   }
+   if(ctl.cmd.set_destination) {
+      // TODO(frank): New route calculation
+      auto new_dest = ctl.new_destination;
+      // For example,
+      ri.cur_route = TrackIt();
+      // Note the cur_route must start at the cur_state_.last_sensor
+   }
+}
+
+int Train::on_location_changed(NodeId node) {
+   char* name = node.str_id;
+   int id = node.num_id;
+   user::log("%d %c%c%d\r\n", (int)id_, name[0], name[1], id);
+   TrackIt it;
+   if (name[0] == 'E' && name[1] == 'N') {
+      it = TrackGraph::inst().get_boundary(id, false, 0).normalize().it();
+   } else if (name[0] >= 'A' && name[0] <= 'E') {
+      SensorId x{.bank = name[0], .index = (unsigned char)id};
+      it = TrackGraph::inst().get_sensor(x, 0).normalize().it();
+   } else {
+      user::log("warning: unknown location node\r\n");
+      return -1;
+   }
+   // Forcibly reset the train's route and position tracking
+   k_state_.last_sensor = it;
+   cur_state_.cur_route = it;
+   return 0;
+}
+
+void Train::on_switch_mode_change() {
+   // Clear the route of the train
+   next_req_state_ = RouteInfo {
+      .speed_level = -1,
+      .cur_route = k_state_.last_sensor
+   };
+}
+
 //===----------------------------------------------------------------------===//
 // Train kinematic modelling
 //===----------------------------------------------------------------------===//
 
 mm_t Train::compute_stop_distance(double v0) const {
+   // TODO(kevin): Adjust this alpha value here
    const double alpha = 0.5;
    const double dX = v0 * v0 * alpha;
    return mm_t{int64_t(dX)};
@@ -193,11 +224,12 @@ mm_t Train::compute_stop_distance(double v0) const {
 
 std::optional<NormPos> Train::compute_stop_point(NormPos stop, double v0) const {
    const mm_t dX = compute_stop_distance(v0);
-   // FIXME(kevin): Wait for frank to fix this
+   // TODO(frank): Offset stop by -dX
    return std::nullopt;
 }
 
 std::optional<NormPos> Train::compute_stop_point(TrackIt stop, double v0) const {
+   // TODO(frank): Special-case of compute_stop_point(NormPos, double)
    return std::nullopt;
 }
 
@@ -245,7 +277,7 @@ void Train::internal_gc_coro() {
       } else if (handle.done()) {
          destroy = true;
       }
-      if(destroy) {
+      if (destroy) {
          user::log("Destroying coroutine [%p]\r\n", handle.address());
          handle.destroy();
       }

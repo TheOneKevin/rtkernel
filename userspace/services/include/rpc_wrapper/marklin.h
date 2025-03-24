@@ -14,13 +14,23 @@ namespace rpc_wrapper::marklin::_ {
    /**
     * @brief Describes exactly 1 specific sensor on the track
     */
-   struct SensorId {
+   struct PACKED SensorId {
       char bank;
-      int index;
+      unsigned char index;
       bool operator==(SensorId const& other) const {
          return other.bank == bank && other.index == index;
       }
       bool operator!=(SensorId const& other) const { return !(other == *this); }
+   };
+
+   /**
+    * @brief
+    * Represents a node on the track graph. `str_id` is either `EN` for an entry
+    * node or one of `[A-E]` for sensors and `num_id` is the numerical identifier.
+    */
+   struct PACKED NodeId {
+      char str_id[2];
+      int num_id;
    };
 
    /// @brief The buffer type to pack the sequence
@@ -33,10 +43,7 @@ namespace rpc_wrapper::marklin::_ {
    class SequenceCommand final {
       friend class Sequencer;
 
-      //===----------------------------------------------------------------===//
-      // Enum definitions
-      //===----------------------------------------------------------------===//
-   public:
+   public: // Enum definitions here
 #define CO_CALL_LIST_MACRO(F) F(MoveOneSegment) F(WaitForSequence)
       DECLARE_ENUM(CoFunc, CO_CALL_LIST_MACRO, uint8_t)
       DECLARE_STRING_TABLE(CoFunc, co_func_names, CO_CALL_LIST_MACRO)
@@ -52,10 +59,7 @@ namespace rpc_wrapper::marklin::_ {
       DECLARE_STRING_TABLE(Op, op_names, SEQUENCE_COMMAND_LIST_MACRO);
 #undef SEQUENCE_COMMAND_LIST_MACRO
 
-      //===----------------------------------------------------------------===//
-      // Public static constructors
-      //===----------------------------------------------------------------===//
-   public:
+   public: // Public static constructors here
       static constexpr SequenceCommand WAIT_FOR_SENSOR(SensorId id) {
          uint64_t args = 0;
          args |= uint8_t(id.bank);
@@ -74,10 +78,7 @@ namespace rpc_wrapper::marklin::_ {
       static constexpr SequenceCommand CO_RESUME() { return SequenceCommand(Op::CO_RESUME, 0); }
       static constexpr SequenceCommand NOP() { return SequenceCommand(Op::NOP, 0); }
 
-      //===----------------------------------------------------------------===//
-      // Public methods
-      //===----------------------------------------------------------------===//
-   public:
+   public: // Public methods here
       void deserialize(uint64_t pack) { pack_ = pack; }
       constexpr uint64_t serialize() const { return pack_; }
       void dump(char* buf, size_t bufsz) const;
@@ -86,10 +87,7 @@ namespace rpc_wrapper::marklin::_ {
          return type() == Op::CO_CALL || type() == Op::CO_RESUME;
       }
 
-      //===----------------------------------------------------------------===//
-      // Private members
-      //===----------------------------------------------------------------===//
-   private:
+   private: // Private members here
       constexpr SequenceCommand() = default;
 
       /// @brief Constructor that will automatically bit-pack `type` and `args`
@@ -158,6 +156,11 @@ namespace rpc_wrapper::marklin::_ {
       int pc_;
    };
 
+   /**
+    * @brief
+    * A single 32-bit value representing the switch states of the entire track.
+    * Contains helper functions to manipulate the bit fields.
+    */
    struct SwitchState {
    public:
       enum class Type { CURVED, STRAIGHT };
@@ -197,6 +200,11 @@ namespace rpc_wrapper::marklin::_ {
       uint32_t value_;
    };
 
+   /**
+    * @brief
+    * Dynamically sizable RPC-serializable data structure for recording
+    * sensor telemetry.
+    */
    struct SensorRecording {
       using Packet = user::rpc::MessageBuffer<256>;
       static constexpr int EventsPerPage = 30;
@@ -236,5 +244,53 @@ namespace rpc_wrapper::marklin::_ {
          return p;
       }
    };
+
+   /**
+    * @brief Data returned when querying train telemetry.
+    */
+   struct PACKED TrainStatus {
+      char id;
+      /// @brief { last, cur, next } sensors to hit. Zero bank/index to indicate
+      /// a null value.
+      SensorId hit_sensors[3];
+      /// @brief The train's last reported speed in 100 * mm/tick
+      int64_t last_speed;
+      /// @brief The train's arrival error in ticks
+      tick_t arrival_error;
+      /// @brief Per-bank bitmask of the train's reserved sensors (even indices only)
+      char reserved_sensors[5];
+   };
+
+   /**
+    * @brief Global telemetry, including track segment residency.
+    */
+   struct PACKED GlobalState {
+      TrainStatus trains[5];
+      SwitchState switches;
+   };
+   static_assert(sizeof(GlobalState) < 240);
+
+   /**
+    * @brief Control structure to update train states.
+    */
+   struct PACKED TrainControl {
+      struct PACKED Command {
+         uint32_t set_speed_level : 1;
+         uint32_t set_destination : 1;
+         uint8_t train_id : 8;
+         uint32_t padding : 22;
+      };
+      static_assert(sizeof(Command) == 4);
+
+      Command cmd;
+      union {
+         uint8_t new_speed_level;
+         struct {
+            SensorId where;
+            int16_t offset_mm;
+         } new_destination;
+      };
+   };
+   static_assert(sizeof(TrainControl) == 8);
 
 } // namespace rpc_wrapper::marklin::_

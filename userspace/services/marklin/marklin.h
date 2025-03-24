@@ -13,9 +13,13 @@ struct RawSensorData {
    uint16_t data[5 /* bank */];
 };
 
+/**
+ * @brief Ensures that an `optional<T>` has a value, otherwise throw an error
+ * and show the error message `message`.
+ */
 template <typename T>
 static void ensure_value(std::optional<T> const& opt, const char* message) {
-   if (opt.has_value()) {
+   if (!opt) {
       throw std::runtime_error{message};
    }
 }
@@ -55,6 +59,11 @@ namespace seq {
  * @brief RPC to notify master of new sensor data
  */
 void NotifySensorData(RawSensorData);
+
+/**
+ * @brief Global query for if switch states are managed
+ */
+bool are_switches_managed();
 
 void s88_main();
 void sequencer_main();
