@@ -68,6 +68,8 @@ static void tryRunExec(std::vector<std::string> const& parts) {
       int priority = 10; // Default priority
       auto id = user::thread::create(priority, exec_path.c_str());
       user::thread::wait_for(id);
+      printf("\e[?25h");
+      fflush(stdout);
    }
 }
 
