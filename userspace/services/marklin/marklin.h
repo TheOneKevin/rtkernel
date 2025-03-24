@@ -1,11 +1,24 @@
 #pragma once
 
+#include <stdexcept>
+
 #include "rpc_wrapper/marklin.h"
 
+/**
+ * @brief Struct of all the sensors reported and the time they're reported.
+ * No processing (i.e, edge detection/filtering) is performed.
+ */
 struct RawSensorData {
    tick_t time;
    uint16_t data[5 /* bank */];
 };
+
+template <typename T>
+static void ensure_value(std::optional<T> const& opt, const char* message) {
+   if (opt.has_value()) {
+      throw std::runtime_error{message};
+   }
+}
 
 /**
  * @brief Namespace of sequencer command RPC handlers
@@ -24,24 +37,17 @@ namespace seq {
 
    /**
     * @brief
-    * Request a new sequence of the given type. The master will block until the
-    * new sequence is ready.
+    * ...
     *
     * @return SerializedSequenceT
     */
-   SerializedSequenceT GetNewSequence(SequenceCommand::Type);
+   SerializedSequenceT CoroNotify(SequenceCommand::Op, SequenceCommand::CoFunc);
 
    /**
     * @brief
     * Blocks the caller until the specific sensor is tripped.
     */
    void WaitForSensor(SensorId);
-
-   /**
-    * @brief 
-    * Unblocks all callers waiting for this command to execute.
-    */
-   void NotifyFinish();
 
 } // namespace seq
 

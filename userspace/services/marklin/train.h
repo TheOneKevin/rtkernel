@@ -7,17 +7,18 @@
 
 class Train {
    using NormPos = TrackGraph::NormPos;
-   using SequenceType = rpc_wrapper::marklin::_::SequenceCommand::Type;
+   using TrackIt = TrackGraph::iterator;
+   using SequenceCommand = rpc_wrapper::marklin::_::SequenceCommand;
+   using CoFunc = rpc_wrapper::marklin::_::SequenceCommand::CoFunc;
    using SerializedSequenceT = rpc_wrapper::marklin::_::SerializedSequenceT;
+   using Sequencer = rpc_wrapper::marklin::_::Sequencer;
+   struct SequenceAwaitable;
+   struct CoroReturn;
+
+public: // Constructors, destructors and operators here
+   Train(uint8_t id, FILE* marklin, tid_t sequencer);
 
 public: // Public API functions here
-   Train() : sequencer_{tid_t::INVALID} {}
-   Train(int id, FILE* marklin, tid_t sequencer)
-         : marklin_{marklin}, state_{}, sequencer_{sequencer}, next_seq_type_{std::nullopt} {
-      state_.id = id;
-      set_train_speed(0);
-   }
-
    /**
     * @brief Tell the train it's own location. This is required when the train
     * is initially placed on the tracks. `name` is either `EN` for an entry
@@ -38,36 +39,73 @@ public: // Public API functions here
    void set_train_speed(unsigned speed);
 
    /**
-    * @brief Called when the train triggers the next sensor.
+    * @brief Coroutine call to upload a sequence. Will block the caller coro
+    * until the sequencer runs a terminal instruction (i.e., `CO_*` opcodes).
     */
-   void notify_next_sensor_hit(tick_t when);
-
-   /**
-    * @brief Uploads a sequence of the given type to the train. Will check if
-    * `next_seq_type_` is compatible with the sequence. This is a reply to the
-    * `seq::GetNewSequence` RPC call.
-    */
-   void upload_sequence(SequenceType, SerializedSequenceT);
-
-   /**
-    * @brief Called by the sequencer when the GET_NEW_SEQUENCE instruction is
-    * executed. If the call blocks, the sequence request will be put into
-    * `next_seq_type_` (can only wait for 1 sequence at a time).
-    */
-   void get_new_sequence(SequenceType);
+   SequenceAwaitable upload(Sequencer&);
 
    /**
     * @brief Dumps the current internal state of the train into the terminal
     */
    void dump() const;
 
+   /**
+    * @brief Get the current segment `(start_pos, end_pos)` of the train.
+    */
+   std::pair<TrackIt, TrackIt> cur_segment() const;
+
+   /**
+    * @brief Get the next segment `(start_pos, end_pos)` of the train along the
+    * route. Returns `std::nullopt` if this is the last segment.
+    */
+   std::optional<std::pair<TrackIt, TrackIt>> next_segment() const;
+
+public: // Train event handlers here
+   /**
+    * @brief Called when the train triggers the next sensor.
+    */
+   void on_next_sensor_hit(tick_t when);
+
+   /**
+    * @brief Called when the sequencer executes one of the CO_* opcodes.
+    */
+   void on_coro_command(SequenceCommand::Op, CoFunc);
+
 private: // Data structures here
    /**
-    * @brief A position on the track the sequencer can understand
+    * @brief A position on the track written as a temporal corrdinate.
     */
-   struct SeqPos {
+   struct TemporalPos {
       SensorId sensor;
       tick_t delay;
+   };
+
+   /**
+    * @brief Kinematic state of the train
+    */
+   struct KinematicState {
+      /// @brief Measured velocity of the last sensor-sensor segment
+      double average_last_velocity = 0.0;
+      /// @brief Estimated arrival time of the next sensor
+      tick_t estimated_next_arrival = 0_ticks;
+      /// @brief Delta between the estimated arrival and actual arrival
+      tick_t last_arrival_time_error = 0_ticks;
+      /// @brief Last sensor that was hit
+      TrackIt last_sensor{};
+      /// @brief Time the last sensor was hit
+      tick_t last_sensor_time = 0_ticks;
+   };
+
+   /**
+    * @brief Mutable state of the train. This is the state that can be changed
+    * on-demand and dynamically.
+    */
+   struct MutState {
+      int speed_level = -1;
+      /// @brief If present, the assigned terminal point of the train
+      std::optional<NormPos> terminal_pos = std::nullopt;
+      /// @brief Current route of the train starting from `k_state_.last_sensor`
+      TrackIt cur_route{};
    };
 
 private: // Train kinematic modelling here
@@ -76,51 +114,40 @@ private: // Train kinematic modelling here
     * `speed = 0` command, returns the distance the train will continue to
     * move until it's real velocity is zero.
     */
-   mm_t compute_stop_distance(int64_t v0) const;
+   mm_t compute_stop_distance(double v0) const;
 
    /**
     * @brief Given a point and a (persumed) constant velocity of the train,
     * return the earliest point the train must issue `speed = 0` such that
     * the train stops before the `stop` point. See also `compute_stop_distance`.
-    * 
+    *
     * If the point cannot be normalized (expressed as sensor + positive offset),
-    * then `std::nullopt` is returned.
+    * or if the point is after `stop`, then `std::nullopt` is returned.
     */
-   std::optional<NormPos> compute_stop_point(NormPos stop, int64_t v0) const;
+   std::optional<NormPos> compute_stop_point(NormPos stop, double v0) const;
+
+   /**
+    * @brief See `compute_stop_point(NormPos, double)`.
+    */
+   std::optional<NormPos> compute_stop_point(TrackIt stop, double v0) const;
 
    /**
     * @brief Given a normalized position (sensor + positive offset), return a
-    * sequencer position (sensor + delay) assuming the train travels at a
+    * temporal position (sensor + delay) assuming the train travels at a
     * constant velocity `v0`.
     */
-   SeqPos compute_seq_pos(NormPos, int64_t v0) const;
+   TemporalPos compute_seq_pos(NormPos, double v0) const;
 
-private: // Sequence generating functions here
-   void get_stop_sequence();
-   void get_try_reserve_sequence();
-   void get_route_sequence();
+private: // Coroutines go here
+   CoroReturn coro_wait_for_sequence();
+   CoroReturn coro_move_one_segment();
 
 private:
-   FILE* marklin_;
-   /// @brief Properties of the train travelling
-   struct State {
-      uint8_t id;
-      int speed_level;
-      /// @brief Measured velocity of the last sensor-sensor segment
-      double average_last_velocity;
-      /// @brief Estimated arrival time of the next sensor
-      tick_t estimated_next_arrival;
-      /// @brief Delta between the estimated arrival and actual arrival
-      tick_t last_arrival_time_error;
-      /// @brief Last sensor that was hit
-      TrackGraph::iterator last_sensor;
-      /// @brief Time the last sensor was hit
-      tick_t last_sensor_time;
-   } state_;
-   /// @brief If present, the assigned terminal point of the train
-   std::optional<NormPos> terminal_pos_;
-   /// @brief The sequencer client associated with this train
+   const uint8_t id_;
+   FILE* const marklin_;
    user::rpc::client sequencer_;
-   /// @brief If occupied, the type of sequence the sequencer is waiting for
-   std::optional<SequenceType> next_seq_type_;
+   bool is_sequencer_deferred_;
+   KinematicState k_state_;
+   MutState cur_state_;
+   std::optional<MutState> next_req_state_;
 };

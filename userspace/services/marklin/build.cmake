@@ -1,11 +1,9 @@
+file(GLOB MARKLIND_SOURCE_FILES
+   "${CMAKE_CURRENT_LIST_DIR}/*.cc"
+)
+
 add_user_program(
    sbin/marklind
-   FILES
-   "${CMAKE_CURRENT_LIST_DIR}/main.cc"
-   "${CMAKE_CURRENT_LIST_DIR}/marklin.cc"
-   "${CMAKE_CURRENT_LIST_DIR}/s88_poll.cc"
-   "${CMAKE_CURRENT_LIST_DIR}/sequencer.cc"
-   "${CMAKE_CURRENT_LIST_DIR}/track_graph.cc"
-   "${CMAKE_CURRENT_LIST_DIR}/train.cc"
+   FILES ${MARKLIND_SOURCE_FILES}
    SYSTEM_COMPONENT
 )

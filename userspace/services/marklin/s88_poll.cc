@@ -37,9 +37,10 @@ void s88_main() {
          client.invoke<NotifySensorData>(sensor_data);
       }
       // If we're too fast, just delay a bit
-      if(last_time - time < 1_ticks) {
-         user::services::delay_until(time + 1_ticks);
-      }
+      // if(last_time - time < 1_ticks) {
+      //    user::services::delay_until(time + 1_ticks);
+      // }
+      user::services::delay(1_ticks);
       last_time = time;
    }
 }
