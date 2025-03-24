@@ -630,9 +630,7 @@ std::optional<TrackGraph::NormPos> TrackGraph::NormPos::add_offset(mm_t offset) 
       new_node = get_next_node(curr_node, sw_state_);
       assert(new_node && "nullptr next for a non-exit node");
       mm_t dist = dist_between(curr_node, new_node, sw_state_);
-      if (dist < 0) {
-         return std::nullopt;
-      }
+      assert(dist >= 0 && "???need to check get_next_node or dist_between???");
 
       new_offset = new_offset - dist;
       curr_node = new_node;
@@ -647,9 +645,7 @@ std::optional<TrackGraph::NormPos> TrackGraph::NormPos::add_offset(mm_t offset) 
       new_node = get_prev_node(curr_node, sw_state_);
       assert(new_node && "nullptr prev for a non-enter node");
       mm_t dist = dist_between(new_node, curr_node, sw_state_);
-      if (dist < 0) {
-         return std::nullopt;
-      }
+      assert(dist >= 0 && "???need to check get_prev_node or dist_between???");
 
       new_offset = new_offset + dist;
       curr_node = new_node;
