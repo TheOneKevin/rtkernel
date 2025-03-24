@@ -5,11 +5,11 @@
 #include <stdexcept>
 #include <unordered_map>
 
-#include "corolib.h" // IWYU pragma: keep
 #include "marklin.h"
 #include "rpc_wrapper/interface.h"
 #include "rpc_wrapper/marklin.h"
 #include "train.h"
+#include "user/rpc.h"
 
 using namespace user;
 namespace rpc_pub = rpc_wrapper::marklin;
@@ -65,7 +65,7 @@ static void update_switches(SwitchState new_state, bool force) {
 
 static Train& get_train_by_id(uint8_t id) {
    auto it = map_id2train.find(id);
-   if(it == map_id2train.end()) {
+   if (it == map_id2train.end()) {
       throw std::runtime_error{"Tried to grab non-existent train"};
    }
    return it->second;
@@ -139,19 +139,21 @@ void NotifySensorData(RawSensorData raw) {
 //===----------------------------------------------------------------------===//
 
 void rpc_pub::ReplaceSequence(SerializedSequenceT seq) {
-   int train = seq.metadata().channel;
-   // TODO:
+   const auto caller = rpc::server().sender_tid();
+   const int train_id = seq.metadata().channel;
+   get_train_by_id(train_id).on_user_new_sequence(caller, std::move(seq), false);
 }
 
 static void Defer_ReplaceSequenceAndWait(SerializedSequenceT seq) {
-   int train_id = seq.metadata().channel;
+   const auto caller = rpc::server().sender_tid();
+   const int train_id = seq.metadata().channel;
    auto& train = get_train_by_id(train_id);
-   // TODO:
+   get_train_by_id(train_id).on_user_new_sequence(caller, std::move(seq), true);
 }
 
 void rpc_pub::RegisterTrain(int train) {
    if (map_id2train.find(train) != map_id2train.end()) {
-      user::log("Already registered train id=%d\r\n", train);
+      user::log("Warning: Already registered train id=%d\r\n", train);
       return;
    }
    // Start a sequencer thread

@@ -136,9 +136,6 @@ static int l_train_end_sequence(lua_State* L) {
    } else if (!lua_isnoneornil(L, 1)) {
       return luaL_error(L, "Expected bool or nil as 1st argument");
    }
-   if (should_block) {
-      seq.add(SequenceCommand::NOTIFY_FINISH());
-   }
    seq.serialize(train_id, buf);
    buf.metadata().channel = train_id;
    if (should_block) {
@@ -174,7 +171,7 @@ static int l_train_dump_sensors(lua_State* L) {
 
 static int l_train_sequence(lua_State* L) {
    using Op = SequenceCommand::Op;
-   using SequenceType = SequenceCommand::Type;
+   using CoFunc = SequenceCommand::CoFunc;
    // Extract and sanity check the arguments
    if (train_id == -1) {
       return luaL_error(L, "Train must be initialized");
@@ -194,19 +191,6 @@ static int l_train_sequence(lua_State* L) {
          int delay = lua_tointeger(L, 2);
          if (delay < 0) return luaL_error(L, "DELAY amount must be > 0");
          seq.add(SequenceCommand::DELAY(tick_t(delay)));
-         break;
-      }
-      case Op::GET_NEW_SEQUENCE: {
-         if (!lua_isinteger(L, 2)) return luaL_error(L, "GET_NEW_SEQUENCE expects 1 integer arg");
-         auto ty = SequenceType(lua_tointeger(L, 2));
-         if ((int)ty >= (int)SequenceType::LAST_MEMBER || (int)ty < 0)
-            return luaL_error(L, "Invalid SequenceType value for GET_NEW_SEQUENCE");
-         seq.add(SequenceCommand::GET_NEW_SEQUENCE(ty));
-         break;
-      }
-      case Op::GOTO: {
-         if (!lua_isinteger(L, 2)) return luaL_error(L, "GOTO expects 1 integer");
-         seq.add(SequenceCommand::GOTO(lua_tointeger(L, 2)));
          break;
       }
       case Op::NOP: {
@@ -235,6 +219,18 @@ static int l_train_sequence(lua_State* L) {
             return luaL_error(L, "WAIT_FOR_SENSOR invalid sensor index");
          }
          seq.add(SequenceCommand::WAIT_FOR_SENSOR(SensorId{.bank = bank, .index = idx}));
+         break;
+      }
+      case Op::CO_CALL: {
+         if (!lua_isinteger(L, 2)) return luaL_error(L, "GET_NEW_SEQUENCE expects 1 integer arg");
+         auto ty = CoFunc(lua_tointeger(L, 2));
+         if ((int)ty >= (int)CoFunc::LAST_MEMBER || (int)ty < 0)
+            return luaL_error(L, "Invalid SequenceType value for GET_NEW_SEQUENCE");
+         seq.add(SequenceCommand::CO_CALL(ty));
+         break;
+      }
+      case Op::CO_RESUME: {
+         seq.add(SequenceCommand::CO_RESUME());
          break;
       }
       default: {
@@ -287,14 +283,14 @@ static void run_script(std::string& buf) {
    // Add the enum values to the global scope
    {
       using Op = SequenceCommand::Op;
-      using SequenceType = SequenceCommand::Type;
+      using CoFunc = SequenceCommand::CoFunc;
       for (int i = 0; i < (int)Op::LAST_MEMBER; i++) {
          lua_pushinteger(L, (lua_Integer)i);
          lua_setglobal(L, SequenceCommand::Op_to_string(Op(i), ""));
       }
-      for (int i = 0; i < (int)SequenceType::LAST_MEMBER; i++) {
+      for (int i = 0; i < (int)CoFunc::LAST_MEMBER; i++) {
          lua_pushinteger(L, (lua_Integer)i);
-         lua_setglobal(L, SequenceCommand::Type_to_string(SequenceType(i), ""));
+         lua_setglobal(L, SequenceCommand::CoFunc_to_string(CoFunc(i), ""));
       }
    }
 

@@ -50,11 +50,7 @@ bool SequenceCommand::run(tid_t handler, Sequencer& seq) {
       }
       case Op::CO_CALL:
          [[fallthrough]];
-      case Op::CO_RESUME:
-         [[fallthrough]];
-      case Op::CO_TAIL:
-         [[fallthrough]];
-      case Op::CO_RETURN: {
+      case Op::CO_RESUME: {
          auto fn_id = static_cast<CoFunc>(args & 0xFF);
          auto buf = client.invoke<seq::CoroNotify>(type, fn_id);
          seq.deserialize(buf);
@@ -67,16 +63,18 @@ bool SequenceCommand::run(tid_t handler, Sequencer& seq) {
    return false;
 }
 
-void SequenceCommand::dump() const {
+void SequenceCommand::dump(char* buf, size_t bufsz) const {
    auto type = Op{uint8_t(pack_ & 0xFF)};
    auto args = pack_ >> 8;
    auto cmd = Op_to_string(type, "UNKNOWN");
-   if (type == Op::CO_CALL || type == Op::CO_TAIL) {
+   int written = 0;
+   if (type == Op::CO_CALL) {
       auto seq = CoFunc_to_string(CoFunc(args), "UNKNOWN");
-      user::log("%s(%s)\r\n", cmd, seq);
+      written = std::snprintf(buf, bufsz, "%s(%s)", cmd, seq);
    } else {
-      user::log("%s(0x%08llX)\r\n", cmd, args);
+      written = std::snprintf(buf, bufsz, "%s(0x%08llX)", cmd, args);
    }
+   buf[std::max(written, 0)] = 0;
 }
 
 void Sequencer::deserialize(SerializedSequenceT& buf) {
@@ -93,11 +91,12 @@ void Sequencer::deserialize(SerializedSequenceT& buf) {
 }
 
 bool Sequencer::run() {
+   char buf[256];
    for (pc_ = 0; pc_ < seq_.size(); pc_++) {
       auto cmd = seq_[pc_];
       {
-         user::log("Running: ");
-         cmd.dump();
+         cmd.dump(buf, sizeof(buf));
+         user::log("Running %s\r\n", buf);
       }
       if (cmd.run(user::thread::get_parent_tid(), *this)) {
          return true;

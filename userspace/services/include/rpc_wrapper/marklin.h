@@ -47,9 +47,7 @@ namespace rpc_wrapper::marklin::_ {
    F(DELAY)                            \
    F(SET_SPEED)                        \
    F(CO_CALL)                          \
-   F(CO_RESUME)                        \
-   F(CO_TAIL)                          \
-   F(CO_RETURN)
+   F(CO_RESUME)
       DECLARE_ENUM(Op, SEQUENCE_COMMAND_LIST_MACRO, uint8_t)
       DECLARE_STRING_TABLE(Op, op_names, SEQUENCE_COMMAND_LIST_MACRO);
 #undef SEQUENCE_COMMAND_LIST_MACRO
@@ -73,11 +71,7 @@ namespace rpc_wrapper::marklin::_ {
       static constexpr SequenceCommand CO_CALL(CoFunc fn) {
          return SequenceCommand(Op::CO_CALL, uint8_t(fn));
       }
-      static constexpr SequenceCommand CO_TAIL(CoFunc fn) {
-         return SequenceCommand(Op::CO_TAIL, uint8_t(fn));
-      }
       static constexpr SequenceCommand CO_RESUME() { return SequenceCommand(Op::CO_RESUME, 0); }
-      static constexpr SequenceCommand CO_RETURN() { return SequenceCommand(Op::CO_RETURN, 0); }
       static constexpr SequenceCommand NOP() { return SequenceCommand(Op::NOP, 0); }
 
       //===----------------------------------------------------------------===//
@@ -86,11 +80,10 @@ namespace rpc_wrapper::marklin::_ {
    public:
       void deserialize(uint64_t pack) { pack_ = pack; }
       constexpr uint64_t serialize() const { return pack_; }
-      void dump() const;
+      void dump(char* buf, size_t bufsz) const;
       constexpr Op type() const { return Op(pack_ & 0xFF); }
       constexpr bool is_terminal() const {
-         return type() == Op::CO_RETURN || type() == Op::CO_CALL || type() == Op::CO_RESUME ||
-                type() == Op::CO_TAIL;
+         return type() == Op::CO_CALL || type() == Op::CO_RESUME;
       }
 
       //===----------------------------------------------------------------===//
@@ -121,9 +114,10 @@ namespace rpc_wrapper::marklin::_ {
 
    public:
       Sequencer() : seq_{}, pc_{} {}
-      DELETE_COPY(Sequencer);
-      DELETE_MOVE(Sequencer);
-      
+      // FIXME(kevin): Train class needs move ctor at least...
+      // DELETE_COPY(Sequencer);
+      // DELETE_MOVE(Sequencer);
+
       /**
        * @brief Serialize the sequence into a buffer given by `buf`. The train
        * ID of the target sequencer should be in `train`.

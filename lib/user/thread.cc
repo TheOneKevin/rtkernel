@@ -88,6 +88,12 @@ static tar::File const* get_thread_image(std::string_view thread_name) {
    return image;
 }
 
+void const* user::thread::get_self_image() {
+   auto image = get_thread_image(current_name());
+   if(!image) return nullptr;
+   return image->file;
+}
+
 static bool _walk_stack(user::internal::stackframe* fr, void* data) {
    auto p = (elf::Parser*)data;
    auto sh = p->get_symbol_name(fr->pc);
@@ -114,12 +120,12 @@ static bool _walk_stack(user::internal::stackframe* fr, void* data) {
 }
 
 void user::thread::print_stack_trace() {
-   auto image = get_thread_image(current_name());
+   auto image = get_self_image();
    if (!image) {
       user::log("Stack trace failed to find ELF image.\r\n");
       return;
    }
-   auto parser_r = elf::Parser::parse(image->file);
+   auto parser_r = elf::Parser::parse(image);
    if (!parser_r) {
       user::log("Stack trace failed to parse ELF image.\r\n");
       return;

@@ -1,24 +1,39 @@
+#include <user/rpc.h>
+
 #include <experimental/coroutine>
 #include <optional>
 
-#include "corolib.h" // IWYU pragma: keep
 #include "marklin.h"
-#include "rpc_wrapper/marklin.h"
+#include "rpc_wrapper/interface.h"
 #include "track_graph.h"
+#include "train.h"
 
 using namespace rpc_wrapper::marklin::_;
+namespace rpc_pub = rpc_wrapper::marklin;
 
-Train::CoroReturn Train::coro_wait_for_sequence() {
-   // TODO
+TrainTask Train::coro_wait_for_sequence() {
+   user::log("Wait for sequence called\r\n");
+   // Wait for the coro_run_user_sequence() to be called
+   co_await coro_state_.events.await(TrainEvent::USER_NEW_SEQUENCE);
    co_return;
 }
 
-Train::CoroReturn Train::coro_move_one_segment() {
+TrainTask Train::coro_run_user_sequence() {
+   if (!user_seq_.present) co_return;
+   // Wait for the sequence to be uploaded before resuming
+   co_await upload(user_seq_.seq);
+   if (user_seq_.blocking) {
+      user::rpc::defer_reply<rpc_pub::ReplaceSequenceAndWait>(user_seq_.caller);
+   }
+   co_return;
+}
+
+TrainTask Train::coro_move_one_segment() {
    Sequencer seq{};
    seq.reset();
 
    // We have entered the new segment, so pop the old segment
-   TrackGraph::inst().pop_segment(id_);
+   TrackGraph::inst().pop_segments(id_);
 
    // Calculate the decision point of this segment
    const auto [seg_st, seg_fn] = cur_segment();
@@ -63,7 +78,7 @@ Train::CoroReturn Train::coro_move_one_segment() {
       // If this is not the last segment, then continue onto the next segment
       const auto [seg2_st, seg2_fn] = next_seg.value();
       // Next segment unavailable, stop the train and wait
-      if (!TrackGraph::inst().try_push_segment(id_, seg2_st, seg2_fn)) {
+      if (!TrackGraph::inst().push_segments(id_, seg2_st, seg2_fn)) {
          seq.add(SequenceCommand::SET_SPEED(0));
          co_await upload(seq);
       }
@@ -74,6 +89,7 @@ Train::CoroReturn Train::coro_move_one_segment() {
       seq.add(SequenceCommand::WAIT_FOR_SENSOR(next_sensor.value()));
       seq.add(SequenceCommand::CO_CALL(CoFunc::MoveOneSegment));
       co_await upload(seq);
+      // TODO: change the switches here
    }
    co_return;
 }

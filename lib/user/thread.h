@@ -88,6 +88,12 @@ namespace user::thread {
    void wait_for(tid_t);
 
    /**
+    * @brief Get the current thread's image. Return pointer is to the start
+    * of the file.
+    */
+   void const* get_self_image();
+
+   /**
     * @brief
     *
     * @param priority

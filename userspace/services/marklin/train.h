@@ -1,9 +1,13 @@
 #pragma once
 
+#include <experimental/coroutine>
 #include <optional>
+#include <stack>
 
+#include "corolib.h"
 #include "rpc_wrapper/marklin.h"
 #include "track_graph.h"
+#include "user/syscalls.h"
 
 class Train {
    using NormPos = TrackGraph::NormPos;
@@ -12,8 +16,6 @@ class Train {
    using CoFunc = rpc_wrapper::marklin::_::SequenceCommand::CoFunc;
    using SerializedSequenceT = rpc_wrapper::marklin::_::SerializedSequenceT;
    using Sequencer = rpc_wrapper::marklin::_::Sequencer;
-   struct SequenceAwaitable;
-   struct CoroReturn;
 
 public: // Constructors, destructors and operators here
    Train(uint8_t id, FILE* marklin, tid_t sequencer);
@@ -42,7 +44,7 @@ public: // Public API functions here
     * @brief Coroutine call to upload a sequence. Will block the caller coro
     * until the sequencer runs a terminal instruction (i.e., `CO_*` opcodes).
     */
-   SequenceAwaitable upload(Sequencer&);
+   EventAwaitable upload(Sequencer&);
 
    /**
     * @brief Dumps the current internal state of the train into the terminal
@@ -70,6 +72,11 @@ public: // Train event handlers here
     * @brief Called when the sequencer executes one of the CO_* opcodes.
     */
    void on_coro_command(SequenceCommand::Op, CoFunc);
+
+   /**
+    * @brief Called when the user wants to upload their own sequence.
+    */
+   void on_user_new_sequence(tid_t caller, SerializedSequenceT, bool blocking);
 
 private: // Data structures here
    /**
@@ -138,16 +145,35 @@ private: // Train kinematic modelling here
     */
    TemporalPos compute_seq_pos(NormPos, double v0) const;
 
-private: // Coroutines go here
-   CoroReturn coro_wait_for_sequence();
-   CoroReturn coro_move_one_segment();
-
 private:
+   // Register the task as running within the registry
+   void internal_run_coro(TrainTask);
+   // Clean up any dead or completed tasks
+   void internal_gc_coro();
+
+private: // Coroutines go here
+   TrainTask coro_wait_for_sequence();
+   TrainTask coro_run_user_sequence();
+   TrainTask coro_move_one_segment();
+
+private: // Train's current internal state
    const uint8_t id_;
    FILE* const marklin_;
    user::rpc::client sequencer_;
    bool is_sequencer_deferred_;
    KinematicState k_state_;
    MutState cur_state_;
+   struct {
+      EventRegistry events{};
+      std::vector<TrainTask> tasks{};
+   } coro_state_;
+
+private: // User's next requested states/commands are placed here
    std::optional<MutState> next_req_state_;
+   struct {
+      bool present = false;
+      bool blocking = false;
+      Sequencer seq{};
+      tid_t caller = tid_t::INVALID;
+   } user_seq_;
 };
