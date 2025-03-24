@@ -1,16 +1,13 @@
 #include <cstdio>
-#include <exception>
 
 #include "libkernel/measure.h"
-#include "rpc_wrapper/interface.h"
-#include "tc1.h"
+#include "tc.h"
 #include "user/rpc.h"
 #include "user/services.h"
 #include "user/syscalls.h"
 #include "user/thread.h"
 
 static void server_main() {
-   initialize_ui_data();
    // Set the output to be fully buffered
    std::setvbuf(stdout, nullptr, _IOFBF, 0);
    // Clear the screen

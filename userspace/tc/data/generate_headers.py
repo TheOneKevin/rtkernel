@@ -1,246 +1,211 @@
+#!/usr/bin/env python3
 import json
+import argparse
+import sys
 import os
 import re
-from jinja2 import Template
+from pathlib import Path
+from jinja2 import FileSystemLoader, Environment
+from jinja2.exceptions import TemplateSyntaxError
+from collections import defaultdict
 
-# Template for the entire .inc file
-UI_DATA_TEMPLATE = """// Generated UI data include file
+def load_json_files(filenames):
+    """
+    Load and merge JSON files.
+    Raises an error if duplicate keys are found across files.
+    """
+    merged_data = {}
+    for filename in filenames:
+        try:
+            with open(filename, 'r') as file:
+                data = json.load(file)
+                # Check for duplicate keys
+                for key in data:
+                    if key in merged_data:
+                        raise ValueError(f"Duplicate key found: '{key}' in file '{filename}'")
+                # Merge data
+                merged_data.update(data)
+        except json.JSONDecodeError:
+            raise ValueError(f"Invalid JSON format in file: {filename}")
+        except Exception as e:
+            raise ValueError(f"Error processing file {filename}: {str(e)}")
+    return merged_data
 
-// UI Layout definition
-static const int tracka_ui_width = {{ width }};
-static const int tracka_ui_height = {{ height }};
-static const char* tracka_ui = 
-{% for chunk in ui_string_chunks %}    "{{ chunk }}"{% if not loop.last %}
-{% else %};
-{% endif %}{% endfor %}
+def is_adjacent(point1, point2):
+    """
+    Check if two points are adjacent (4-connected neighborhood)
+    Points are adjacent if they differ by 1 in exactly one coordinate,
+    but not both (i.e., diagonal points are not adjacent).
+    """
+    x1, y1 = point1
+    x2, y2 = point2
+    # Calculate Manhattan distance
+    manhattan_dist = abs(x1 - x2) + abs(y1 - y2)
+    # Points are adjacent if Manhattan distance is exactly 1
+    return manhattan_dist == 1
 
-// -----------------
-// Sensor Data
-// -----------------
-{% for bank, bank_data in sensors_data.items() %}
-{% for sensor_id, points in bank_data.items() %}
-static const unsigned char sensor_points_{{ bank }}_{{ sensor_id }}[] = {
-{% for point in points %}    {{ point.x }}, {{ point.y }}{% if not loop.last %},{% endif %}
-{% endfor %}    , 255, 255  // Terminator
-};
-{% endfor %}
-{% endfor %}
-
-// Sensor bank lookup function
-const unsigned char* get_coords_for_sensor(char bank, int id) {
-    switch(bank) {
-{% for bank, bank_data in sensors_data.items() %}        case '{{ bank }}':
-            switch(id) {
-{% for sensor_id, points in bank_data.items() %}                case {{ sensor_id }}:
-                    return sensor_points_{{ bank }}_{{ sensor_id }};
-{% endfor %}                default:
-                    return nullptr;
+def process_sensors_and_segments(data):
+    """
+    Process the data to identify sensors and segments, and determine adjacency.
+    Returns data needed for the segment_sensor_map.
+    """
+    # Regular expressions for sensors and segments
+    sensor_pattern = re.compile(r'^([A-E])(\d+)\.(\d+)$')
+    segment_pattern = re.compile(r'^seg(\d+)$')
+    # Extract sensors
+    sensors = {}
+    # Create a spatial map for quick adjacency checks
+    sensor_spatial_map = {}
+    for key, coords in data.items():
+        match = sensor_pattern.match(key)
+        if match:
+            bank = match.group(1)
+            bank_idx = int(match.group(2))
+            sensor_idx = int(match.group(3))
+            
+            # Validate indices
+            if bank not in "ABCDE" or bank_idx < 1 or bank_idx > 16:
+                print(f"Warning: Ignoring sensor {key} with invalid bank or index")
+                continue
+            sensors[key] = {
+                'bank': bank,
+                'bank_idx': bank_idx,
+                'sensor_idx': sensor_idx,
+                'coords': coords
             }
-{% endfor %}        default:
-            return nullptr;
+            # Map each sensor's coordinate point to its key for quick lookup
+            # Sensors have unique locations as guaranteed by the problem statement
+            for point in coords:
+                # We need to handle floating point by rounding to a specific precision
+                # Convert to tuple for hashability
+                point_tuple = (round(point[0], 6), round(point[1], 6))
+                sensor_spatial_map[point_tuple] = key
+    # Extract segments
+    segments = {}
+    for key, coords in data.items():
+        match = segment_pattern.match(key)
+        if match:
+            segment_idx = int(match.group(1))
+            segments[key] = {
+                'segment_idx': segment_idx,
+                'coords': coords
+            }
+    # Sort segments by index
+    sorted_segments = sorted(segments.items(), key=lambda x: x[1]['segment_idx'])
+    # Create mapping of segment to adjacent sensors
+    segment_to_sensors = defaultdict(set)  # Using set to avoid duplicates
+    # For each segment point, check if there's a sensor adjacent to it
+    for segment_key, segment_data in sorted_segments:
+        segment_coords = data[segment_key]
+        for segment_point in segment_coords:
+            # Round to consistent precision
+            seg_x, seg_y = round(segment_point[0], 6), round(segment_point[1], 6)
+            # Check the 4-connected neighborhood (up, down, left, right)
+            neighbors = [
+                (seg_x + 1, seg_y),
+                (seg_x - 1, seg_y),
+                (seg_x, seg_y + 1),
+                (seg_x, seg_y - 1)
+            ]
+            for neighbor in neighbors:
+                if neighbor in sensor_spatial_map:
+                    sensor_key = sensor_spatial_map[neighbor]
+                    segment_to_sensors[segment_key].add(sensor_key)
+    # Create the segment_sensor_map
+    segment_sensor_map = []
+    for segment_key, segment_data in sorted_segments:
+        # Initialize 10 bytes (2 bytes per bank A-E)
+        bytes_array = bytearray(10)
+        # Set bits for sensors that touch this segment
+        for sensor_key in segment_to_sensors[segment_key]:
+            sensor_data = sensors[sensor_key]
+            bank = sensor_data['bank']
+            bank_idx = sensor_data['bank_idx']
+            # Calculate byte index and bit position
+            bank_offset = ord(bank) - ord('A')  # 0 for A, 1 for B, etc.
+            byte_idx = bank_offset * 2 + (1 if bank_idx > 8 else 0)
+            bit_position = bank_idx - (9 if bank_idx > 8 else 1)
+            # Set the bit
+            bytes_array[byte_idx] |= (1 << (7 - bit_position))
+        segment_sensor_map.append((segment_data['segment_idx'], bytes_array))
+    # Sort by segment index
+    segment_sensor_map.sort(key=lambda x: x[0])
+    return {
+        'sensors': sensors,
+        'segments': segments,
+        'segment_sensor_map': [bytes_array for _, bytes_array in segment_sensor_map]
     }
-}
-
-// -----------------
-// Switch Data
-// -----------------
-{% for switch_type, switch_data in switches_data.items() %}
-{% for switch_id, points in switch_data.items() %}
-static const unsigned char switch_points_{{ switch_type }}_{{ switch_id }}[] = {
-{% for point in points %}    {{ point.x }}, {{ point.y }}{% if not loop.last %},{% endif %}
-{% endfor %}    , 255, 255  // Terminator
-};
-{% endfor %}
-{% endfor %}
-
-// Switch lookup function
-const unsigned char* get_coords_for_switch(int switch_id) {
-    // Regular switches
-{% for switch_id, points in switches_data.regular.items() %}    if (switch_id == {{ switch_id }})
-        return switch_points_regular_{{ switch_id }};
-{% endfor %}
-    
-    // 9A-9B switches
-{% for switch_id, points in switches_data['9a9b'].items() %}    if (switch_id == 0x{{ switch_id }})
-        return switch_points_9a9b_{{ switch_id }};
-{% endfor %}
-    
-    // 99-9C switches
-{% for switch_id, points in switches_data['999c'].items() %}    if (switch_id == 0x{{ switch_id }})
-        return switch_points_999c_{{ switch_id }};
-{% endfor %}
-    
-    return nullptr;  // Switch not found
-}
-
-const unsigned char* get_coords_for_switch_head(char type) {
-    // SC switches
-{% for switch_id, points in switches_data.sc.items() %}    if (type == '{{ switch_id }}')
-        return switch_points_sc_{{ switch_id }};
-{% endfor %}
-    return nullptr;
-}
-"""
 
 def read_ui_layout(filename):
     """Read UI layout file and calculate width and height."""
     with open(filename, 'r') as f:
         lines = f.readlines()
-    
     # Strip trailing newlines but keep content
     lines = [line.rstrip('\n\r') for line in lines]
-    
     # Calculate dimensions
     height = len(lines)
     width = max(len(line) for line in lines)
-    
     ui_string_chunks = [
         f'{line}\\r\\n' for line in lines
     ]
-    
     return ui_string_chunks, width, height
 
-def process_sensor_file(filename):
-    """Process the sensor JSON file and organize data by bank and sensor ID."""
-    with open(filename, 'r') as f:
-        data = json.load(f)
-    
-    # Organize sensors by bank and ID
-    sensors_by_bank = {}
-    
-    sensor_pattern = re.compile(r'([A-Z])(\d+(?:\.\d+)*)')
-    
-    for label, coordinates_list in data.items():
-        match = sensor_pattern.match(label)
-        if match:
-            bank = match.group(1)
-            sensor_ids_str = match.group(2)
-            
-            # Split combined sensor IDs like 1.2 into individual IDs
-            sensor_ids = [int(x) for x in sensor_ids_str.split('.')]
-            
-            if bank not in sensors_by_bank:
-                sensors_by_bank[bank] = {}
-            
-            # For each sensor ID in the combined label
-            for sensor_id in sensor_ids:
-                if sensor_id not in sensors_by_bank[bank]:
-                    sensors_by_bank[bank][sensor_id] = []
-                
-                # Add all coordinates for this sensor
-                for coord in coordinates_list:
-                    y, x = coord  # Coordinates are [y, x] (row, column)
-                    sensors_by_bank[bank][sensor_id].append({"x": x, "y": y})
-    
-    return sensors_by_bank
-
-def process_switch_file(filename, switch_type):
-    """Process a switch JSON file and organize data by switch ID."""
-    with open(filename, 'r') as f:
-        data = json.load(f)
-    
-    # Organize switches by ID
-    switches_by_id = {}
-    
-    # Special case for SC file
-    if switch_type == "sc":
-        return data  # Return raw data to be processed separately
-    
-    switch_pattern = re.compile(r'SW(\d+(?:[A-Z])?)')
-    
-    for label, coordinates_list in data.items():
-        match = switch_pattern.match(label)
-        if match:
-            switch_id_str = match.group(1)
-            
-            # Convert to integer if it's a numeric ID
-            try:
-                switch_id = int(switch_id_str)
-            except ValueError:
-                switch_id = switch_id_str  # Keep as string for special switches
-            
-            if switch_id not in switches_by_id:
-                switches_by_id[switch_id] = []
-            
-            # Add all coordinates for this switch
-            for coord in coordinates_list:
-                y, x = coord  # Coordinates are [y, x] (row, column)
-                switches_by_id[switch_id].append({"x": x, "y": y})
-    
-    return switches_by_id
-
-def process_sc_data(raw_data):
-    """Process S and C type switch data."""
-    sc_data = {}
-    
-    for label, coordinates_list in raw_data.items():
-        # S and C labels
-        if label == "S" or label == "C":
-            points = []
-            for coord in coordinates_list:
-                y, x = coord  # Coordinates are [y, x] (row, column)
-                points.append({"x": x, "y": y})
-            sc_data[label] = points
-    
-    return sc_data
+def generate_cpp_file(template_path, ui_file, prefix, data):
+    """ Generate C++ .inc file using Jinja2 template from a file. """
+    try:
+        # Process sensors and segments
+        processed_data = process_sensors_and_segments(data)
+        # Setup Jinja2 environment to load templates from filesystem
+        template_dir = os.path.dirname(template_path)
+        template_file = os.path.basename(template_path)
+        if not template_dir:
+            template_dir = '.'
+        env = Environment(loader=FileSystemLoader(template_dir))
+        template = env.get_template(template_file)
+        # Calculate the number of segments for the array size
+        segment_count = len(processed_data['segment_sensor_map'])
+        # Display the UI layout
+        ui_string_chunks, width, height = read_ui_layout(ui_file)
+        # Render the template with the provided data
+        render_data = {
+            'prefix': prefix,
+            'data': data,
+            'processed_data': processed_data,
+            'segment_count': segment_count,
+            'ui_string_chunks': ui_string_chunks,
+            'width': width,
+            'height': height
+        }
+        return template.render(**render_data)
+    except TemplateSyntaxError as e:
+        raise ValueError(f"Error rendering template at {e.filename}:{e.lineno}: {str(e)}")
+    except Exception as e:
+        raise ValueError(f"Error rendering template: {str(e)}")
 
 def main():
-    # Read UI layout
-    ui_string_chunks, width, height = read_ui_layout("tracka_ui.txt")
-    print(f"Read UI layout with dimensions {width}x{height}")
-    
-    # Process sensor data
+    parser = argparse.ArgumentParser(description='Generate C++ .inc file from JSON object coordinates')
+    parser.add_argument('ns', help='Namespace prefix for the generated code')
+    parser.add_argument('ui_file', help='The path to the raw UI data')
+    parser.add_argument('files', nargs='+', help='JSON files to process')
+    parser.add_argument('-o', '--output', help='Output file (default: stdout)', default=None)
+    args = parser.parse_args()
+    template = Path(__file__).parent / 'objects.inc.j2'
     try:
-        sensors_data = process_sensor_file("tracka_ui_sensors.json")
-        print(f"Processed sensor data with {sum(len(bank) for bank in sensors_data.values())} sensors")
+        # Load and merge JSON files
+        merged_data = load_json_files(args.files)
+        # Generate C++ code using the provided template
+        cpp_code = generate_cpp_file(template, args.ui_file, args.ns, merged_data)
+        # Output the generated code
+        if args.output:
+            with open(args.output, 'w') as file:
+                file.write(cpp_code)
+            print(f"Successfully generated {args.output}")
+        else:
+            print(cpp_code)
+        return 0
     except Exception as e:
-        print(f"Error processing sensor data: {e}")
-        sensors_data = {}
-    
-    # Process switch data
-    switches_data = {
-        "regular": {},
-        "9a9b": {},
-        "999c": {},
-        "sc": {}
-    }
-    
-    switch_files = [
-        ("tracka_ui_switches.json", "regular"),
-        ("tracka_ui_switches_9a9b.json", "9a9b"),
-        ("tracka_ui_switches_999c.json", "999c")
-    ]
-    
-    for file_name, switch_type in switch_files:
-        try:
-            switches_data[switch_type] = process_switch_file(file_name, switch_type)
-            print(f"Processed {switch_type} switch data with {len(switches_data[switch_type])} switches")
-        except Exception as e:
-            print(f"Error processing {switch_type} switch data: {e}")
-            switches_data[switch_type] = {}
-    
-    # Process S and C type switch data separately
-    try:
-        raw_sc_data = process_switch_file("tracka_ui_switches_sc.json", "sc")
-        switches_data["sc"] = process_sc_data(raw_sc_data)
-        print(f"Processed S and C type switch data with {len(switches_data['sc'])} types")
-    except Exception as e:
-        print(f"Error processing S and C type switch data: {e}")
-        switches_data["sc"] = {}
-    # Generate the single .inc file using the template
-    template = Template(UI_DATA_TEMPLATE)
-    output = template.render(
-        width=width,
-        height=height,
-        ui_string_chunks=ui_string_chunks,
-        sensors_data=sensors_data,
-        switches_data=switches_data
-    )
-    
-    with open("ui_data.inc", 'w') as f:
-        f.write(output)
-    
-    print("Generated ui_data.inc")
+        print(f"Error: {str(e)}", file=sys.stderr)
+        return 1
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

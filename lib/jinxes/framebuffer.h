@@ -12,20 +12,26 @@ namespace jinxes {
 
    union PixelAttrs {
       struct PACKED {
-         /// @brief 256-color ANSI background color
+         /// @brief ANSI background color
          uint32_t bg : 8;
-         /// @brief 256-color ANSI foreground color
-         uint32_t fg : 8;
-         /// @brief Set to 1 to make the BG color effective
+         /// @brief Set to make the BG color effective
          uint32_t has_bg : 1;
-         /// @brief Set to 1 to make the FG color effective
+         /// @brief Set if `bg` is 256-color
+         uint32_t bg_256 : 1;
+         /// @brief ANSI foreground color
+         uint32_t fg : 8;
+         /// @brief Set to make the FG color effective
          uint32_t has_fg : 1;
-         /// @brief Set to 1 to invert the color at the tile
+         /// @brief Set if `fg` is 256-color
+         uint32_t fg_256 : 1;
+         /// @brief Set to to invert the color at the pixel
          uint32_t invert : 1;
-         /// @brief Set to 1 to only apply attributes, and ignore codepoint
+         /// @brief Set to only apply attributes, and ignore codepoint
          uint32_t is_modifier : 1;
+         /// @brief Set to make text bold
+         uint32_t bold : 1;
          /// @brief Extra bits here
-         uint32_t reserved : 12;
+         uint32_t reserved : 9;
       };
       uint32_t _ = 0;
    };

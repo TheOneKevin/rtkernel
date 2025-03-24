@@ -1,5 +1,24 @@
-We will briefly describe the roles of files here:
+We will briefly describe the generation pipeline below:
 
-- `diagram_labeller.py` will take in `track_ui.txt` and let you label certain characters in the ASCII diagram interactively. The labels are exported as a JSON file. To use this program, press `l` then type in your label. Next, select the characters in the diagram you want to assign the label.
-- `generate_headers.py` will take in the JSON files with the labels and spit out a C++ include with the proper data structures.
+1. The initial UI file is designed and put in `tracka.ui.txt`
+2. The TXT file is then annotated using `diagram_labeller.py`. To run the labeller, activate the virtual environment and install the packages using the `requirements.txt` at the root of the project. Then,
+   ```
+   python3 diagram_labeller.py tracka.ui.txt tracka.objects.segments.json
+   ```
+   Where `tracka.objects.segments.json` is any of the `tracka.objects.*.json` files provided.
+3. Once the JSON files are generated we run:
+   ```
+   python3 generate_headers.py tracka tracka.ui.txt tracka.objects.* -o objects.a.inc
+   ```
+   Since by convention all the JSON labels are named `track[a|b].objects.*.json` we can simply grab and merge all these labels (note that the labeller does not support overlapping objects, so we cleanly separate the objects by type here).
 
+Now let's explain the labelling scheme:
+1. In `tracka.objects.ui.json` we have all the UI component coordinates. These are:
+   - `train<N>` for where the train HUD should be
+   - `status<dir>` for the 4 corners that status text can be in
+   - `cmdL/cmdR` for the 2 bounds of the command input
+2. In `tracka.objects.track_parts.json` we have all the parts in the track labelled (sensors, switches, and exits).
+   - Sensors have prefix `A-E` followed by 2 numbers separated by `.`. These 2 numbers are the 2 sensor indices at the location (and the letter is the bank).
+   - Switches have prefix `S` followed by the switch index in decimal.
+   - Exits (and entry) have prefix `X` followed by the exit/entry node index.
+3. In `tracka.objects.segments.json` we have all the segments. Segments must be adjacent to the sensors that bound them. All segments have prefix `seg` followed by its index.

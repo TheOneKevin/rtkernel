@@ -1,71 +1,19 @@
-#include "tc1.h"
+#include "tc.h"
+
+#include <jinxes/app.h>
+#include <jinxes/components.h>
 
 #include "components.h"
 #include "core/constants.h"
+#include "ui_objects.h"
 
 //===----------------------------------------------------------------------===//
-// Sensor overlay
-//===----------------------------------------------------------------------===//
-
-class SensorOverlay : public Component {
-public:
-   SensorOverlay(App& app) : Component{app, get_track_ui_dims().y, get_track_ui_dims().x} {
-      reset();
-   }
-
-   void reset() {
-      auto [w, h] = dims();
-      // Change all the pixels to be a modifier
-      for (int i = 0; i < h; i++) {
-         for (int j = 0; j < w; j++) {
-            fb().at(i, j).attrs._ = 0;
-            fb().at(i, j).attrs.is_modifier = 1;
-         }
-      }
-   }
-
-   void set_sensor_overlay(char bank, int sensor, int fg, int bg) {
-      auto coords = get_coords_for_sensor(bank, sensor);
-      highlight(coords, fg, bg);
-   }
-
-   void set_switch_overlay(int id, int fg, int bg) {
-      auto coords = get_coords_for_switch(id);
-      highlight(coords, fg, bg);
-   }
-
-private:
-   /// @brief Highlight the coords (special data structure) with `fg` and
-   /// `bg`. Specify a negative color to have it be unset.
-   void highlight(const unsigned char* coords, int fg, int bg) {
-      if (coords == nullptr) return;
-      Pixel p{};
-      p.attrs.is_modifier = 1;
-      if (fg >= 0) {
-         p.attrs.has_fg = 1;
-         p.attrs.fg = fg;
-      }
-      if (bg >= 0) {
-         p.attrs.has_bg = 1;
-         p.attrs.bg = bg;
-      }
-      auto ptr = coords;
-      while (*ptr != 255) {
-         char x = *ptr;
-         char y = *(ptr + 1);
-         fb().at(y, x) = p;
-         ptr += 2;
-      }
-   }
-};
-
-//===----------------------------------------------------------------------===//
-// TC1
+// TC (Train Control)
 //===----------------------------------------------------------------------===//
 
 enum class SelectMode { NONE, SWITCH, SENSOR };
 
-class TC1 : public App {
+class TC : public App {
 private:
    Component* track;
    SensorOverlay* overlay;
@@ -81,10 +29,10 @@ private:
    int selected_switch;
 
 public:
-   TC1() : App{25, 80} {
+   TC() : App{25, 80} {
       timestamp = 0_ticks;
-      auto [w, h] = get_track_ui_dims();
-      track = &add<Component>("track", get_track_ui_data(), h + 2, w + 2);
+      auto [w, h] = UiObjectStore::inst().ui_dims();
+      track = &add<Component>("track", UiObjectStore::inst().ui_data(), h + 2, w + 2);
       overlay = &add<SensorOverlay>("overlay");
       status_lbl = &add<Label>("status_lbl", 2, 80);
       message_lbl = &add<Label>("message_lbl", 2, 80);
@@ -108,9 +56,10 @@ public:
       enter_select_mode(SelectMode::NONE);
    }
 
-   void render() override;
-   void handle_input(char c) override;
-   void handle_escape_code(char c) override;
+protected:
+   void on_frame_render() override;
+   void on_key_submit(char, SpecialKeyType) override;
+   void on_resize_request(int, int) override {}
 
 public:
    void update_timestamp(tick_t time) {
@@ -136,27 +85,27 @@ public:
 };
 
 //===----------------------------------------------------------------------===//
-// TC1 logic
+// TC logic
 //===----------------------------------------------------------------------===//
 
 static bool parse_command(char*);
 
-void TC1::render() {
+void TC::on_frame_render() {
    status_lbl->clear();
    // Print the current cursor location on screen
    {
-      char sensor_name[16];
-      const auto cursor = cursor_pos();
-      const SensorId sensor = get_sensor_at(cursor - track->position());
-      const char sw = get_switch_at(cursor - track->position());
-      if (sensor.idx > 0) {
-         snprintf(sensor_name, 16, "sensor %c%d.%d", sensor.bank, sensor.idx, sensor.idx + 1);
-      } else if (sw != 255) {
-         snprintf(sensor_name, 16, "switch %d", sw);
-      } else {
-         snprintf(sensor_name, 16, "none");
-      }
-      status_lbl->printf("Cursor at: (%d, %d) %s ", cursor.x, cursor.y, sensor_name);
+      // char sensor_name[16];
+      // const auto cursor = cursor_pos();
+      // const SensorId sensor = get_sensor_at(cursor - track->position());
+      // const char sw = get_switch_at(cursor - track->position());
+      // if (sensor.idx > 0) {
+      //    snprintf(sensor_name, 16, "sensor %c%d.%d", sensor.bank, sensor.idx, sensor.idx + 1);
+      // } else if (sw != 255) {
+      //    snprintf(sensor_name, 16, "switch %d", sw);
+      // } else {
+      //    snprintf(sensor_name, 16, "none");
+      // }
+      // status_lbl->printf("Cursor at: (%d, %d) %s ", cursor.x, cursor.y, sensor_name);
    }
    status_lbl->printf("\r\n");
    // Calculate the output the timestamp
@@ -167,11 +116,11 @@ void TC1::render() {
       uint64_t time_100ms = (time_us % 1_s) / 1_ms;
       snprintf(idle, 30, "Uptime: %lu.%03lu", time_s, time_100ms);
       status_lbl->printf("%-27s", idle);
-      
+
       // Total is technically the sum of both these runtimes
       uint64_t total = idle_runtime + total_runtime;
       // Calculate the fractional parts
-      uint64_t perc = idle_runtime*10000 / total;
+      uint64_t perc = idle_runtime * 10000 / total;
       uint64_t frac = perc % 100;
       snprintf(idle, 30, "%02ld.%02ld%% idle", perc / 100, frac);
       status_lbl->printf("%28s", idle);
@@ -191,66 +140,70 @@ void TC1::render() {
    // Determine what mode we're in and do things
    switch (select_mode) {
       case SelectMode::SWITCH: {
-         auto cursor = cursor_pos();
-         auto switch_id = get_switch_at(cursor - track->position());
-         overlay->reset();
-         overlay->set_switch_overlay(switch_id, -1, 135);
+         // auto cursor = cursor_pos();
+         // auto switch_id = get_switch_at(cursor - track->position());
+         // overlay->reset();
+         // overlay->highlight_switch(switch_id, -1, 135);
          break;
       }
       default:
          break;
    }
    if (selected_sensor.idx >= 0) {
-      overlay->set_sensor_overlay(selected_sensor.bank, selected_sensor.idx, -1, 135);
-   }
-   App::render();
-}
-
-void TC1::handle_input(char c) {
-   if (c == '\r' || c == '\n') { // Enter
-      switch (select_mode) {
-         case SelectMode::NONE: {
-            if (!parse_command(cmd_input->text())) {
-               message("Invalid command!");
-            }
-            cmd_input->clear();
-            break;
-         }
-         case SelectMode::SWITCH: {
-            break;
-         }
-         case SelectMode::SENSOR: {
-            selected_sensor = get_sensor_at(cursor_pos() - track->position());
-            enter_select_mode(SelectMode::NONE);
-            message("");
-            break;
-         }
-         default:
-            break;
-      }
-   } else if (c == 127 || c == 8) { // Backspace
-      cmd_input->del();
-   } else if (std::isprint(c)) { // Printable character
-      cmd_input->add(c);
+      overlay->highlight_sensor(selected_sensor.bank, selected_sensor.idx, -1, 135);
    }
 }
 
-void TC1::handle_escape_code(char c) {
+void TC::on_key_submit(char c, SpecialKeyType ty) {
    auto cursor = cursor_pos();
-   switch (c) {
-      // Arrow keys is A/B/C/D for up/down/right/left
-      case 'A':
+   switch (ty) {
+      case SpecialKeyType::PRINTABLE: {
+         cmd_input->add(c);
+         break;
+      }
+      case SpecialKeyType::UP: {
          cursor.y--;
          break;
-      case 'B':
+      }
+      case SpecialKeyType::DOWN: {
          cursor.y++;
          break;
-      case 'C':
-         cursor.x++;
-         break;
-      case 'D':
+      }
+      case SpecialKeyType::LEFT: {
          cursor.x--;
          break;
+      }
+      case SpecialKeyType::RIGHT: {
+         cursor.x++;
+         break;
+      }
+      case SpecialKeyType::BACKSPACE: {
+         cmd_input->del();
+         break;
+      }
+      case SpecialKeyType::ENTER: {
+         switch (select_mode) {
+            case SelectMode::NONE: {
+               if (!parse_command(cmd_input->text())) {
+                  message("Invalid command!");
+               }
+               cmd_input->clear();
+               break;
+            }
+            case SelectMode::SWITCH: {
+               break;
+            }
+            case SelectMode::SENSOR: {
+               // selected_sensor = get_sensor_at(cursor_pos() - track->position());
+               // enter_select_mode(SelectMode::NONE);
+               // message("");
+               break;
+            }
+            default:
+               break;
+         }
+         break;
+      }
       default:
          break;
    }
@@ -264,32 +217,14 @@ void TC1::handle_escape_code(char c) {
 // Server event handler
 //===----------------------------------------------------------------------===//
 
-static TC1& app() {
-   static TC1 app_{};
+static TC& app() {
+   static TC app_{};
    return app_;
 }
 
 void HandleInput(char c) {
-   static char seq[2]{0, 0};
-   static bool handle_esc = false;
-   static int seq_pos = 0;
-   // user::log("%X\r\n", (int)c);
-   if (handle_esc) {
-      seq[seq_pos++] = c;
-      if (seq_pos == 2) {
-         handle_esc = false;
-         if (seq[0] == '[') {
-            app().handle_escape_code(seq[1]);
-            seq[1] = 0;
-            seq[0] = 0;
-         }
-      }
-   } else if (c == 27) {
-      handle_esc = true;
-      seq_pos = 0;
-   } else {
-      app().handle_input(c);
-   }
+   // ...
+   app().notify_raw_char(c);
 }
 
 void HandleTimeUpdate(tick_t time) {

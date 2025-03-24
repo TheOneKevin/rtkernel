@@ -1,0 +1,40 @@
+// Auto-generated file. Do not edit manually.
+#include <vector>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <array>
+
+namespace object_store::{{ prefix }} {
+using jinxes::Point;
+
+// UI Layout definition
+static const Point ui_dims( {{ width }}, {{ height }} );
+static const char* ui_data = 
+{% for chunk in ui_string_chunks %}    "{{ chunk }}"{% if not loop.last %}
+{% else %};
+{% endif %}{% endfor %}
+
+// Array mapping segments to sensors that touch them
+// Each segment has 10 bytes (2 bytes per bank A-E)
+// First byte for bank A has bits for indices 1-8 (MSB to LSB)
+// Second byte for bank A has bits for indices 9-16 (MSB to LSB), etc.
+static constexpr std::array<std::array<unsigned char, 10>, {{ segment_count }}> segment_sensor_map = { {
+   {% for byte_array in processed_data.segment_sensor_map -%}
+   { {%- for byte in byte_array -%}
+      {{ byte }}{% if not loop.last %},{% endif %}
+      {%- endfor -%}
+   }{% if not loop.last %},{% endif %}
+   {% endfor %}
+} };
+
+static void init(std::unordered_map<std::string, std::vector<Point>>& object_map) {
+   // Initialize the object map with predefined coordinates
+   {% for name, coords in data.items() -%}
+   object_map["{{ name }}"] = {
+      {%- for coord in coords %} Point{ {{ coord[0] }}, {{ coord[1] }} }, {% endfor -%}
+   };
+   {% endfor %}
+}
+
+} // namespace object_store::{{ prefix }}

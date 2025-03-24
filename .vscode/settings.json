@@ -8,6 +8,18 @@
       "editor.tabSize": 4,
       "editor.detectIndentation": true,
    },
+   "[markdown]": {
+      "editor.unicodeHighlight.ambiguousCharacters": false,
+      "editor.unicodeHighlight.invisibleCharacters": false,
+      "diffEditor.ignoreTrimWhitespace": false,
+      "editor.wordWrap": "wordWrapColumn",
+      "editor.wordWrapColumn": 80,
+      "editor.quickSuggestions": {
+         "comments": "off",
+         "strings": "off",
+         "other": "off"
+      }
+   },
    "editor.tabSize": 3,
    "editor.detectIndentation": false,
    "files.associations": {

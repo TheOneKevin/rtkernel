@@ -94,10 +94,10 @@ bool App::Vt100ParserState::done(App& app) {
          app.on_key_submit(0, SpecialKeyType::DOWN);
          return true;
       case 'C':
-         app.on_key_submit(0, SpecialKeyType::LEFT);
+         app.on_key_submit(0, SpecialKeyType::RIGHT);
          return true;
       case 'D':
-         app.on_key_submit(0, SpecialKeyType::RIGHT);
+         app.on_key_submit(0, SpecialKeyType::LEFT);
          return true;
       default:
          break;

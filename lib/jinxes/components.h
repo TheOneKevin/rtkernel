@@ -29,6 +29,7 @@ namespace jinxes {
       /// @brief Returns the size of the component's frame buffer
       auto dims() const { return fb_->dims(); }
       FrameBuffer& fb() { return *fb_; }
+      /// @brief Called every time the app's render() is called
       virtual void render() {}
 
    protected:
