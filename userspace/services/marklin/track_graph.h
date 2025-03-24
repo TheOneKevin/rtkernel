@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <queue>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -71,33 +72,41 @@ public:
 
    /**
     * @brief
-    * Reserves all the edges from src -> dest, including all reverse paths
-    * ending at a sensor.
+    * Try to push all segments from src -> dest to the trian's reservation queue.
+    * A Segment means all edges (including the reversed edge) between two consecutive
+    * sensor nodes (two consecutive iterators).
+    *
+    * @return false if any of the edge is already reserved by another train
     */
-   [[deprecated]]
-   bool reserve_seg(uint8_t train, iterator src, iterator dest);
-   [[deprecated]]
-   void release_seg(uint8_t train, iterator src, iterator dest);
+   bool push_segments(uint8_t train, iterator src, iterator dest);
 
-   // Try to push 1 segment
-   bool try_push_segment(uint8_t train, iterator src, iterator dest);
-   // Pop 1 segment
-   void pop_segment(uint8_t train);
+   /**
+    * @brief
+    * Pop segments from the train's reservation queue.
+    *
+    * @note Will leave at least 1 segment in the queue for the train
+    */
+   void pop_segments(uint8_t train, size_t count = 1);
+
+   // DEBUG ONLY
+   void pop_all_segments(uint8_t train);
 
 private:
-   using Segments = std::unordered_set<track_edge const*>;
-
    TrackGraph(Type type);
    ~TrackGraph();
    TrackGraph(const TrackGraph&) = delete;
    TrackGraph& operator=(const TrackGraph&) = delete;
-   void get_segments(Segments& result, iterator src, iterator dest);
 
 private:
+   // A segment is a set of edges between two consecutive sensor nodes
+   using Segment = std::unordered_set<track_edge const*>;
+   using SegQueue = std::queue<Segment>;
+
    static Type track_type_;
    track_node const* track_;
    SwitchState sw_state_;
-   std::unordered_map<uint8_t, Segments> reserved_map_;
+   std::unordered_map<uint8_t, Segment> train_segs_;
+   std::unordered_map<uint8_t, SegQueue> train_seg_queue_;
 };
 
 class TrackGraph::iterator {
@@ -128,7 +137,6 @@ class TrackGraph::Pos {
    friend class TrackGraph;
 
 public:
-   Pos(track_node const* node, int64_t offset, int direction);
    const char* name() const;
    mm_t offset() const { return offset_; }
 
@@ -149,6 +157,10 @@ public:
    NormPos normalize(std::optional<SwitchState> sw_state_op = std::nullopt) const;
 
 private:
+   // Only can be constructed from TrackGraph::get_xxx()
+   Pos(track_node const* node, int64_t offset, int direction);
+
+private:
    track_node const* node_;
    mm_t offset_;
    int direction;
@@ -161,9 +173,10 @@ public:
    iterator it() const { return iterator{node_, sw_state_}; }
    mm_t offset() const { return offset_; }
    mm_t distance_to(NormPos const& other) const;
+   std::optional<NormPos> add_offset(mm_t offset) const;
 
 private:
-   // Only can be initially constructed from Pos::normalize()
+   // Only can be constructed from Pos::normalize()
    NormPos(track_node const* node, mm_t offset, SwitchState sw_state);
 
 private:
