@@ -177,10 +177,10 @@ public:
 
 private:
    // Only can be constructed from Pos::normalize()
-   NormPos(track_node const* node, mm_t offset, SwitchState sw_state);
+   NormPos(track_node const* node, mm_t offset, std::optional<SwitchState> sw_state);
 
 private:
    track_node const* node_;
    mm_t offset_;
-   SwitchState sw_state_;
+   std::optional<SwitchState> sw_state_;
 };

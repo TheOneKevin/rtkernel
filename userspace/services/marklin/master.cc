@@ -49,13 +49,16 @@ static void update_switches(SwitchState new_state, bool force) {
    auto diff = new_state.value() ^ switches.value();
    // Send the command only if there are differences
    int changes = 0;
+   auto& track = TrackGraph::inst();
    for (int i = 1; i <= 22; i++) {
       const uint32_t mask = 1UL << i;
       if (!(diff & mask) && !force) continue;
       auto sw = SwitchState::get_switch_for_bit_pos(i);
       auto ty = new_state.get_switch_type(sw);
       putc(ty == SwitchState::Type::CURVED ? 0x22 : 0x21, marklin_fp);
-      putc(sw & 0xFF, marklin_fp);
+      putc(sw, marklin_fp);
+      // Remember to update the track graph switch state
+      track.update_switch(sw, ty);
       changes++;
    }
    if (changes) {
