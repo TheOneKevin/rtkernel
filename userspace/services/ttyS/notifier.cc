@@ -47,7 +47,7 @@ static bool wait_for_rx(UartReg<Base> reg, us_t timeout) {
 }
 
 template <uint64_t Base>
-static bool uartX_rx(UartReg<Base> reg, Event rx_event, rpc::client& iod) {
+static bool uartX_rx(UartReg<Base> reg, Event rx_event, us_t timeout, rpc::client& iod) {
    RxPacket rx_packet{};
    rx_packet.resize(0);
    while (true) {
@@ -55,7 +55,7 @@ static bool uartX_rx(UartReg<Base> reg, Event rx_event, rpc::client& iod) {
          // If the packet is full, flush it immediately
          iod.invoke<io::RxNotify>(rx_packet);
          rx_packet.resize(0);
-      } else if (wait_for_rx(reg, 5_ms)) {
+      } else if (wait_for_rx(reg, timeout)) {
          // Wait for data to come in, if there is data, then append to buffer
          char ch = reg.DR->data;
          rx_packet.append(ch);
@@ -172,12 +172,12 @@ void io::notifier_main(Config config) {
          break;
       case _::Config::Type::RxNotifier:
          if (config.channel == 0) {
-            uartX_rx(platform::PeripheralMemoryMap.UART0, Event::UART0_RX, iod);
+            uartX_rx(platform::PeripheralMemoryMap.UART0, Event::UART0_RX, 10_ms, iod);
          } else if (config.channel == 3) {
 #ifdef ENABLE_QEMU
             qemu_uart3_rx(iod);
 #else
-            uartX_rx(platform::PeripheralMemoryMap.UART3, Event::UART3_RX, iod);
+            uartX_rx(platform::PeripheralMemoryMap.UART3, Event::UART3_RX, 10_ms, iod);
 #endif
          }
          break;

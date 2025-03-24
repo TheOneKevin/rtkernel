@@ -54,7 +54,7 @@ static void update_switches(SwitchState new_state, bool force) {
       if (!(diff & mask) && !force) continue;
       auto sw = SwitchState::get_switch_for_bit_pos(i);
       auto ty = new_state.get_switch_type(sw);
-      putc(ty == SwitchState::Type::CURVED ? 0x34 : 0x33, marklin_fp);
+      putc(ty == SwitchState::Type::CURVED ? 0x22 : 0x21, marklin_fp);
       putc(sw & 0xFF, marklin_fp);
       changes++;
    }

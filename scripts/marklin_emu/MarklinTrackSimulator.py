@@ -133,9 +133,9 @@ class MarklinTrackSimulator:
                 self.set_train_speed(value, command)
             elif command == 15:  # Reverse direction command
                 self.reverse_train(value)
-            elif command == 0x33:  # Set switch to straight
+            elif command == 0x21:  # Set switch to straight
                 self.set_switch(value, "straight")
-            elif command == 0x34:  # Set switch to curved
+            elif command == 0x22:  # Set switch to curved
                 self.set_switch(value, "curved")
             else:
                 handled = False
