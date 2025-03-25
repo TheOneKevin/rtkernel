@@ -181,6 +181,7 @@ void Train::on_user_train_control(TrainControl ctl) {
       ri.cur_route = TrackIt();
       // Note the cur_route must start at the cur_state_.last_sensor
    }
+   next_req_state_ = ri;
 }
 
 int Train::on_location_changed(NodeId node) {

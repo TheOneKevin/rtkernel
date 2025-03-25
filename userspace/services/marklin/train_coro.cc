@@ -63,14 +63,14 @@ TrainTask Train::coro_move_one_segment() {
 
    // Check to see if there is new user route and speed uploaded
    if (next_req_state_ != std::nullopt) {
-      // TODO: Update the route and speed here
+      // TODO(kevin): Update the route and speed here
    }
 
    // Grab the next segment and see if this is the last segment
    const auto next_dX = compute_stop_distance(v0);
    const auto next_seg = next_segment(next_dX);
    if (next_seg == std::nullopt) {
-      // TODO: exact stopping
+      // TODO(kevin): exact stopping
       // This is the last segment, so stop the train and wait for user input
       seq.add(SequenceCommand::SET_SPEED(0));
       seq.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
@@ -90,7 +90,7 @@ TrainTask Train::coro_move_one_segment() {
       seq.add(SequenceCommand::WAIT_FOR_SENSOR(next_sensor.value()));
       seq.add(SequenceCommand::CO_CALL(CoFunc::MoveOneSegment));
       co_await upload(seq);
-      // TODO: change the switches here
+      // TODO(frank): change the switches here
    }
    co_return;
 }
