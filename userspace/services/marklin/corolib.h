@@ -6,15 +6,17 @@
 #include <exception>
 #include <experimental/coroutine>
 #include <optional>
-#include <vector>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 #include "cxx/utility.h"
 
 #define TRAIN_EVENT_LIST_MACRO(F) F(CORO_COMMAND) F(USER_NEW_SEQUENCE)
 DECLARE_ENUM(TrainEvent, TRAIN_EVENT_LIST_MACRO, uint8_t)
 
-struct EventRegistry;
+struct TrainTask;
+struct TaskRegistry;
 
 struct EventAwaitable {
    constexpr bool await_ready() const noexcept { return false; }
@@ -24,9 +26,9 @@ struct EventAwaitable {
    constexpr void await_resume() const noexcept {}
 
 private:
-   friend struct EventRegistry;
-   EventAwaitable(EventRegistry& r, TrainEvent id) : reg_{r}, event_{id} {}
-   EventRegistry& reg_;
+   friend struct TaskRegistry;
+   EventAwaitable(TaskRegistry& r, TrainEvent id) : reg_{r}, event_{id} {}
+   TaskRegistry& reg_;
    TrainEvent event_;
 };
 
@@ -35,9 +37,9 @@ private:
  * Registry for coroutines to be able to wait for events, and the train to
  * signal an event has happened (and so resume all coroutines).
  */
-class EventRegistry {
+class TaskRegistry {
 public:
-   EventRegistry() = default;
+   TaskRegistry() = default;
    /**
     * @brief Build the awaitable object, who will then register itself with us
     * when the `await_suspend()` routine is called on it.
@@ -47,12 +49,12 @@ public:
     */
    EventAwaitable await(TrainEvent event_id) { return {*this, event_id}; }
    void notify(TrainEvent event_id);
+   void add(TrainTask);
 
 private:
+   void gc();
    friend class EventAwaitable;
-   // FIXME(kevin): Do we really need a vector? Can multiple coros wait on 1 event?
-   using CoroList = std::vector<std::coroutine_handle<>>;
-   std::array<CoroList, (int)TrainEvent::LAST_MEMBER> coros_{};
+   std::unordered_map<uintptr_t, TrainTask> tasks_;
 };
 
 /**
@@ -64,7 +66,7 @@ struct TrainTask {
       TrainTask get_return_object() {
          return TrainTask{std::coroutine_handle<promise_type>::from_promise(*this)};
       }
-      std::suspend_never initial_suspend() noexcept { return {}; }
+      std::suspend_always initial_suspend() noexcept { return {}; }
       std::suspend_always final_suspend() noexcept { return {}; }
       void unhandled_exception();
       void return_void() {}
@@ -75,7 +77,10 @@ struct TrainTask {
    operator std::coroutine_handle<>() const { return handle_; }
 
 private:
+   friend class TaskRegistry;
+   friend class EventAwaitable;
    friend struct promise_type;
-   TrainTask(std::coroutine_handle<promise_type> h) : handle_{h} {}
+   TrainTask(std::coroutine_handle<promise_type> h) : handle_{h}, event_{std::nullopt} {}
    std::coroutine_handle<promise_type> handle_;
+   std::optional<TrainEvent> event_;
 };

@@ -154,12 +154,6 @@ private: // Train kinematic modelling here
     */
    TemporalPos compute_seq_pos(NormPos, double v0) const;
 
-private:
-   // Register the task as running within the registry
-   void internal_run_coro(TrainTask);
-   // Clean up any dead or completed tasks
-   void internal_gc_coro();
-
 private: // Coroutines go here
    TrainTask coro_wait_for_sequence();
    TrainTask coro_run_user_sequence();
@@ -172,10 +166,7 @@ private: // Train's current internal state
    bool is_sequencer_deferred_;
    KinematicState k_state_;
    RouteInfo cur_state_;
-   struct {
-      EventRegistry events{};
-      std::vector<TrainTask> tasks{};
-   } coro_state_;
+   TaskRegistry tasks_{};
 
 private: // User's next requested states/commands are placed here
    std::optional<RouteInfo> next_req_state_;

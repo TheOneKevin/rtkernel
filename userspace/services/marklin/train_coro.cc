@@ -14,7 +14,7 @@ namespace rpc_pub = rpc_wrapper::marklin;
 TrainTask Train::coro_wait_for_sequence() {
    user::log("Wait for sequence called\r\n");
    // Wait for the coro_run_user_sequence() to be called
-   co_await coro_state_.events.await(TrainEvent::USER_NEW_SEQUENCE);
+   co_await tasks_.await(TrainEvent::USER_NEW_SEQUENCE);
    co_return;
 }
 

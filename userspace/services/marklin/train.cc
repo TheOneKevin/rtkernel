@@ -34,7 +34,7 @@ Train::Train(uint8_t id, FILE* marklin, tid_t sequencer)
         is_sequencer_deferred_{false},
         k_state_{},
         cur_state_{},
-        coro_state_{},
+        tasks_{},
         next_req_state_{std::nullopt},
         user_seq_{} {
    set_train_speed(0);
@@ -70,7 +70,7 @@ EventAwaitable Train::upload(Sequencer& seq) {
    seq.reset();
    is_sequencer_deferred_ = false;
    user::rpc::defer_reply<seq::CoroNotify>(sequencer_.get_tid(), buf);
-   return coro_state_.events.await(TrainEvent::CORO_COMMAND);
+   return tasks_.await(TrainEvent::CORO_COMMAND);
 }
 
 void Train::dump() const {
@@ -129,6 +129,7 @@ void Train::on_next_sensor_hit(tick_t when) {
 void Train::on_coro_command(SequenceCommand::Op op, CoFunc fn_id) {
    // Resume all coroutines waiting on us
    is_sequencer_deferred_ = true;
+   tasks_.notify(TrainEvent::CORO_COMMAND);
    switch (op) {
       case SequenceCommand::Op::CO_CALL: {
          TrainTask task;
@@ -142,11 +143,10 @@ void Train::on_coro_command(SequenceCommand::Op op, CoFunc fn_id) {
             default: // Unknown function, just ignore it
                return;
          }
-         internal_run_coro(task);
+         tasks_.add(task);
          break;
       }
       case SequenceCommand::Op::CO_RESUME: {
-         coro_state_.events.notify(TrainEvent::CORO_COMMAND);
          break;
       }
       default: // Not a coroutine op, just ignore it
@@ -163,8 +163,8 @@ void Train::on_user_new_sequence(tid_t caller, SerializedSequenceT buf, bool blo
    user_seq_.blocking = blocking;
    user_seq_.caller = caller;
    user_seq_.seq.deserialize(buf);
-   internal_run_coro(coro_run_user_sequence());
-   coro_state_.events.notify(TrainEvent::USER_NEW_SEQUENCE);
+   tasks_.add(coro_run_user_sequence());
+   tasks_.notify(TrainEvent::USER_NEW_SEQUENCE);
 }
 
 void Train::on_user_train_control(TrainControl ctl) {
@@ -243,51 +243,4 @@ Train::TemporalPos Train::compute_seq_pos(NormPos p, double v0) const {
          .sensor = sensor.value(),
          .delay = tick_t{dt},
    };
-}
-
-//===----------------------------------------------------------------------===//
-// Train private helper functions
-//===----------------------------------------------------------------------===//
-
-static std::string get_exception_text(std::exception_ptr& eptr) {
-   if (!eptr) {
-      throw std::bad_exception();
-   }
-   try {
-      std::rethrow_exception(eptr);
-   } catch (const std::exception& e) {
-      return e.what();
-   } catch (const std::string& e) {
-      return e;
-   } catch (const char* e) {
-      return e;
-   } catch (...) {
-      return "who knows";
-   }
-}
-
-void Train::internal_gc_coro() {
-   for (auto& t : coro_state_.tasks) {
-      std::coroutine_handle<> handle{t};
-      bool destroy = false;
-      if (t.promise().error.has_value()) {
-         auto eptr = t.promise().error.value();
-         user::log("Exception in coroutine [%p] caught: %s\r\n", handle.address(),
-                   get_exception_text(eptr).c_str());
-         destroy = true;
-      } else if (handle.done()) {
-         destroy = true;
-      }
-      if (destroy) {
-         user::log("Destroying coroutine [%p]\r\n", handle.address());
-         handle.destroy();
-      }
-   }
-}
-
-void Train::internal_run_coro(TrainTask task) {
-   std::coroutine_handle<> handle{task};
-   user::log("Created coroutine [%p]\r\n", handle.address());
-   coro_state_.tasks.push_back(task);
-   internal_gc_coro();
 }
