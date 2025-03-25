@@ -41,11 +41,7 @@ static SensorRecording sensor_data{};
 static bool enable_sensor_recording = false;
 static bool switches_managed = true;
 
-//===----------------------------------------------------------------------===//
-// Private helper functions
-//===----------------------------------------------------------------------===//
-
-static void update_switches(SwitchState new_state, bool force) {
+void update_switches(SwitchState new_state, bool force) {
    auto& track = TrackGraph::inst();
    // Perform a diff of the switch states
    auto diff = new_state.value() ^ track.sw_state().value();
@@ -67,6 +63,10 @@ static void update_switches(SwitchState new_state, bool force) {
       track.update_switch(new_state);
    }
 }
+
+//===----------------------------------------------------------------------===//
+// Private helper functions
+//===----------------------------------------------------------------------===//
 
 static Train& get_train_by_id(uint8_t id) {
    auto it = map_id2train.find(id);

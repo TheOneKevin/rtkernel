@@ -33,7 +33,7 @@ TrainTask Train::coro_move_one_segment() {
    seq.reset();
 
    // We have entered the new segment, so pop the old segment
-   TrackGraph::inst().pop_segments(id_);
+   TrackGraph::inst().pop_segment(id_);
 
    // Calculate the decision point of this segment
    const auto [seg_st, seg_fn] = cur_segment();
@@ -62,24 +62,25 @@ TrainTask Train::coro_move_one_segment() {
    }
 
    // Check to see if there is new user route and speed uploaded
-   if (next_req_state_ != std::nullopt) {
-      // TODO(kevin): Update the route and speed here
+   if (next_req_state_) {
+      cur_state_.cur_route = next_req_state_.value().cur_route;
    }
 
    // Grab the next segment and see if this is the last segment
    const auto next_dX = compute_stop_distance(v0);
    const auto next_seg = next_segment(next_dX);
-   if (next_seg == std::nullopt) {
+   if (!next_seg) {
       // TODO(kevin): exact stopping
       // This is the last segment, so stop the train and wait for user input
       seq.add(SequenceCommand::SET_SPEED(0));
       seq.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
       co_await upload(seq);
+
    } else {
       // If this is not the last segment, then continue onto the next segment
       const auto [seg2_st, seg2_fn] = next_seg.value();
       // Next segment unavailable, stop the train and wait
-      if (!TrackGraph::inst().push_segments(id_, seg2_st, seg2_fn)) {
+      if (!TrackGraph::inst().push_segment(id_, next_seg.value())) {
          seq.add(SequenceCommand::SET_SPEED(0));
          co_await upload(seq);
       }
@@ -90,7 +91,10 @@ TrainTask Train::coro_move_one_segment() {
       seq.add(SequenceCommand::WAIT_FOR_SENSOR(next_sensor.value()));
       seq.add(SequenceCommand::CO_CALL(CoFunc::MoveOneSegment));
       co_await upload(seq);
-      // TODO(frank): change the switches here
+
+      auto route_sw_state = cur_state_.cur_route.sw_state_in_segment(
+            next_seg.value(), k_state_.last_sensor.sw_state());
+      update_switches(route_sw_state, true);
    }
    co_return;
 }

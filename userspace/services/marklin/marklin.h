@@ -65,6 +65,14 @@ void NotifySensorData(RawSensorData);
  */
 bool are_switches_managed();
 
+/**
+ * @brief
+ * Update the switch states to the new state.
+ * If `force` is true, then the switch states will be updated regardless of
+ * if they changed or not.
+ */
+void update_switches(seq::SwitchState new_state, bool force);
+
 void s88_main();
 void sequencer_main();
 void marklin_master_main(int child_prio);

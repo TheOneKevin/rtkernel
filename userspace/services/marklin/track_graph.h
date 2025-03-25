@@ -58,6 +58,7 @@ public:
    class NormPos;
 
    enum class Type { TrackA, TrackB };
+   using Segment = std::pair<iterator, iterator>;
 
 public:
    static TrackGraph& inst();
@@ -74,40 +75,38 @@ public:
 
    /**
     * @brief
-    * Try to push all segments from src -> dest to the trian's reservation queue.
-    * A Segment means all edges (including the reversed edge) between two consecutive
-    * sensor nodes (two consecutive iterators).
+    * Try to push the given segment to the trian's reservation queue.
     *
-    * @return false if any of the edge is already reserved by another train
+    * @return false if any edges in the segment is already reserved by another train
     */
-   bool push_segments(uint8_t train, iterator src, iterator dest);
+   bool push_segment(uint8_t train, Segment segment);
 
    /**
     * @brief
-    * Pop segments from the train's reservation queue.
+    * Pop one segment from the train's reservation queue.
     *
     * @note Will leave at least 1 segment in the queue for the train
     */
-   void pop_segments(uint8_t train, size_t count = 1);
+   void pop_segment(uint8_t train);
 
    // DEBUG ONLY
    void pop_all_segments(uint8_t train);
 
 private:
+   using SegEdges = std::unordered_set<track_edge const*>;
+   using SegQueue = std::queue<Segment>;
+
    TrackGraph(Type type);
    ~TrackGraph();
    TrackGraph(const TrackGraph&) = delete;
    TrackGraph& operator=(const TrackGraph&) = delete;
+   void get_segment_edges(SegEdges& edges, Segment segment) const;
 
 private:
-   // A segment is a set of edges between two consecutive sensor nodes
-   using Segment = std::unordered_set<track_edge const*>;
-   using SegQueue = std::queue<Segment>;
-
    static Type track_type_;
    track_node const* track_;
    SwitchState sw_state_;
-   std::unordered_map<uint8_t, Segment> train_segs_;
+   std::unordered_map<uint8_t, SegEdges> train_seg_edges_;
    std::unordered_map<uint8_t, SegQueue> train_seg_queue_;
 };
 
@@ -124,6 +123,7 @@ public:
 
    const char* name() const;
    SwitchState sw_state() const;
+   SwitchState sw_state_in_segment(Segment segment, SwitchState old) const;
    mm_t distance_to(iterator const& other) const;
    std::optional<SensorId> to_sensor() const;
 

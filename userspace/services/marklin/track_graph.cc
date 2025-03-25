@@ -123,6 +123,88 @@ TrackGraph::TrackGraph(Type type) : track_{nullptr}, sw_state_{} {
    track_ = track;
 }
 
+void TrackGraph::get_segment_edges(SegEdges& edges, Segment segment) const {
+   const auto [src, dest] = segment;
+   if (!src) {
+      throw std::invalid_argument{"nullptr src iterator"};
+   } else if (!dest) {
+      throw std::invalid_argument{"nullptr dest iterator"};
+   } else if (src.sw_state().value() != dest.sw_state().value()) {
+      throw std::invalid_argument{"switch state mismatch"};
+   }
+
+   track_node const* curr_node = *src;
+   track_edge const* curr_edge = nullptr;
+   std::queue<track_edge const*> branch_queue{};
+   SwitchState sw_state = src.sw_state();
+
+   // Go from src to dest directly with the switch state in the iterator to check
+   // if dest is reachable and take in all edges in the path.
+   // For any switch node in the path, we push the branch edge that is not in the
+   // path to the queue and process it later.
+
+   while (std::strcmp(curr_node->name, dest.cur_->name) != 0) {
+      if (curr_node->type == NODE_EXIT) {
+         edges.clear();
+         throw std::runtime_error{"unreachable dest iterator (dead end)"};
+      }
+
+      curr_edge = get_edge(curr_node, sw_state);
+      assert(curr_edge->src && curr_edge->dest && "invalid edge in a non-exit node");
+
+      if (edges.contains(curr_edge) || edges.contains(curr_edge->reverse)) {
+         edges.clear();
+         throw std::runtime_error{"unreachable dest iterator (looping)"};
+      }
+
+      // For switch nodes, record the branch edge that is not follow the switch
+      // state to process later
+      if (curr_node->type == NODE_BRANCH || curr_node->type == NODE_MERGE) {
+         assert(curr_node->reverse && "nullptr reverse node");
+         track_edge const* branch_edge = nullptr;
+         track_node const* process_node =
+               (curr_node->type == NODE_BRANCH) ? curr_node : curr_node->reverse;
+         SwitchState::Type sw_type = sw_state.get_switch_type(process_node->num);
+
+         if (sw_type == SwitchState::Type::CURVED) {
+            branch_edge = &process_node->edge[DIR_STRAIGHT];
+         } else {
+            branch_edge = &process_node->edge[DIR_CURVED];
+         }
+         assert(branch_edge->src && branch_edge->dest && "invalid edge in a non-exit node");
+         branch_queue.push(branch_edge);
+      }
+
+      edges.insert(curr_edge);
+      edges.insert(curr_edge->reverse);
+      curr_node = curr_edge->dest;
+   }
+
+   // We have gone through from src to dest, it's time to process the branch edges
+   while (!branch_queue.empty()) {
+      curr_edge = branch_queue.front();
+      assert(curr_edge->src && curr_edge->dest && "invalid edge in a non-exit node");
+      branch_queue.pop();
+
+      edges.insert(curr_edge);
+      // Do not reserve the reverse edge if the dest node is a merge node, otherwise
+      // we will block this switch node even if it is not route to us.
+      // If it does route to us, its reservation will fail because our previous
+      // edge is already reserved.
+      if (curr_edge->dest->type != NODE_MERGE) {
+         edges.insert(curr_edge->reverse);
+      }
+
+      // Only keep trying to reserve more edges if next node is also a branch node
+      if (curr_edge->dest->type != NODE_BRANCH) continue;
+      for (int i = 0; i < 2; ++i) {
+         track_edge const* next_edge = &curr_edge->dest->edge[i];
+         assert(next_edge->src && next_edge->dest && "invalid edge in a non-exit node");
+         branch_queue.push(next_edge);
+      }
+   }
+}
+
 TrackGraph& TrackGraph::inst() {
    static TrackGraph track_a{Type::TrackA};
    static TrackGraph track_b{Type::TrackB};
@@ -278,146 +360,45 @@ TrackGraph::iterator TrackGraph::dijkstra(const iterator& src, const Pos& dest) 
    return {src.cur_, result_sw_state};
 }
 
-bool TrackGraph::push_segments(uint8_t train, iterator src, iterator dest) {
-   if (!src) {
-      throw std::invalid_argument{"nullptr src iterator"};
-   } else if (!dest) {
-      throw std::invalid_argument{"nullptr dest iterator"};
-   } else if (src.sw_state().value() != dest.sw_state().value()) {
-      throw std::invalid_argument{"switch state mismatch"};
+bool TrackGraph::push_segment(uint8_t train, Segment segment) {
+   SegEdges result_edges{};
+   get_segment_edges(result_edges, segment);
+
+   for (auto curr_edge : result_edges) {
+      for (auto [owner, edges] : train_seg_edges_) {
+         if (owner == train) continue;
+         if (edges.contains(curr_edge)) return false;
+      }
    }
 
-   SegQueue result{};
-   Segment visited_edges{};
-
-   Segment curr_segment{};
-   track_node const* curr_node = *src;
-   track_edge const* curr_edge = nullptr;
-   std::queue<track_edge const*> branch_queue{};
-   SwitchState sw_state = src.sw_state();
-
-   // Go from src to dest directly with the switch state in the iterator to check
-   // if dest is reachable and take in all edges in the path.
-   // For any switch node in the path, we push the branch edge that is not in the
-   // path to the queue and process it later.
-
-   while (std::strcmp(curr_node->name, dest.cur_->name) != 0) {
-      if (curr_node->type == NODE_EXIT) {
-         throw std::runtime_error{"unreachable dest iterator (dead end)"};
-      }
-
-      curr_edge = get_edge(curr_node, sw_state);
-      assert(curr_edge->src && curr_edge->dest && "invalid edge in a non-exit node");
-
-      if (visited_edges.contains(curr_edge)) {
-         throw std::runtime_error{"unreachable dest iterator (looping)"};
-      }
-
-      // Check if the edge is reserved by other trains
-      for (auto owner : train_segs_) {
-         if (owner.first == train) continue;
-         if (owner.second.contains(curr_edge)) {
-            return false;
-         }
-      }
-
-      // For switch nodes, record the branch edge that is not follow the switch
-      // state to process later
-      if (curr_node->type == NODE_BRANCH || curr_node->type == NODE_MERGE) {
-         assert(curr_node->reverse && "nullptr reverse node");
-         track_edge const* branch_edge = nullptr;
-         track_node const* process_node =
-               (curr_node->type == NODE_BRANCH) ? curr_node : curr_node->reverse;
-         SwitchState::Type sw_type = sw_state.get_switch_type(process_node->num);
-
-         if (sw_type == SwitchState::Type::CURVED) {
-            branch_edge = &process_node->edge[DIR_STRAIGHT];
-         } else {
-            branch_edge = &process_node->edge[DIR_CURVED];
-         }
-         assert(branch_edge->src && branch_edge->dest && "invalid edge in a non-exit node");
-         branch_queue.push(branch_edge);
-      }
-
-      curr_segment.insert(curr_edge);
-      curr_segment.insert(curr_edge->reverse);
-      visited_edges.insert(curr_edge);
-      visited_edges.insert(curr_edge->reverse);
-      curr_node = curr_edge->dest;
-
-      // Reach the end of the current segment when we meet a sensor node
-      if (curr_node->type != NODE_SENSOR) continue;
-
-      // When we at the end of current segment, it's time to process the branch edges
-      while (!branch_queue.empty()) {
-         curr_edge = branch_queue.front();
-         assert(curr_edge->src && curr_edge->dest && "invalid edge in a non-exit node");
-         branch_queue.pop();
-
-         curr_segment.insert(curr_edge);
-         // Do not reserve the reverse edge if the dest node is a merge node, otherwise
-         // we will block this switch node even if it is not route to us.
-         // If it does route to us, its reservation will fail because our previous
-         // edge is already reserved.
-         if (curr_edge->dest->type != NODE_MERGE) {
-            curr_segment.insert(curr_edge->reverse);
-         }
-
-         // Only keep trying to reserve more edges if next node is also a branch node
-         if (curr_edge->dest->type != NODE_BRANCH) continue;
-         for (int i = 0; i < 2; ++i) {
-            track_edge const* next_edge = &curr_edge->dest->edge[i];
-            assert(next_edge->src && next_edge->dest && "invalid edge in a non-exit node");
-            branch_queue.push(next_edge);
-         }
-      }
-
-      // Current segment is all done
-      result.push(curr_segment);
-      curr_segment.clear();
-   }
-
-   // All edges are collected and none of them are reserved by other trains
-   // Now we can update the global reserved edges and the train's reservation queue
-   train_segs_[train].insert(visited_edges.begin(), visited_edges.end());
-   while (!result.empty()) {
-      train_seg_queue_[train].emplace(result.front());
-      result.pop();
-   }
+   train_seg_edges_[train].insert(result_edges.begin(), result_edges.end());
+   train_seg_queue_[train].push(segment);
 
    return true;
 }
 
-void TrackGraph::pop_segments(uint8_t train, size_t count) {
-   if (count == 0) return;
-
+void TrackGraph::pop_segment(uint8_t train) {
    auto it = train_seg_queue_.find(train);
    if (it == train_seg_queue_.end()) return;
 
    // Leave at least 1 segment in the queue
    SegQueue& queue = it->second;
-   while (queue.size() > 1 && count > 0) {
-      Segment& seg = queue.front();
-      for (auto edge : seg) {
-         train_segs_[train].erase(edge);
-      }
-      queue.pop();
-      count--;
+   if (queue.size() == 1) return;
+   Segment segment = queue.front();
+   SegEdges edges{};
+   get_segment_edges(edges, segment);
+
+   for (auto edge : edges) {
+      train_seg_edges_[train].erase(edge);
    }
+   queue.pop();
 }
 
 void TrackGraph::pop_all_segments(uint8_t train) {
    auto it = train_seg_queue_.find(train);
    if (it == train_seg_queue_.end()) return;
-
-   SegQueue& queue = it->second;
-   while (!queue.empty()) {
-      Segment& seg = queue.front();
-      for (auto edge : seg) {
-         train_segs_[train].erase(edge);
-      }
-      queue.pop();
-   }
+   train_seg_queue_[train] = SegQueue{};
+   train_seg_edges_[train] = SegEdges{};
 }
 
 //===----------------------------------------------------------------------===//
@@ -471,6 +452,32 @@ SwitchState TrackGraph::iterator::sw_state() const {
    SwitchState result = sw_state_.value_or(inst().sw_state_);
    user::log("Iterator %s using sw_state %s global track\r\n", cur_->name,
              (result.value() == inst().sw_state_.value()) ? "==" : "!=");
+
+   return result;
+}
+
+SwitchState TrackGraph::iterator::sw_state_in_segment(Segment segment, SwitchState old) const {
+   if (!cur_) {
+      throw std::invalid_argument{"nullptr iterator"};
+   }
+
+   SwitchState result = old;
+   SwitchState curr_sw_state = sw_state();
+   track_node const* curr_node = segment.first.cur_;
+   track_node const* end_node = segment.second.cur_;
+
+   while (curr_node != end_node) {
+      if (curr_node->type == NODE_EXIT) {
+         throw std::runtime_error{"unreachable segment end iterator"};
+      } else if (curr_node->type == NODE_BRANCH || curr_node->type == NODE_MERGE) {
+         int sw_id = SwitchState::get_switch_for_bit_pos(curr_node->num);
+         SwitchState::Type type = curr_sw_state.get_switch_type(sw_id);
+         result.set_switch(sw_id, type);
+      }
+
+      curr_node = get_next_node(curr_node, old);
+      assert(curr_node && "nullptr next for a non-exit node");
+   }
 
    return result;
 }

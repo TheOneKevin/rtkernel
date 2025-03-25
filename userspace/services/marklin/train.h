@@ -53,14 +53,14 @@ public: // Public API functions here
    /**
     * @brief Get the current segment `(start_pos, end_pos)` of the train.
     */
-   std::pair<TrackIt, TrackIt> cur_segment() const;
+   TrackGraph::Segment cur_segment() const;
 
    /**
     * @brief Get the next segment `(start_pos, end_pos)` of the train along the
     * route such that the total length is at least `dX`. Returns `std::nullopt`
     * if this is the last segment.
     */
-   std::optional<std::pair<TrackIt, TrackIt>> next_segment(mm_t dX) const;
+   std::optional<TrackGraph::Segment> next_segment(mm_t dX) const;
 
 public: // Train event handlers here
    /**
@@ -166,7 +166,8 @@ private: // Train's current internal state
    bool is_sequencer_deferred_;
    KinematicState k_state_;
    RouteInfo cur_state_;
-   TaskRegistry tasks_{};
+   TaskRegistry tasks_;
+   TrackGraph::Segment cur_segment_;
 
 private: // User's next requested states/commands are placed here
    std::optional<RouteInfo> next_req_state_;

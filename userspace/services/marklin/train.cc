@@ -4,7 +4,6 @@
 #include <user/services.h>
 
 #include <cassert>
-#include <exception>
 #include <experimental/coroutine>
 #include <optional>
 #include <stdexcept>
@@ -35,6 +34,7 @@ Train::Train(uint8_t id, FILE* marklin, tid_t sequencer)
         k_state_{},
         cur_state_{},
         tasks_{},
+        cur_segment_{},
         next_req_state_{std::nullopt},
         user_seq_{} {
    set_train_speed(0);
@@ -80,13 +80,17 @@ void Train::dump() const {
              k_state_.last_sensor.name());
 }
 
-std::pair<TrackIt, TrackIt> Train::cur_segment() const {
-   // TODO(kevin): Segment tracking logic
-}
+TrackGraph::Segment Train::cur_segment() const { return cur_segment_; }
 
-std::optional<std::pair<TrackIt, TrackIt>> Train::next_segment(mm_t dX) const {
-   // TODO(kevin): Segment tracking logic
-   return std::nullopt;
+std::optional<TrackGraph::Segment> Train::next_segment(mm_t dX) const {
+   auto [seg_st, seg_fn] = cur_segment();
+   auto sensor_fn = seg_fn.to_sensor();
+   ensure_value(sensor_fn, "Non-sensor segment end detected");
+   auto fn_npos = TrackGraph::inst().get_sensor(sensor_fn.value(), 0).normalize();
+   auto new_fn_npos = fn_npos.add_offset(dX);
+   if (!new_fn_npos) return std::nullopt;
+
+   return TrackGraph::Segment{seg_fn, new_fn_npos.value().it()};
 }
 
 //===----------------------------------------------------------------------===//
@@ -169,17 +173,19 @@ void Train::on_user_new_sequence(tid_t caller, SerializedSequenceT buf, bool blo
 
 void Train::on_user_train_control(TrainControl ctl) {
    RouteInfo ri{};
-   if(next_req_state_) ri = next_req_state_.value();
-   if(ctl.cmd.set_speed_level) {
+   auto& track = TrackGraph::inst();
+   if (next_req_state_) ri = next_req_state_.value();
+   if (ctl.cmd.set_speed_level) {
       // TODO(kevin): New speed level
       auto new_speed = ctl.new_speed_level;
+      ri.speed_level = new_speed;
    }
-   if(ctl.cmd.set_destination) {
-      // TODO(frank): New route calculation
-      auto new_dest = ctl.new_destination;
-      // For example,
-      ri.cur_route = TrackIt();
+   if (ctl.cmd.set_destination) {
       // Note the cur_route must start at the cur_state_.last_sensor
+      auto [ sensor, offset_mm ] = ctl.new_destination;
+      auto dest_pos = track.get_sensor(sensor, offset_mm);
+      auto route_it = track.dijkstra(k_state_.last_sensor, dest_pos);
+      ri.cur_route = route_it;
    }
    next_req_state_ = ri;
 }
@@ -201,15 +207,16 @@ int Train::on_location_changed(NodeId node) {
    // Forcibly reset the train's route and position tracking
    k_state_.last_sensor = it;
    cur_state_.cur_route = it;
+   cur_segment_ = TrackGraph::Segment{it, it};
+   auto next_seg = next_segment(mm_t{200});
+   ensure_value(next_seg, "Train cannot be located at the this segment");
+   cur_segment_ = next_seg.value();
    return 0;
 }
 
 void Train::on_switch_mode_change() {
    // Clear the route of the train
-   next_req_state_ = RouteInfo {
-      .speed_level = -1,
-      .cur_route = k_state_.last_sensor
-   };
+   next_req_state_ = RouteInfo{.speed_level = -1, .cur_route = k_state_.last_sensor};
 }
 
 //===----------------------------------------------------------------------===//
@@ -225,13 +232,14 @@ mm_t Train::compute_stop_distance(double v0) const {
 
 std::optional<NormPos> Train::compute_stop_point(NormPos stop, double v0) const {
    const mm_t dX = compute_stop_distance(v0);
-   // TODO(frank): Offset stop by -dX
-   return std::nullopt;
+   return stop.add_offset(dX);
 }
 
 std::optional<NormPos> Train::compute_stop_point(TrackIt stop, double v0) const {
-   // TODO(frank): Special-case of compute_stop_point(NormPos, double)
-   return std::nullopt;
+   auto sensor = stop.to_sensor();
+   ensure_value(sensor, "Tried to compute a stop point of a non-sensor stop");
+   auto norm_pos = TrackGraph::inst().get_sensor(sensor.value(), 0).normalize();
+   return compute_stop_point(norm_pos, v0);
 }
 
 Train::TemporalPos Train::compute_seq_pos(NormPos p, double v0) const {
