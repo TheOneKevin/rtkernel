@@ -22,7 +22,7 @@ Box::Box(App& app, int height, int width) : Component{app, height, width} {
    }
 }
 
-void Label::fmt_putchar(char c, void* d) {
+void Label::fmt_putchar(uint32_t c, void* d) {
    auto* ctx = reinterpret_cast<Label::fmt_putchar_data*>(d);
    // Skip characters if we're OOB
    if (!ctx->cursor.in_bounds(ctx->fb->dims())) return;
@@ -32,10 +32,12 @@ void Label::fmt_putchar(char c, void* d) {
    } else if (c == '\n') {
       ctx->cursor.y++;
    } else {
-      ctx->fb->at(ctx->cursor).codepoint = (uint32_t)c;
+      ctx->fb->at(ctx->cursor).codepoint = c;
+      ctx->fb->at(ctx->cursor).attrs = ctx->attrs;
       ctx->cursor.x++;
    }
 }
+
 
 int Label::printf(const char* fmt, ...) {
    // Call the printf function, with the fmt_putchar as the callback

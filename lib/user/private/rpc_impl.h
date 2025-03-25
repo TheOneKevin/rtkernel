@@ -156,7 +156,7 @@ public:
                tid_, send_s->data(), send_s->size(), resp_s->data(), resp_s->capacity());
          resp_s->seek_to(0);
          const auto reply_error = unpack<error_type_t>(*resp_s);
-         if (syscall_status <= 0) {
+         if (syscall_status <= 0 && log_errors_) {
             user::log("%s call failed\r\n", std::string{func_name}.c_str());
             throw client_error{"Negative syscall return"};
          }
@@ -180,10 +180,13 @@ public:
       throw std::runtime_error{"This shouldn't happen here."};
    }
 
+   void silence_all_logs() { log_errors_ = false; }
+
 private:
    tid_t tid_;
    MessageStream send_buf_;
    MessageStream resp_buf_;
+   bool log_errors_ = true;
 };
 
 //===----------------------------------------------------------------------===//

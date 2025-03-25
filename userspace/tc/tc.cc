@@ -5,7 +5,9 @@
 
 #include "components.h"
 #include "core/constants.h"
+#include "rpc_wrapper/interface.h"
 #include "ui_objects.h"
+#include "user/thread.h"
 
 //===----------------------------------------------------------------------===//
 // TC (Train Control)
@@ -16,11 +18,13 @@ enum class SelectMode { NONE, SWITCH, SENSOR };
 class TC : public App {
 private:
    Component* track;
-   SensorOverlay* overlay;
-   Label* status_lbl;
-   Label* message_lbl;
-   Label* selected_lbl;
    TextBox* cmd_input;
+   Label* cmd_msg_lbl;
+   Label* time_and_idle_lbl;
+
+   TrackLabelOverlay* track_labels_overlay;
+   SwitchOverlay* switch_overlay;
+
    tick_t timestamp;
    uint64_t idle_runtime = 0;
    uint64_t total_runtime = 0;
@@ -29,31 +33,29 @@ private:
    int selected_switch;
 
 public:
-   TC() : App{25, 80} {
+   TC() : App{40, 100} {
       timestamp = 0_ticks;
       auto [w, h] = UiObjectStore::inst().ui_dims();
       track = &add<Component>("track", UiObjectStore::inst().ui_data(), h + 2, w + 2);
-      overlay = &add<SensorOverlay>("overlay");
-      status_lbl = &add<Label>("status_lbl", 2, 80);
-      message_lbl = &add<Label>("message_lbl", 2, 80);
-      selected_lbl = &add<Label>("selected_lbl", 2, 80);
-      auto cmd_box = &add<Box>("cmd_box", 3, 80);
-      auto cmd_caret = &add<Label>("cmd_caret", 1, 1);
-      cmd_input = &add<TextBox>("cmd_input", 75);
-
-      selected_sensor.idx = -1;
-      selected_switch = -1;
-
-      track->move_to(1, 1);
-      status_lbl->move_to(16, 1);
-      message_lbl->move_to(22, 1);
-      selected_lbl->move_to(23, 1);
-      cmd_input->move_to(19, 3);
-      cmd_box->move_to(18, 0);
-      cmd_caret->move_to(19, 1);
-      cmd_caret->printf("> ");
-      overlay->move_to(track->position());
-      enter_select_mode(SelectMode::NONE);
+      // Time and idle display
+      {
+         time_and_idle_lbl = &add<Label>("time_and_idle_lbl", 1, 80);
+         time_and_idle_lbl->move_to(30, 10);
+      }
+      // Command prompt input control
+      {
+         auto st = UiObjectStore::inst().find_points("cmdL")[0];
+         auto fn = UiObjectStore::inst().find_points("cmdR")[0];
+         auto length = fn.x - st.x;
+         cmd_input = &add<TextBox>("cmd_input", length);
+         cmd_input->move_to(st);
+         cmd_input->enable();
+      }
+      // All the overlay components
+      {
+         track_labels_overlay = &add<TrackLabelOverlay>("track_labels_overlay");
+         switch_overlay = &add<SwitchOverlay>("switch_overlay", *track);
+      }
    }
 
 protected:
@@ -70,18 +72,10 @@ public:
       idle_runtime = idle;
       total_runtime = total;
    }
-   void enter_select_mode(SelectMode mode) {
-      select_mode = mode;
-      if (mode == SelectMode::NONE) {
-         cmd_input->enable();
-      } else {
-         cmd_input->disable();
-      }
+   void update_track(rpc_wrapper::marklin::GlobalState s) {
+      switch_overlay->on_switch_change(s.switches);
    }
-   void message(const char* fmt, auto&&... args) {
-      message_lbl->clear();
-      message_lbl->printf(fmt, args...);
-   }
+   TrackLabelOverlay* get_track_labels() { return track_labels_overlay; }
 };
 
 //===----------------------------------------------------------------------===//
@@ -91,66 +85,21 @@ public:
 static bool parse_command(char*);
 
 void TC::on_frame_render() {
-   status_lbl->clear();
-   // Print the current cursor location on screen
-   {
-      // char sensor_name[16];
-      // const auto cursor = cursor_pos();
-      // const SensorId sensor = get_sensor_at(cursor - track->position());
-      // const char sw = get_switch_at(cursor - track->position());
-      // if (sensor.idx > 0) {
-      //    snprintf(sensor_name, 16, "sensor %c%d.%d", sensor.bank, sensor.idx, sensor.idx + 1);
-      // } else if (sw != 255) {
-      //    snprintf(sensor_name, 16, "switch %d", sw);
-      // } else {
-      //    snprintf(sensor_name, 16, "none");
-      // }
-      // status_lbl->printf("Cursor at: (%d, %d) %s ", cursor.x, cursor.y, sensor_name);
-   }
-   status_lbl->printf("\r\n");
    // Calculate the output the timestamp
    {
-      char idle[30];
+      char buf[30];
       auto time_us = us_t(timestamp);
       uint64_t time_s = time_us / 1_s;
       uint64_t time_100ms = (time_us % 1_s) / 1_ms;
-      snprintf(idle, 30, "Uptime: %lu.%03lu", time_s, time_100ms);
-      status_lbl->printf("%-27s", idle);
-
+      snprintf(buf, 30, "Uptime: %lu.%03lu", time_s, time_100ms);
+      time_and_idle_lbl->printf("%-38s", buf);
       // Total is technically the sum of both these runtimes
       uint64_t total = idle_runtime + total_runtime;
       // Calculate the fractional parts
       uint64_t perc = idle_runtime * 10000 / total;
       uint64_t frac = perc % 100;
-      snprintf(idle, 30, "%02ld.%02ld%% idle", perc / 100, frac);
-      status_lbl->printf("%28s", idle);
-   }
-   // Display the selected sensor/switch
-   {
-      char sensor_name[16];
-      const auto cursor = cursor_pos();
-      if (selected_sensor.idx > 0) {
-         snprintf(sensor_name, 16, "%c%d.%d", selected_sensor.bank, selected_sensor.idx,
-                  selected_sensor.idx + 1);
-         selected_lbl->printf("Selected sensor: %-6s", sensor_name);
-      } else {
-         selected_lbl->printf("Selected sensor: %-6s", "none");
-      }
-   }
-   // Determine what mode we're in and do things
-   switch (select_mode) {
-      case SelectMode::SWITCH: {
-         // auto cursor = cursor_pos();
-         // auto switch_id = get_switch_at(cursor - track->position());
-         // overlay->reset();
-         // overlay->highlight_switch(switch_id, -1, 135);
-         break;
-      }
-      default:
-         break;
-   }
-   if (selected_sensor.idx >= 0) {
-      overlay->highlight_sensor(selected_sensor.bank, selected_sensor.idx, -1, 135);
+      snprintf(buf, 30, "%02ld.%02ld%% idle", perc / 100, frac);
+      time_and_idle_lbl->printf("%39s", buf);
    }
 }
 
@@ -185,7 +134,7 @@ void TC::on_key_submit(char c, SpecialKeyType ty) {
          switch (select_mode) {
             case SelectMode::NONE: {
                if (!parse_command(cmd_input->text())) {
-                  message("Invalid command!");
+                  // message("Invalid command!");
                }
                cmd_input->clear();
                break;
@@ -237,6 +186,11 @@ void HandleIdleUpdate(uint64_t idle, uint64_t total) {
    app().update_idle(idle, total);
 }
 
+void HandleTrackUpdate(rpc_wrapper::marklin::GlobalState st) {
+   // ...
+   app().update_track(st);
+}
+
 App& GetTC1App() { return app(); }
 
 //===----------------------------------------------------------------------===//
@@ -251,18 +205,36 @@ static bool parse_command(char* _) {
       pch = strtok(NULL, " ");
       if (pch == NULL) return false;
       if (!strcmp(pch, "switch")) {
-         app().enter_select_mode(SelectMode::SWITCH);
-         app().message("Mode: Switch select - Press enter to select");
+         // app().enter_select_mode(SelectMode::SWITCH);
+         // app().message("Mode: Switch select - Press enter to select");
          return true;
       } else if (!strcmp(pch, "sensor")) {
-         app().enter_select_mode(SelectMode::SENSOR);
-         app().message("Mode: Switch sensor - Press enter to select");
+         // app().enter_select_mode(SelectMode::SENSOR);
+         // app().message("Mode: Switch sensor - Press enter to select");
          return true;
       }
       return false;
    } else if (!strcmp(pch, "stopat")) {
       pch = strtok(NULL, " ");
       if (pch == NULL) return false;
+   } else if (!strcmp(pch, "quit") || !strcmp(pch, "q")) {
+      user::thread::exit();
+   } else if (!strcmp(pch, "show")) {
+      pch = strtok(NULL, " ");
+      if (pch == NULL) return false;
+      if (!strcmp(pch, "switches")) {
+         app().get_track_labels()->show_switches();
+         return true;
+      } else if (!strcmp(pch, "sensors")) {
+         app().get_track_labels()->show_sensors();
+         return true;
+      } else if (!strcmp(pch, "exits")) {
+         app().get_track_labels()->show_exits();
+         return true;
+      } else if (!strcmp(pch, "none")) {
+         app().get_track_labels()->reset();
+         return true;
+      }
    }
    return false;
 }

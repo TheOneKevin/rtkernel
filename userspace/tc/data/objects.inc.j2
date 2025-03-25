@@ -32,7 +32,7 @@ static void init(std::unordered_map<std::string, std::vector<Point>>& object_map
    // Initialize the object map with predefined coordinates
    {% for name, coords in data.items() -%}
    object_map["{{ name }}"] = {
-      {%- for coord in coords %} Point{ {{ coord[0] }}, {{ coord[1] }} }, {% endfor -%}
+      {%- for coord in coords %} Point{ {{ coord[1] }}, {{ coord[0] }} }, {% endfor -%}
    };
    {% endfor %}
 }

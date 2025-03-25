@@ -53,19 +53,26 @@ namespace jinxes {
          cursor.fb = &fb();
          cursor.cursor = Point{0, 0};
       }
+      // NOTE: The format string must not have any fancy UTF-8 stuff
       int printf(const char* fmt, ...);
       void render() override { cursor.cursor = {0, 0}; }
       void clear() {
          cursor.cursor = {0, 0};
          fb().clear();
       }
+      void setattrs(PixelAttrs attrs) { cursor.attrs = attrs; }
+      void setcursor(Point to) { cursor.cursor = to; }
+      void putc(char c) { fmt_putchar(c, &cursor); }
+      void putc(uint32_t cp) { fmt_putchar(cp, &cursor); }
 
    private:
       struct fmt_putchar_data {
          FrameBuffer* fb;
          Point cursor;
+         PixelAttrs attrs;
       };
-      static void fmt_putchar(char, void*);
+      static void fmt_putchar(char c, void* d) { fmt_putchar((uint32_t) c, d); }
+      static void fmt_putchar(uint32_t, void*);
       fmt_putchar_data cursor;
    };
 

@@ -5,52 +5,13 @@
 
 using namespace jinxes;
 
-static constexpr int utf8_char_length(unsigned char first_byte) {
-   if ((first_byte & 0x80) == 0) {
-      // 0xxxxxxx - Single byte ASCII character
-      return 1;
-   } else if ((first_byte & 0xE0) == 0xC0) {
-      // 110xxxxx - Two byte character
-      return 2;
-   } else if ((first_byte & 0xF0) == 0xE0) {
-      // 1110xxxx - Three byte character
-      return 3;
-   } else if ((first_byte & 0xF8) == 0xF0) {
-      // 11110xxx - Four byte character
-      return 4;
-   } else {
-      // Invalid UTF-8 leading byte
-      return -1;
-   }
-}
-
 uint32_t jinxes::pack_utf8_codepoint(char const*& str) {
    int char_len = utf8_char_length(*str);
    if (char_len <= 0) {
       str++;         // Handle invalid UTF-8 sequence
       return 0xFFFD; // Unicode replacement character
    }
-   uint32_t codepoint = 0;
-   switch (char_len) {
-      case 1:
-         codepoint = *str;
-         break;
-      case 2:
-         codepoint = (*str & 0x1F) << 6;
-         codepoint |= (*(str + 1) & 0x3F);
-         break;
-      case 3:
-         codepoint = (*str & 0x0F) << 12;
-         codepoint |= (*(str + 1) & 0x3F) << 6;
-         codepoint |= (*(str + 2) & 0x3F);
-         break;
-      case 4:
-         codepoint = (*str & 0x07) << 18;
-         codepoint |= (*(str + 1) & 0x3F) << 12;
-         codepoint |= (*(str + 2) & 0x3F) << 6;
-         codepoint |= (*(str + 3) & 0x3F);
-         break;
-   }
+   uint32_t codepoint = pack_single_utf8_char(str);
    str += char_len;
    return codepoint;
 }

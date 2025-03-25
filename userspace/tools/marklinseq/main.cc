@@ -242,6 +242,11 @@ static int l_train_sequence(lua_State* L) {
    return LUA_OK;
 }
 
+static int l_exit(lua_State*) {
+   user::thread::exit(0);
+   return LUA_OK;
+}
+
 //===----------------------------------------------------------------------===//
 // Lua environment setup
 //===----------------------------------------------------------------------===//
@@ -278,6 +283,8 @@ static void run_script(std::string& buf) {
    ADD_TABLE_METHOD("sequence", l_train_sequence);
    ADD_TABLE_METHOD("locate", l_train_locate);
    lua_setglobal(L, "train");
+   lua_pushcfunction(L, l_exit);
+   lua_setglobal(L, "exit");
 
    // Add the enum values to the global scope
    {

@@ -17,7 +17,7 @@ static size_t g_history_index = 0;
 // Display the shell prompt with current directory
 static void showPrompt() {
    std::string path = getFullPath(current_dir());
-   printf("%s> ", path.c_str());
+   printf("\r%s>\e[K ", path.c_str());
    fflush(stdout);
 }
 
