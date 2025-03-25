@@ -5,6 +5,7 @@
 
 #include <cassert>
 #include <experimental/coroutine>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 
@@ -86,12 +87,18 @@ std::optional<TrackGraph::Segment> Train::next_segment(mm_t dX) const {
    auto [seg_st, seg_fn] = cur_segment();
    auto next_seg_st = seg_fn;
    auto next_seg_fn = seg_fn;
-
+   // If the start of this segment is the terminal, then we're done
+   if (next_seg_st == cur_state_.terminal) {
+      return std::nullopt;
+   }
+   if (dX < mm_t{10}) {
+      dX = mm_t{10};
+   }
    while (next_seg_st.distance_to(next_seg_fn) < dX) {
       ++next_seg_fn;
+      if (next_seg_fn == cur_state_.terminal) break;
       if (!next_seg_fn) return std::nullopt;
    }
-
    return TrackGraph::Segment{next_seg_st, next_seg_fn};
 }
 
@@ -183,11 +190,16 @@ void Train::on_user_train_control(TrainControl ctl) {
       ri.speed_level = new_speed;
    }
    if (ctl.cmd.set_destination) {
-      // Note the cur_route must start at the cur_state_.last_sensor
-      auto [ sensor, offset_mm ] = ctl.new_destination;
+      auto [sensor, offset_mm] = ctl.new_destination;
       auto dest_pos = track.get_sensor(sensor, offset_mm);
-      auto route_it = track.dijkstra(k_state_.last_sensor, dest_pos);
+      auto route_it = track.dijkstra(cur_segment().second, dest_pos);
       ri.cur_route = route_it;
+      auto np = dest_pos.normalize(route_it.sw_state());
+      if (np.offset() > 0) {
+         ri.terminal = ++np.it();
+      } else {
+         ri.terminal = np.it();
+      }
    }
    next_req_state_ = ri;
 }
@@ -213,6 +225,10 @@ int Train::on_location_changed(NodeId node) {
    auto next_seg = next_segment(mm_t{200});
    ensure_value(next_seg, "Train cannot be located at the this segment");
    cur_segment_ = next_seg.value();
+   bool valid = TrackGraph::inst().push_segment(id_, cur_segment_);
+   if (!valid) {
+      throw std::runtime_error{"Locate failed: Start segment is occupied!"};
+   }
    return 0;
 }
 
@@ -229,12 +245,16 @@ mm_t Train::compute_stop_distance(double v0) const {
    // TODO(kevin): Adjust this alpha value here
    const double alpha = 0.5;
    const double dX = v0 * v0 * alpha;
-   return mm_t{int64_t(dX)};
+   if (dX == 0.0) {
+      return mm_t{int64_t(0.5 * 5 * 5)};
+   } else {
+      return mm_t{int64_t(dX)};
+   }
 }
 
 std::optional<NormPos> Train::compute_stop_point(NormPos stop, double v0) const {
    const mm_t dX = compute_stop_distance(v0);
-   return stop.add_offset(dX);
+   return stop.add_offset(-dX);
 }
 
 std::optional<NormPos> Train::compute_stop_point(TrackIt stop, double v0) const {
@@ -245,12 +265,12 @@ std::optional<NormPos> Train::compute_stop_point(TrackIt stop, double v0) const 
 }
 
 Train::TemporalPos Train::compute_seq_pos(NormPos p, double v0) const {
-   const double dX = double(int64_t(p.offset()));
-   const us_t dt = us_t{uint64_t(std::abs(v0 * dX))};
+   const double dX = (double)int64_t(p.offset());
+   const double dt = v0 == 0 ? 0.0 : std::abs(dX / v0);
+   const tick_t dt_int = tick_t{uint64_t(std::round(dt))};
    auto sensor = p.it().to_sensor();
-   ensure_value(sensor, "Tried to compute a the temporal position of a non-sensor p");
    return TemporalPos{
-         .sensor = sensor.value(),
-         .delay = tick_t{dt},
+         .sensor = sensor,
+         .delay = dt_int,
    };
 }

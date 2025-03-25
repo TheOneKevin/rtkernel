@@ -18,6 +18,7 @@ using rpc_wrapper::marklin::_::SwitchState;
 enum class mm_t : int64_t {};
 constexpr mm_t operator+(mm_t a, mm_t b) { return mm_t{int64_t(a) + int64_t(b)}; }
 constexpr mm_t operator-(mm_t a, mm_t b) { return mm_t{int64_t(a) - int64_t(b)}; }
+constexpr mm_t operator-(mm_t a) { return mm_t{-int64_t(a)}; }
 constexpr bool operator>=(mm_t a, int64_t b) { return int64_t(a) >= b; }
 constexpr bool operator==(mm_t a, int64_t b) { return int64_t(a) == b; }
 constexpr bool operator<=(mm_t a, int64_t b) { return int64_t(a) <= b; }

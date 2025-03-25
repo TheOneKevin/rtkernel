@@ -374,6 +374,8 @@ bool TrackGraph::push_segment(uint8_t train, Segment segment) {
    train_seg_edges_[train].insert(result_edges.begin(), result_edges.end());
    train_seg_queue_[train].push(segment);
 
+   user::log("Train %d reserved [%s:%s]\r\n", train, segment.first.name(), segment.second.name());
+
    return true;
 }
 
@@ -450,8 +452,8 @@ SwitchState TrackGraph::iterator::sw_state() const {
    }
 
    SwitchState result = sw_state_.value_or(inst().sw_state_);
-   user::log("Iterator %s using sw_state %s global track\r\n", cur_->name,
-             (result.value() == inst().sw_state_.value()) ? "==" : "!=");
+   // user::log("Iterator %s using sw_state %s global track\r\n", cur_->name,
+   //           (result.value() == inst().sw_state_.value()) ? "==" : "!=");
 
    return result;
 }
@@ -475,7 +477,7 @@ SwitchState TrackGraph::iterator::sw_state_in_segment(Segment segment, SwitchSta
          result.set_switch(sw_id, type);
       }
 
-      curr_node = get_next_node(curr_node, old);
+      curr_node = get_next_node(curr_node, curr_sw_state);
       assert(curr_node && "nullptr next for a non-exit node");
    }
 
@@ -575,8 +577,8 @@ TrackGraph::NormPos TrackGraph::Pos::normalize(std::optional<SwitchState> sw_sta
    track_node const* new_node = nullptr;
    SwitchState sw_state = sw_state_op.value_or(inst().sw_state_);
 
-   user::log("Using %s sw_state to normalize Pos %s(%lld)\r\n",
-             sw_state_op ? "global track" : "pass-in", node_->name, offset_);
+   // user::log("Using %s sw_state to normalize Pos %s(%lld)\r\n",
+            //  sw_state_op ? "global track" : "pass-in", node_->name, offset_);
    
    if (node_->type == NODE_ENTER && offset_ >= 0) {
       return NormPos{node_, offset_, sw_state_op};
@@ -635,8 +637,8 @@ std::optional<TrackGraph::NormPos> TrackGraph::NormPos::add_offset(mm_t offset) 
    track_node const* new_node = nullptr;
    SwitchState sw_state = sw_state_.value_or(inst().sw_state_);
 
-   user::log("NormPos %s(%lld) using sw_state %s global track\r\n", node_->name, offset_,
-             (sw_state.value() == inst().sw_state_.value()) ? "==" : "!=");
+   // user::log("NormPos %s(%lld) using sw_state %s global track\r\n", node_->name, offset_,
+   //           (sw_state.value() == inst().sw_state_.value()) ? "==" : "!=");
 
    while (curr_node->type != NODE_SENSOR || new_offset > 0) {
       if (curr_node->type == NODE_EXIT) {

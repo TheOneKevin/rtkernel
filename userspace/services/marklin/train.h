@@ -93,7 +93,7 @@ private: // Data structures here
     * @brief A position on the track written as a temporal corrdinate.
     */
    struct TemporalPos {
-      SensorId sensor;
+      std::optional<SensorId> sensor;
       tick_t delay;
    };
 
@@ -122,6 +122,8 @@ private: // Data structures here
       int speed_level = -1;
       /// @brief Current route of the train starting from `k_state_.last_sensor`
       TrackIt cur_route{};
+      /// @brief Current terminal
+      std::optional<TrackIt> terminal = std::nullopt;
    };
 
 private: // Train kinematic modelling here

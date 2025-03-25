@@ -201,7 +201,7 @@ static int l_train_set_dest(lua_State* L){
    ctl.new_destination.offset_mm = offset;
    ctl.new_destination.where = id;
    marklin->invoke<rpc_wrapper::marklin::ControlTrain>(ctl);
-   std::printf("Routing the train to %s%+d", sensor, offset);
+   std::printf("Routing the train to %s%+d\r\n", sensor, offset);
    return LUA_OK;
 }
 
@@ -258,10 +258,10 @@ static int l_train_sequence(lua_State* L) {
          break;
       }
       case Op::CO_CALL: {
-         if (!lua_isinteger(L, 2)) return luaL_error(L, "GET_NEW_SEQUENCE expects 1 integer arg");
+         if (!lua_isinteger(L, 2)) return luaL_error(L, "CO_CALL expects 1 integer arg");
          auto ty = CoFunc(lua_tointeger(L, 2));
          if ((int)ty >= (int)CoFunc::LAST_MEMBER || (int)ty < 0)
-            return luaL_error(L, "Invalid SequenceType value for GET_NEW_SEQUENCE");
+            return luaL_error(L, "Invalid SequenceType value for CO_CALL");
          seq.add(SequenceCommand::CO_CALL(ty));
          break;
       }

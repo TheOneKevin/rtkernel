@@ -37,17 +37,27 @@ TrainTask Train::coro_move_one_segment() {
 
    // Calculate the decision point of this segment
    const auto [seg_st, seg_fn] = cur_segment();
-   const auto v0 = k_state_.average_last_velocity;
+   const auto v0 = 0.0;// k_state_.average_last_velocity * 1.5;
    const auto stop_pos = compute_stop_point(seg_fn, v0);
    ensure_value(stop_pos, "Train cannot be stopped!");
    const auto stop_pos_t = compute_seq_pos(stop_pos.value(), v0);
+   char buf[16];
+   if (stop_pos_t.sensor) {
+      sprintf(buf, "%c%d", stop_pos_t.sensor.value().bank, (int)stop_pos_t.sensor.value().index);
+   } else {
+      sprintf(buf, "%s", seg_st.name());
+   }
+   user::log("Train %d entered segment [%s:%s] with stop [%s + %d ticks]\r\n", (int)id_,
+             seg_st.name(), seg_fn.name(), buf, stop_pos_t.delay);
 
-   // Move train to the decision point
+   // Move train to the decision point.
    {
+      // Grab the next sensor after this one
       auto it = k_state_.last_sensor;
       auto sensor = it.to_sensor();
+      // If the stop point is WRT our last sensor, we only need to delay
       // Move past the sensors up until the decision point's sensor
-      while (sensor != stop_pos_t.sensor) {
+      while (sensor != stop_pos_t.sensor && stop_pos_t.sensor) {
          // Must be normalizable otherwise we're in trouble
          ensure_value(sensor, "Un-normalizable pre-stop-position sensor!");
          // Sequence to wait for the next sensor to pass
@@ -55,7 +65,9 @@ TrainTask Train::coro_move_one_segment() {
          sensor = (++it).to_sensor();
       }
       // Move up to the decision point and its delay
-      seq.add(SequenceCommand::WAIT_FOR_SENSOR(stop_pos_t.sensor));
+      if (stop_pos_t.sensor && stop_pos_t.sensor != k_state_.last_sensor.to_sensor()) {
+         seq.add(SequenceCommand::WAIT_FOR_SENSOR(stop_pos_t.sensor.value()));
+      }
       seq.add(SequenceCommand::DELAY(stop_pos_t.delay));
       seq.add(SequenceCommand::CO_RESUME());
       co_await upload(seq);
@@ -64,6 +76,12 @@ TrainTask Train::coro_move_one_segment() {
    // Check to see if there is new user route and speed uploaded
    if (next_req_state_) {
       cur_state_.cur_route = next_req_state_.value().cur_route;
+      cur_state_.terminal = next_req_state_.value().terminal;
+      // Let next_segment() start from here the new route's starting point, which
+      // is guaranteed to be equal (in node, but not switches) to the end of the
+      // current segment.
+      cur_segment_ = TrackGraph::Segment{cur_state_.cur_route, cur_state_.cur_route};
+      next_req_state_ = std::nullopt;
    }
 
    // Grab the next segment and see if this is the last segment
@@ -80,10 +98,16 @@ TrainTask Train::coro_move_one_segment() {
       // If this is not the last segment, then continue onto the next segment
       const auto [seg2_st, seg2_fn] = next_seg.value();
       // Next segment unavailable, stop the train and wait
-      if (!TrackGraph::inst().push_segment(id_, next_seg.value())) {
+      while (!TrackGraph::inst().push_segment(id_, next_seg.value())) {
          seq.add(SequenceCommand::SET_SPEED(0));
+         seq.add(SequenceCommand::DELAY(tick_t{1_s}));
+         seq.add(SequenceCommand::CO_RESUME());
          co_await upload(seq);
       }
+      // Update switches in the next segment
+      auto route_sw_state = cur_state_.cur_route.sw_state_in_segment(
+            next_seg.value(), k_state_.last_sensor.sw_state());
+      update_switches(route_sw_state, true);
       // Segment is available and reserved, so move to the next segment
       const auto next_sensor = seg2_st.to_sensor();
       ensure_value(next_sensor, "Train will be overrun past the exit node!");
@@ -91,10 +115,7 @@ TrainTask Train::coro_move_one_segment() {
       seq.add(SequenceCommand::WAIT_FOR_SENSOR(next_sensor.value()));
       seq.add(SequenceCommand::CO_CALL(CoFunc::MoveOneSegment));
       co_await upload(seq);
-
-      auto route_sw_state = cur_state_.cur_route.sw_state_in_segment(
-            next_seg.value(), k_state_.last_sensor.sw_state());
-      update_switches(route_sw_state, true);
+      cur_segment_ = next_seg.value();
    }
    co_return;
 }

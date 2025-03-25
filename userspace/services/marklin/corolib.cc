@@ -29,6 +29,7 @@ static std::string get_exception_text(std::exception_ptr& eptr) {
 
 void TrainTask::promise_type::unhandled_exception() {
    error = std::current_exception();
+   user::log("%s\r\n", get_exception_text(error.value()).c_str());
    user::thread::print_stack_trace();
 }
 
@@ -36,8 +37,10 @@ void EventAwaitable::await_suspend(std::coroutine_handle<> h) {
    uintptr_t key = (uintptr_t)h.address();
    auto it = reg_.tasks_.find(key);
    if (it == reg_.tasks_.end()) return;
-   user::log("Suspended [%p] on event %s\r\n", h.address(),
-             TrainEvent_to_string(event_, "UNKNOWN"));
+   if (reg_.log_coro_) {
+      user::log("Suspended [%p] on event %s\r\n", h.address(),
+                TrainEvent_to_string(event_, "UNKNOWN"));
+   }
    reg_.tasks_[key].event_ = event_;
 }
 
@@ -45,8 +48,10 @@ void TaskRegistry::notify(TrainEvent event_id) {
    for (auto& [_, task] : tasks_) {
       if (task.event_ != event_id) continue;
       std::coroutine_handle<> h{task};
-      user::log("Resuming [%p] by event %s\r\n", h.address(),
-                TrainEvent_to_string(event_id, "UNKNOWN"));
+      if (log_coro_) {
+         user::log("Resuming [%p] by event %s\r\n", h.address(),
+                   TrainEvent_to_string(event_id, "UNKNOWN"));
+      }
       task.event_ = std::nullopt;
       h.resume();
    }
@@ -66,7 +71,9 @@ void TaskRegistry::gc() {
          destroy = true;
       }
       if (destroy) {
-         user::log("Destroying coroutine [%p]\r\n", handle.address());
+         if (log_coro_) {
+            user::log("Destroying coroutine [%p]\r\n", handle.address());
+         }
          handle.destroy();
       }
       return destroy;

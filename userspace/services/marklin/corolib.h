@@ -55,6 +55,7 @@ private:
    void gc();
    friend class EventAwaitable;
    std::unordered_map<uintptr_t, TrainTask> tasks_;
+   bool log_coro_;
 };
 
 /**
