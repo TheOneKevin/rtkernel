@@ -168,6 +168,43 @@ static int l_train_dump_sensors(lua_State* L) {
    return LUA_OK;
 }
 
+static int l_train_set_dest(lua_State* L){
+   // Extract and sanity check the arguments
+   if (train_id == -1) {
+      return luaL_error(L, "Train must be initialized");
+   }
+   if (!lua_isstring(L, 1)) {
+      return luaL_error(L, "Expected string (sensor name) as 1st argument");
+   }
+   if(!lua_isinteger(L, 2)) {
+      return luaL_error(L, "Expected string (offset) as 2nd argument");
+   }
+   // Now parse it
+   const char* sensor = lua_tostring(L, 1);
+   int offset = lua_tointeger(L, 2);
+   if(!(sensor[0] >= 'A' && sensor[1] <= 'E')) {
+      return luaL_error(L, "Invalid sensor name provided");
+   }
+   SensorId id{
+      .bank = sensor[0],
+      .index = 0
+   };
+   {
+      auto result = std::from_chars(&sensor[1], sensor + strlen(sensor), id.index);
+      if (result.ec == std::errc::invalid_argument) {
+         return luaL_error(L, "Invalid sensor name provided");
+      }
+   }
+   rpc_wrapper::marklin::TrainControl ctl{};
+   ctl.cmd.train_id = train_id;
+   ctl.cmd.set_destination = 1;
+   ctl.new_destination.offset_mm = offset;
+   ctl.new_destination.where = id;
+   marklin->invoke<rpc_wrapper::marklin::ControlTrain>(ctl);
+   std::printf("Routing the train to %s%+d", sensor, offset);
+   return LUA_OK;
+}
+
 static int l_train_sequence(lua_State* L) {
    using Op = SequenceCommand::Op;
    using CoFunc = SequenceCommand::CoFunc;
@@ -282,6 +319,7 @@ static void run_script(std::string& buf) {
    ADD_TABLE_METHOD("end_sequence", l_train_end_sequence);
    ADD_TABLE_METHOD("sequence", l_train_sequence);
    ADD_TABLE_METHOD("locate", l_train_locate);
+   ADD_TABLE_METHOD("set_dest", l_train_set_dest);
    lua_setglobal(L, "train");
    lua_pushcfunction(L, l_exit);
    lua_setglobal(L, "exit");
