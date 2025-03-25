@@ -2,13 +2,10 @@
 
 #include <cxx/utility.h>
 
-#include <array>
 #include <exception>
 #include <experimental/coroutine>
 #include <optional>
-#include <string>
 #include <unordered_map>
-#include <vector>
 
 #include "cxx/utility.h"
 
@@ -55,7 +52,6 @@ private:
    void gc();
    friend class EventAwaitable;
    std::unordered_map<uintptr_t, TrainTask> tasks_;
-   bool log_coro_;
 };
 
 /**

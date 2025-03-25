@@ -21,6 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description="QEMU Serial Port Utility")
     parser.add_argument("pipe", type=str, help="QEMU pipe path to create (.in and .out)")
     parser.add_argument("track", type=str, help="The path to the raw track specification file")
+    parser.add_argument("-c", type=str, help="Any initial commands to issue, separated by a semicolon ';'", default="")
     args = parser.parse_args()
     
     # Load track layout from file
@@ -53,7 +54,7 @@ def main():
             daemon=True  # This makes the thread exit when the main program exits
         )
         sim_thread.start()
-        ui.run_interactive()
+        ui.run_interactive(args.c.split(';'))
     except KeyboardInterrupt:
         ...
     finally:

@@ -7,6 +7,7 @@
 #include <user/thread.h>
 
 #include <experimental/coroutine>
+#include "marklin.h"
 
 DECLARE_STRING_TABLE(TrainEvent, co_func_names, TRAIN_EVENT_LIST_MACRO);
 
@@ -37,7 +38,7 @@ void EventAwaitable::await_suspend(std::coroutine_handle<> h) {
    uintptr_t key = (uintptr_t)h.address();
    auto it = reg_.tasks_.find(key);
    if (it == reg_.tasks_.end()) return;
-   if (reg_.log_coro_) {
+   if (is_log_enabled(LogType::Coroutines)) {
       user::log("Suspended [%p] on event %s\r\n", h.address(),
                 TrainEvent_to_string(event_, "UNKNOWN"));
    }
@@ -48,7 +49,7 @@ void TaskRegistry::notify(TrainEvent event_id) {
    for (auto& [_, task] : tasks_) {
       if (task.event_ != event_id) continue;
       std::coroutine_handle<> h{task};
-      if (log_coro_) {
+      if (is_log_enabled(LogType::Coroutines)) {
          user::log("Resuming [%p] by event %s\r\n", h.address(),
                    TrainEvent_to_string(event_id, "UNKNOWN"));
       }
@@ -71,7 +72,7 @@ void TaskRegistry::gc() {
          destroy = true;
       }
       if (destroy) {
-         if (log_coro_) {
+         if (is_log_enabled(LogType::Coroutines)) {
             user::log("Destroying coroutine [%p]\r\n", handle.address());
          }
          handle.destroy();
@@ -82,7 +83,9 @@ void TaskRegistry::gc() {
 
 void TaskRegistry::add(TrainTask task) {
    std::coroutine_handle<> handle{task};
-   user::log("Created coroutine [%p]\r\n", handle.address());
+   if (is_log_enabled(LogType::Coroutines)) {
+      user::log("Created coroutine [%p]\r\n", handle.address());
+   }
    tasks_[(uintptr_t)handle.address()] = task;
    handle.resume();
    gc();

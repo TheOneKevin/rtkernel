@@ -151,10 +151,10 @@ class TrackSimulatorUI:
             Text.from_markup(self.display_command_area()),
         )
 
-    def run_interactive(self):
+    def run_interactive(self, initial_commands: list[str]):
         """Run the UI in interactive mode, processing keyboard input."""
-        # Setup terminal for reading single characters
-        # Update display once to show initial state
+        for cmd in initial_commands:
+            self.process_command(cmd)
         with Live(self.update_display(), screen=True, refresh_per_second=20) as live:
             try:
                 while self.running:

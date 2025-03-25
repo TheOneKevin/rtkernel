@@ -66,6 +66,28 @@ void NotifySensorData(RawSensorData);
 bool are_switches_managed();
 
 /**
+ * @brief Each category of logging that can be enabled via the MARKLIN_LOG_MASK
+ * environment variable.
+ */
+enum class LogType : uint32_t {
+   /// @brief Whenever a train reserves a track
+   TrackReservation = (1 << 0),
+   /// @brief All coroutine actions (create, suspend ...)
+   Coroutines = (1 << 1),
+   /// @brief Sequencer's currently running instruction
+   Sequencer = (1 << 2),
+   /// @brief Every sensor tripping, and anyone waiting for sensor
+   SensorNotification = (1 << 3),
+   /// @brief Train speed and position estimation
+   TrainKinematics = (1 << 4)
+};
+
+/**
+ * @brief Check if the given log type is enabled
+ */
+bool is_log_enabled(LogType ty);
+
+/**
  * @brief
  * Update the switch states to the new state.
  * If `force` is true, then the switch states will be updated regardless of

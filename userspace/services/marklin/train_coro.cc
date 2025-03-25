@@ -37,7 +37,7 @@ TrainTask Train::coro_move_one_segment() {
 
    // Calculate the decision point of this segment
    const auto [seg_st, seg_fn] = cur_segment();
-   const auto v0 = 0.0;// k_state_.average_last_velocity * 1.5;
+   const auto v0 = k_state_.average_last_velocity * 1.5;
    const auto stop_pos = compute_stop_point(seg_fn, v0);
    ensure_value(stop_pos, "Train cannot be stopped!");
    const auto stop_pos_t = compute_seq_pos(stop_pos.value(), v0);
@@ -97,6 +97,7 @@ TrainTask Train::coro_move_one_segment() {
    } else {
       // If this is not the last segment, then continue onto the next segment
       const auto [seg2_st, seg2_fn] = next_seg.value();
+      const auto saved_speed = cur_state_.speed_level;
       // Next segment unavailable, stop the train and wait
       while (!TrackGraph::inst().push_segment(id_, next_seg.value())) {
          seq.add(SequenceCommand::SET_SPEED(0));
@@ -111,7 +112,7 @@ TrainTask Train::coro_move_one_segment() {
       // Segment is available and reserved, so move to the next segment
       const auto next_sensor = seg2_st.to_sensor();
       ensure_value(next_sensor, "Train will be overrun past the exit node!");
-      seq.add(SequenceCommand::SET_SPEED(cur_state_.speed_level));
+      seq.add(SequenceCommand::SET_SPEED(saved_speed));
       seq.add(SequenceCommand::WAIT_FOR_SENSOR(next_sensor.value()));
       seq.add(SequenceCommand::CO_CALL(CoFunc::MoveOneSegment));
       co_await upload(seq);

@@ -93,7 +93,10 @@ static void Defer_WaitForSensor(SensorId sensor) {
    // Is this state active? If so, just send the reply now
    const auto bank = sensor.bank - 'A';
    const uint16_t mask = 1 << (16 - sensor.index);
-   user::log("Wait for Sensor: %c%d\r\n", sensor.bank, sensor.index);
+   if (is_log_enabled(LogType::SensorNotification)) {
+      const auto train_id = map_seq2train[seq_id];
+      user::log("Train %d is waiting for %c%d\r\n", train_id, sensor.bank, sensor.index);
+   }
    if (sensors.last_data.data[bank] & mask) {
       rpc::defer_reply<seq::WaitForSensor>(seq_id);
    }
@@ -119,7 +122,9 @@ void NotifySensorData(RawSensorData raw) {
       for (int i = 0; i < 16; i++) {
          if (!(rising_edge & (1 << i))) continue;
          SensorId id{.bank = (char)((char)bank + 'A'), .index = (unsigned char)(16 - i)};
-         user::log("Sensor tripped: %c%d\r\n", id.bank, id.index);
+         if (is_log_enabled(LogType::SensorNotification)) {
+            user::log("Sensor tripped: %c%d\r\n", id.bank, id.index);
+         }
          // Record the trigger time
          auto& sensor = sensors.states[bank][id.index - 1];
          sensor.last_trigger_time = raw.time;

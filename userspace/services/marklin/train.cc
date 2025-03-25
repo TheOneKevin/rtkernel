@@ -134,9 +134,10 @@ void Train::on_next_sensor_hit(tick_t when) {
    k_state_.last_sensor_time = when;
    k_state_.last_arrival_time_error = arrival_error;
    k_state_.estimated_next_arrival = next_arrival;
-   // Dump it
-   user::log("dX = %lldmm dT = %lldticks\r\n", int64_t(deltaX), int64_t{deltaT});
-   dump();
+   if (is_log_enabled(LogType::TrainKinematics)) {
+      user::log("dX = %lldmm dT = %lldticks\r\n", int64_t(deltaX), int64_t{deltaT});
+      dump();
+   }
 }
 
 void Train::on_coro_command(SequenceCommand::Op op, CoFunc fn_id) {
@@ -205,9 +206,9 @@ void Train::on_user_train_control(TrainControl ctl) {
 }
 
 int Train::on_location_changed(NodeId node) {
-   char* name = node.str_id;
+   char name[3]{node.str_id[0], node.str_id[1], 0};
    int id = node.num_id;
-   user::log("%d %c%c%d\r\n", (int)id_, name[0], name[1], id);
+   user::log("Request locate train %d at %s%d\r\n", (int)id_, name, id);
    TrackIt it;
    if (name[0] == 'E' && name[1] == 'N') {
       it = TrackGraph::inst().get_boundary(id, false, 0).normalize().it();
@@ -215,7 +216,7 @@ int Train::on_location_changed(NodeId node) {
       SensorId x{.bank = name[0], .index = (unsigned char)id};
       it = TrackGraph::inst().get_sensor(x, 0).normalize().it();
    } else {
-      user::log("warning: unknown location node\r\n");
+      user::log("Warning: Unknown location node\r\n");
       return -1;
    }
    // Forcibly reset the train's route and position tracking
@@ -254,13 +255,13 @@ mm_t Train::compute_stop_distance(double v0) const {
 
 std::optional<NormPos> Train::compute_stop_point(NormPos stop, double v0) const {
    const mm_t dX = compute_stop_distance(v0);
-   return stop.add_offset(-dX);
+   return stop.add_offset(-dX, cur_segment_.first);
 }
 
 std::optional<NormPos> Train::compute_stop_point(TrackIt stop, double v0) const {
    auto sensor = stop.to_sensor();
    ensure_value(sensor, "Tried to compute a stop point of a non-sensor stop");
-   auto norm_pos = TrackGraph::inst().get_sensor(sensor.value(), 0).normalize();
+   auto norm_pos = TrackGraph::inst().get_sensor(sensor.value(), 0).normalize(stop.sw_state());
    return compute_stop_point(norm_pos, v0);
 }
 

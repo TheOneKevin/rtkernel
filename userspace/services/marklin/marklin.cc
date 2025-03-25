@@ -1,13 +1,29 @@
+#include "marklin.h"
+
 #include <user/rpc.h>
 
 #include <charconv>
+#include <cstdlib>
 #include <stdexcept>
 #include <system_error>
 
-#include "marklin.h"
 #include "user/thread.h"
 
 using namespace user;
+
+bool is_log_enabled(LogType ty) {
+   static bool initialized = false;
+   static uint32_t mask;
+   if (!initialized) [[unlikely]] {
+      initialized = true;
+      mask = 0;
+      auto env = getenv("MARKLIN_LOG_MASK");
+      if (!env) return false;
+      auto result = std::from_chars(env, env + strlen(env), mask);
+      if (result.ec == std::errc::invalid_argument) return false;
+   }
+   return mask & (uint32_t)ty;
+}
 
 void main() {
    if (thread::argc() != 2) {

@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "data/track_data.inc"
+#include "marklin.h"
 #include "rpc_wrapper/marklin.h"
 
 TrackGraph::Type TrackGraph::track_type_{Type::TrackA};
@@ -374,7 +375,13 @@ bool TrackGraph::push_segment(uint8_t train, Segment segment) {
    train_seg_edges_[train].insert(result_edges.begin(), result_edges.end());
    train_seg_queue_[train].push(segment);
 
-   user::log("Train %d reserved [%s:%s]\r\n", train, segment.first.name(), segment.second.name());
+   if (is_log_enabled(LogType::TrackReservation)) {
+      user::log("Train %d reserved [%s:%s]: \r\n", train, segment.first.name(),
+                segment.second.name());
+      for (auto edge : result_edges) {
+         user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
+      }
+   }
 
    return true;
 }
@@ -390,9 +397,15 @@ void TrackGraph::pop_segment(uint8_t train) {
    SegEdges edges{};
    get_segment_edges(edges, segment);
 
-   for (auto edge : edges) {
-      train_seg_edges_[train].erase(edge);
+   if (is_log_enabled(LogType::TrackReservation)) {
+      user::log("Train %d released [%s:%s]: \r\n", train, segment.first.name(),
+                segment.second.name());
+      for (auto edge : edges) {
+         train_seg_edges_[train].erase(edge);
+         user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
+      }
    }
+
    queue.pop();
 }
 
@@ -450,11 +463,7 @@ SwitchState TrackGraph::iterator::sw_state() const {
    if (!cur_) {
       throw std::invalid_argument{"nullptr iterator"};
    }
-
    SwitchState result = sw_state_.value_or(inst().sw_state_);
-   // user::log("Iterator %s using sw_state %s global track\r\n", cur_->name,
-   //           (result.value() == inst().sw_state_.value()) ? "==" : "!=");
-
    return result;
 }
 
@@ -577,9 +586,6 @@ TrackGraph::NormPos TrackGraph::Pos::normalize(std::optional<SwitchState> sw_sta
    track_node const* new_node = nullptr;
    SwitchState sw_state = sw_state_op.value_or(inst().sw_state_);
 
-   // user::log("Using %s sw_state to normalize Pos %s(%lld)\r\n",
-            //  sw_state_op ? "global track" : "pass-in", node_->name, offset_);
-   
    if (node_->type == NODE_ENTER && offset_ >= 0) {
       return NormPos{node_, offset_, sw_state_op};
    } else if (node_->type == NODE_SENSOR && offset_ >= 0) {
@@ -631,44 +637,65 @@ mm_t TrackGraph::NormPos::distance_to(NormPos const& other) const {
    return it_dist + other.offset_ - offset_;
 }
 
-std::optional<TrackGraph::NormPos> TrackGraph::NormPos::add_offset(mm_t offset) const {
-   mm_t new_offset = offset_ + offset;
-   track_node const* curr_node = node_;
-   track_node const* new_node = nullptr;
+// clang-format off
+std::optional<TrackGraph::NormPos>
+TrackGraph::NormPos::add_offset(mm_t offset, iterator from) const {
+   // clang-format on
+   if (offset == 0) {
+      return NormPos{node_, offset_, sw_state_};
+   }
+
    SwitchState sw_state = sw_state_.value_or(inst().sw_state_);
-
-   // user::log("NormPos %s(%lld) using sw_state %s global track\r\n", node_->name, offset_,
-   //           (sw_state.value() == inst().sw_state_.value()) ? "==" : "!=");
-
-   while (curr_node->type != NODE_SENSOR || new_offset > 0) {
-      if (curr_node->type == NODE_EXIT) {
-         if (new_offset > 0) return std::nullopt;
-         break;
-      }
-
-      new_node = get_next_node(curr_node, sw_state);
-      assert(new_node && "nullptr next for a non-exit node");
-      mm_t dist = dist_between(curr_node, new_node, sw_state);
-      assert(dist >= 0 && "???need to check get_next_node or dist_between???");
-
-      new_offset = new_offset - dist;
-      curr_node = new_node;
+   if (sw_state.value() != from.sw_state().value()) {
+      throw std::invalid_argument{"switch state mismatch"};
    }
 
-   while (curr_node->type != NODE_SENSOR || new_offset < 0) {
-      if (curr_node->type == NODE_ENTER) {
-         if (new_offset < 0) return std::nullopt;
-         break;
+   if (offset > 0) {
+      // TODO(frank): fix when offset > 0
+      throw std::runtime_error{"offset > 0 not implemented"};
+
+      mm_t new_offset = offset_ + offset;
+      track_node const* curr_node = node_;
+      track_node const* new_node = nullptr;
+      track_node const* last_sensor_node = nullptr;
+      mm_t last_sensor_offset = mm_t{0};
+
+      while (curr_node->type != NODE_SENSOR || new_offset > 0) {
+         if (curr_node->type == NODE_EXIT) {
+            if (new_offset > 0) return std::nullopt;
+            break;
+         }
+
+         if (curr_node->type == NODE_SENSOR) {
+            last_sensor_node = curr_node;
+            last_sensor_offset = new_offset;
+         }
+
+         new_node = get_next_node(curr_node, sw_state);
+         assert(new_node && "nullptr next for a non-exit node");
+         mm_t dist = dist_between(curr_node, new_node, sw_state);
+         assert(dist >= 0 && "???need to check get_next_node or dist_between???");
+
+         new_offset = new_offset - dist;
+         curr_node = new_node;
       }
 
-      new_node = get_prev_node(curr_node, sw_state);
-      assert(new_node && "nullptr prev for a non-enter node");
-      mm_t dist = dist_between(new_node, curr_node, sw_state);
-      assert(dist >= 0 && "???need to check get_prev_node or dist_between???");
-
-      new_offset = new_offset + dist;
-      curr_node = new_node;
+      return NormPos{curr_node, new_offset, sw_state_};
    }
 
-   return NormPos{curr_node, new_offset, sw_state_};
+   // offset < 0
+   mm_t dist = from.distance_to(it());
+   dist = dist + offset;
+
+   while (true) {
+      iterator curr_it = from;
+      iterator next_it = ++from;
+      if (!next_it) return std::nullopt;
+      mm_t curr_dist = curr_it.distance_to(next_it);
+
+      if (dist - curr_dist < 0) {
+         return NormPos{curr_it.cur_, dist, sw_state_};
+      }
+      dist = dist - curr_dist;
+   }
 }

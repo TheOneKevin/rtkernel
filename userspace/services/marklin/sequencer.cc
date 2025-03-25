@@ -96,7 +96,9 @@ bool Sequencer::run() {
       auto cmd = seq_[pc_];
       {
          cmd.dump(buf, sizeof(buf));
-         user::log("Running %s\r\n", buf);
+         if (is_log_enabled(LogType::Sequencer)) {
+            user::log("Running %s\r\n", buf);
+         }
       }
       if (cmd.run(user::thread::get_parent_tid(), *this)) {
          return true;

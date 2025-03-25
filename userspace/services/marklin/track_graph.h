@@ -176,7 +176,7 @@ public:
    iterator it() const { return iterator{node_, sw_state_}; }
    mm_t offset() const { return offset_; }
    mm_t distance_to(NormPos const& other) const;
-   std::optional<NormPos> add_offset(mm_t offset) const;
+   std::optional<NormPos> add_offset(mm_t offset, iterator from) const;
 
 private:
    // Only can be constructed from Pos::normalize()
