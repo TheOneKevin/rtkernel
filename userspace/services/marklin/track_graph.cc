@@ -577,8 +577,10 @@ TrackGraph::NormPos TrackGraph::Pos::normalize(std::optional<SwitchState> sw_sta
 
    user::log("Using %s sw_state to normalize Pos %s(%lld)\r\n",
              sw_state_op ? "global track" : "pass-in", node_->name, offset_);
-
-   if (node_->type == NODE_SENSOR && offset_ >= 0) {
+   
+   if (node_->type == NODE_ENTER && offset_ >= 0) {
+      return NormPos{node_, offset_, sw_state_op};
+   } else if (node_->type == NODE_SENSOR && offset_ >= 0) {
       return NormPos{node_, offset_, sw_state_op};
    }
 

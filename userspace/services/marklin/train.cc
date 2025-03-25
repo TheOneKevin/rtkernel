@@ -84,13 +84,15 @@ TrackGraph::Segment Train::cur_segment() const { return cur_segment_; }
 
 std::optional<TrackGraph::Segment> Train::next_segment(mm_t dX) const {
    auto [seg_st, seg_fn] = cur_segment();
-   auto sensor_fn = seg_fn.to_sensor();
-   ensure_value(sensor_fn, "Non-sensor segment end detected");
-   auto fn_npos = TrackGraph::inst().get_sensor(sensor_fn.value(), 0).normalize();
-   auto new_fn_npos = fn_npos.add_offset(dX);
-   if (!new_fn_npos) return std::nullopt;
+   auto next_seg_st = seg_fn;
+   auto next_seg_fn = seg_fn;
 
-   return TrackGraph::Segment{seg_fn, new_fn_npos.value().it()};
+   while (next_seg_st.distance_to(next_seg_fn) < dX) {
+      ++next_seg_fn;
+      if (!next_seg_fn) return std::nullopt;
+   }
+
+   return TrackGraph::Segment{next_seg_st, next_seg_fn};
 }
 
 //===----------------------------------------------------------------------===//
