@@ -8,6 +8,7 @@
 #include "marklin.h"
 #include "rpc_wrapper/interface.h"
 #include "rpc_wrapper/marklin.h"
+#include "track_graph.h"
 #include "train.h"
 #include "user/rpc.h"
 
@@ -33,7 +34,7 @@ static struct SensorState {
       std::queue<tid_t> waiting_seqs;
    } states[5][16];
 } sensors{};
-static SwitchState switches{};
+
 static int seq_prio;
 static FILE* marklin_fp;
 static SensorRecording sensor_data{};
@@ -45,11 +46,11 @@ static bool switches_managed = true;
 //===----------------------------------------------------------------------===//
 
 static void update_switches(SwitchState new_state, bool force) {
+   auto& track = TrackGraph::inst();
    // Perform a diff of the switch states
-   auto diff = new_state.value() ^ switches.value();
+   auto diff = new_state.value() ^ track.sw_state().value();
    // Send the command only if there are differences
    int changes = 0;
-   auto& track = TrackGraph::inst();
    for (int i = 1; i <= 22; i++) {
       const uint32_t mask = 1UL << i;
       if (!(diff & mask) && !force) continue;
@@ -57,13 +58,13 @@ static void update_switches(SwitchState new_state, bool force) {
       auto ty = new_state.get_switch_type(sw);
       putc(ty == SwitchState::Type::CURVED ? 0x22 : 0x21, marklin_fp);
       putc(sw, marklin_fp);
-      // Remember to update the track graph switch state
-      track.update_switch(sw, ty);
       changes++;
    }
    if (changes) {
       putc(0x20, marklin_fp);
       std::fflush(marklin_fp);
+      // Remember to update the track graph switch state
+      track.update_switch(new_state);
    }
 }
 
@@ -193,7 +194,7 @@ SensorRecording::Packet rpc_pub::DumpSensorRecording(int page) {
 
 GlobalState rpc_pub::QueryState() {
    // ...
-   return GlobalState{.switches = switches};
+   return GlobalState{.switches = TrackGraph::inst().sw_state()};
 }
 
 void rpc_pub::ControlTrain(TrainControl ctl) {
@@ -226,7 +227,7 @@ void marklin_master_main(int child_prio) {
    marklin_fp = fopen("/dev/ttyS3", "rw");
 
    // Set the switches to a predictable state
-   update_switches(switches, true);
+   update_switches(SwitchState{}, true);
 
    // Start the s88 polling thread
    {

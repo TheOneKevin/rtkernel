@@ -199,13 +199,6 @@ TrackGraph::Pos TrackGraph::get_boundary(int id, bool is_exit, int64_t offset) {
    return Pos{&track_[idx], offset, DIR_AHEAD};
 }
 
-void TrackGraph::update_switch(int sw_id, SwitchState::Type type) {
-   if ((sw_id < 1 || sw_id > 18) && (sw_id < 0x99 || sw_id > 0x9C)) {
-      throw std::invalid_argument{"invalid switch id"};
-   }
-   sw_state_.set_switch(sw_id, type);
-}
-
 TrackGraph::iterator TrackGraph::dijkstra(const iterator& src, const Pos& dest) {
    struct State {
       int cost;

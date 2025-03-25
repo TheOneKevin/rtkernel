@@ -67,7 +67,9 @@ public:
    Pos get_sensor(SensorId id, int64_t offset);
    Pos get_switch(int id, bool is_merge, SwitchState::Type dir, int64_t offset);
    Pos get_boundary(int id, bool is_exit, int64_t offset);
-   void update_switch(int sw_id, SwitchState::Type type);
+
+   void update_switch(SwitchState sw_state) { sw_state_ = sw_state; }
+   SwitchState sw_state() const { return sw_state_; }
    iterator dijkstra(const iterator& src, const Pos& dest);
 
    /**
