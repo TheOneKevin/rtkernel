@@ -86,14 +86,23 @@ TrainTask Train::coro_move_one_segment() {
 
    // Grab the next segment and see if this is the last segment
    const auto next_dX = compute_stop_distance(v0);
-   const auto next_seg = next_segment(next_dX);
-   if (!next_seg) {
+   auto cur_seg_it = cur_segment_.second;
+   bool finish = false;
+   const auto next_seg_st = cur_seg_it;
+   if (cur_seg_it == cur_state_.terminal) {
+      finish = true;
+   } else {
+      ++cur_seg_it;
+      if (cur_seg_it != cur_state_.terminal) ++cur_seg_it;
+   }
+   std::optional<TrackGraph::Segment> next_seg = std::nullopt;
+   if (!finish) next_seg = {next_seg_st, cur_seg_it};
+   if (finish) {
       // TODO(kevin): exact stopping
       // This is the last segment, so stop the train and wait for user input
       seq.add(SequenceCommand::SET_SPEED(0));
       seq.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
       co_await upload(seq);
-
    } else {
       // If this is not the last segment, then continue onto the next segment
       const auto [seg2_st, seg2_fn] = next_seg.value();

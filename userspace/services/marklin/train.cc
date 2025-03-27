@@ -244,7 +244,7 @@ void Train::on_switch_mode_change() {
 
 mm_t Train::compute_stop_distance(double v0) const {
    // TODO(kevin): Adjust this alpha value here
-   const double alpha = 0.5;
+   const double alpha = 0.03;
    const double dX = v0 * v0 * alpha;
    if (dX == 0.0) {
       return mm_t{int64_t(0.5 * 5 * 5)};
