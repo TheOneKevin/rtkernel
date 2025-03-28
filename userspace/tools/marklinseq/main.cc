@@ -59,7 +59,7 @@ static int l_train_locate(lua_State* L) {
    char name[3];
    size_t loc_len = strlen(loc);
    int id;
-   if (loc_len < 3) {
+   if (loc_len < 2) {
       return luaL_error(L, "Node name incorrect");
    }
    if (loc[0] == 'E' && loc[1] == 'N') {

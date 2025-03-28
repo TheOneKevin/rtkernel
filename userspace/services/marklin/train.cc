@@ -5,7 +5,6 @@
 
 #include <cassert>
 #include <experimental/coroutine>
-#include <limits>
 #include <optional>
 #include <stdexcept>
 
@@ -191,15 +190,15 @@ void Train::on_user_train_control(TrainControl ctl) {
       ri.speed_level = new_speed;
    }
    if (ctl.cmd.set_destination) {
-      auto [sensor, offset_mm] = ctl.new_destination;
-      auto dest_pos = track.get_sensor(sensor, offset_mm);
-      auto route_it = track.dijkstra(cur_segment().second, dest_pos);
+      auto [ sensor, offset_mm ] = ctl.new_destination;
+      auto dest_it = track.get_sensor(sensor);
+      auto route_it = track.dijkstra(cur_segment().second, dest_it);
       ri.cur_route = route_it;
-      auto np = dest_pos.normalize(route_it.sw_state());
-      if (np.offset() > 0) {
-         ri.terminal = ++np.it();
+      // TODO: How to deal with the offset? (allow pass or not pass a switch node?)
+      if (offset_mm > 0) {
+         ri.terminal = ++dest_it;
       } else {
-         ri.terminal = np.it();
+         ri.terminal = dest_it;
       }
    }
    next_req_state_ = ri;
@@ -211,10 +210,10 @@ int Train::on_location_changed(NodeId node) {
    user::log("Request locate train %d at %s%d\r\n", (int)id_, name, id);
    TrackIt it;
    if (name[0] == 'E' && name[1] == 'N') {
-      it = TrackGraph::inst().get_boundary(id, false, 0).normalize().it();
+      it = TrackGraph::inst().get_boundary(id, false);
    } else if (name[0] >= 'A' && name[0] <= 'E') {
-      SensorId x{.bank = name[0], .index = (unsigned char)id};
-      it = TrackGraph::inst().get_sensor(x, 0).normalize().it();
+      SensorId sensor_id{.bank = name[0], .index = (unsigned char)id};
+      it = TrackGraph::inst().get_sensor(sensor_id);
    } else {
       user::log("Warning: Unknown location node\r\n");
       return -1;
@@ -253,16 +252,22 @@ mm_t Train::compute_stop_distance(double v0) const {
    }
 }
 
-std::optional<NormPos> Train::compute_stop_point(NormPos stop, double v0) const {
-   const mm_t dX = compute_stop_distance(v0);
-   return stop.add_offset(-dX, cur_segment_.first);
-}
+// TODO: do we actually need this?
+// std::optional<NormPos> Train::compute_stop_point(NormPos stop, double v0) const {
+//    const mm_t dX = compute_stop_distance(v0);
+//    return stop.add_offset(-dX, cur_segment_.first);
+// }
 
+// TODO: fix this
 std::optional<NormPos> Train::compute_stop_point(TrackIt stop, double v0) const {
-   auto sensor = stop.to_sensor();
-   ensure_value(sensor, "Tried to compute a stop point of a non-sensor stop");
-   auto norm_pos = TrackGraph::inst().get_sensor(sensor.value(), 0).normalize(stop.sw_state());
-   return compute_stop_point(norm_pos, v0);
+   const mm_t dX = compute_stop_distance(v0);
+
+   // An iterator could be either entry, exit or sensor node
+   // I guess it should not be entry node?? Since entry node cannot be reached by any other nodes
+   // Do we need API to check what kind of node it is?
+   // Do we allow exit node to be a NormPos?
+
+   return std::nullopt;
 }
 
 Train::TemporalPos Train::compute_seq_pos(NormPos p, double v0) const {

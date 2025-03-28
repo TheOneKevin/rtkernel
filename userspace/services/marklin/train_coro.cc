@@ -116,7 +116,7 @@ TrainTask Train::coro_move_one_segment() {
       }
       // Update switches in the next segment
       auto route_sw_state = cur_state_.cur_route.sw_state_in_segment(
-            next_seg.value(), k_state_.last_sensor.sw_state());
+            k_state_.last_sensor.sw_state(), next_seg.value());
       update_switches(route_sw_state, true);
       // Segment is available and reserved, so move to the next segment
       const auto next_sensor = seg2_st.to_sensor();

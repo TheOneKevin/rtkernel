@@ -39,22 +39,18 @@ public:
     * the track graph.
     *
     * Optionally contains a switch state independent of the global track switch
-    * state to determine the prev/next node. If it is nullopt, then the global
-    * track switch state will be used.
+    * state to determine the next node. If it is nullopt, then the global track
+    * switch state will be used.
     */
    class iterator;
 
    /**
     * @brief
-    * Describes 1 specific location on the track exactly, as an (+/-) from a node.
-    * The node can be any type of node.
-    */
-   class Pos;
-
-   /**
-    * @brief
-    * Normalization of `Pos`, where the node will be a sensor node and the offset
-    * will be positive.
+    * Describe a normalized position on the track, which will always be an entry
+    * or sensor node with an offset >= 0. The offset will not exceed the distance
+    * to the next node.
+    * 
+    * Optioanlly contains a switch state with the same purpose as in the iterator.
     */
    class NormPos;
 
@@ -66,13 +62,12 @@ public:
    static Type track_type() { return track_type_; }
    static void set_track_type(Type type) { track_type_ = type; }
 
-   Pos get_sensor(SensorId id, int64_t offset);
-   Pos get_switch(int id, bool is_merge, SwitchState::Type dir, int64_t offset);
-   Pos get_boundary(int id, bool is_exit, int64_t offset);
-
    void update_switch(SwitchState sw_state) { sw_state_ = sw_state; }
    SwitchState sw_state() const { return sw_state_; }
-   iterator dijkstra(const iterator& src, const Pos& dest);
+
+   iterator get_sensor(SensorId id);
+   iterator get_boundary(int id, bool is_exit);
+   iterator dijkstra(iterator src, iterator dest);
 
    /**
     * @brief
@@ -124,9 +119,11 @@ public:
 
    const char* name() const;
    SwitchState sw_state() const;
-   SwitchState sw_state_in_segment(Segment segment, SwitchState old) const;
+   SwitchState sw_state_in_segment(SwitchState old, Segment segment) const;
    mm_t distance_to(iterator const& other) const;
+
    std::optional<SensorId> to_sensor() const;
+   std::optional<NormPos> to_norm_pos(mm_t offset) const;
 
 private:
    iterator(track_node const* node, std::optional<SwitchState> sw_state);
@@ -136,50 +133,17 @@ private:
    std::optional<SwitchState> sw_state_;
 };
 
-class TrackGraph::Pos {
-   friend class TrackGraph;
-
-public:
-   const char* name() const;
-   mm_t offset() const { return offset_; }
-
-   /**
-    * @brief
-    * Get the distance between this position and another position based on the
-    * global track switch state.
-    */
-   mm_t distance_to(Pos const& other) const;
-
-   /**
-    * @brief
-    * Try to transfer the current track node to a enter or sensor node that can
-    * make the offset >= 0 as small as possible.
-    *
-    * @param sw_state The switch state to be used for normalization
-    */
-   NormPos normalize(std::optional<SwitchState> sw_state_op = std::nullopt) const;
-
-private:
-   // Only can be constructed from TrackGraph::get_xxx()
-   Pos(track_node const* node, int64_t offset, int direction);
-
-private:
-   track_node const* node_;
-   mm_t offset_;
-   int direction;
-};
-
 class TrackGraph::NormPos {
    friend class TrackGraph;
 
 public:
+   const char* name() const;
    iterator it() const { return iterator{node_, sw_state_}; }
    mm_t offset() const { return offset_; }
    mm_t distance_to(NormPos const& other) const;
-   std::optional<NormPos> add_offset(mm_t offset, iterator from) const;
 
 private:
-   // Only can be constructed from Pos::normalize()
+   // Only can be constructed from iterator
    NormPos(track_node const* node, mm_t offset, std::optional<SwitchState> sw_state);
 
 private:
