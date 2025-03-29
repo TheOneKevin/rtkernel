@@ -1,9 +1,9 @@
 add_user_program(
-   tc1
+   bin/tc
    FILES
    "${CMAKE_CURRENT_LIST_DIR}/main.cc"
-   "${CMAKE_CURRENT_LIST_DIR}/tc1.cc"
-   "${CMAKE_CURRENT_LIST_DIR}/ui_data.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/tc.cc"
    "${CMAKE_CURRENT_LIST_DIR}/components.cc"
-   "${CMAKE_CURRENT_LIST_DIR}/framebuffer.cc"
+   "${CMAKE_CURRENT_LIST_DIR}/ui_objects.cc"
+   EXTRA_LIBS jinxes
 )

@@ -59,11 +59,18 @@ namespace elf {
          return name[0] == 0 ? ".null" : name;
       }
 
+      /**
+       * @brief Get the symbol name from the PC
+       * 
+       * @param addr 
+       * @return char const* 
+       */
+      char const* get_symbol_name(elf64_addr_t addr);
+
    private:
       Parser() {}
       elf64_shdr_t* find_section(const char* name);
       elf64_addr_t get_symbol_addr(elf64_addr_t addr);
-      char* get_symbol_name(elf64_addr_t addr);
 
    public:
       elf64_ehdr_t const* img;

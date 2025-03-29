@@ -5,57 +5,18 @@
 
 using namespace jinxes;
 
-static constexpr int utf8_char_length(unsigned char first_byte) {
-   if ((first_byte & 0x80) == 0) {
-      // 0xxxxxxx - Single byte ASCII character
-      return 1;
-   } else if ((first_byte & 0xE0) == 0xC0) {
-      // 110xxxxx - Two byte character
-      return 2;
-   } else if ((first_byte & 0xF0) == 0xE0) {
-      // 1110xxxx - Three byte character
-      return 3;
-   } else if ((first_byte & 0xF8) == 0xF0) {
-      // 11110xxx - Four byte character
-      return 4;
-   } else {
-      // Invalid UTF-8 leading byte
-      return -1;
-   }
-}
-
-uint32_t pack_utf8_codepoint(char const*& str) {
+uint32_t jinxes::pack_utf8_codepoint(char const*& str) {
    int char_len = utf8_char_length(*str);
    if (char_len <= 0) {
       str++;         // Handle invalid UTF-8 sequence
       return 0xFFFD; // Unicode replacement character
    }
-   uint32_t codepoint = 0;
-   switch (char_len) {
-      case 1:
-         codepoint = *str;
-         break;
-      case 2:
-         codepoint = (*str & 0x1F) << 6;
-         codepoint |= (*(str + 1) & 0x3F);
-         break;
-      case 3:
-         codepoint = (*str & 0x0F) << 12;
-         codepoint |= (*(str + 1) & 0x3F) << 6;
-         codepoint |= (*(str + 2) & 0x3F);
-         break;
-      case 4:
-         codepoint = (*str & 0x07) << 18;
-         codepoint |= (*(str + 1) & 0x3F) << 12;
-         codepoint |= (*(str + 2) & 0x3F) << 6;
-         codepoint |= (*(str + 3) & 0x3F);
-         break;
-   }
+   uint32_t codepoint = pack_single_utf8_char(str);
    str += char_len;
    return codepoint;
 }
 
-char* unpack_utf8_codepoints(uint32_t codepoint, char* buf) {
+char* jinxes::unpack_utf8_codepoints(uint32_t codepoint, char* buf) {
    if (codepoint <= 0x7F) {
       // Single byte (ASCII)
       *(buf++) = codepoint == 0 ? ' ' : static_cast<char>(codepoint);
@@ -90,11 +51,21 @@ bool Pixel::render_attrs() const {
       modified = true;
    }
    if (attrs.has_fg) {
-      std::printf("\033[38;5;%dm", attrs.fg);
+      if (attrs.fg_256)
+         std::printf("\033[38;5;%dm", attrs.fg);
+      else
+         std::printf("\033[%dm", attrs.fg);
       modified = true;
    }
    if (attrs.has_bg) {
-      std::printf("\033[48;5;%dm", attrs.bg);
+      if (attrs.bg_256)
+         std::printf("\033[48;5;%dm", attrs.bg);
+      else
+         std::printf("\033[%dm", attrs.bg);
+      modified = true;
+   }
+   if (attrs.bold) {
+      std::printf("\033[1m");
       modified = true;
    }
    return modified;
@@ -132,19 +103,22 @@ FrameBuffer::FrameBuffer(const char* data, int nrows, int ncols) : FrameBuffer{n
    }
 }
 
-void FrameBuffer::composite(FrameBuffer& other, int row, int col) {
-   auto [M, N] = other.dims();
-   for (int i = 0; i < N && i + row < nrow_; i++) {
-      for (int j = 0; j < M && j + col < ncol_; j++) {
-         Pixel p = other.at(i, j);
-         Pixel q = at(i + row, j + col);
+void FrameBuffer::composite(FrameBuffer& fb, Point target, Rect source) {
+   for (int x = 0; x < source.width(); x++) {
+      for (int y = 0; y < source.height(); y++) {
+         Point u = Point{x, y} + source.min();
+         Point v = Point{x, y} + target;
+         if (!(u.x >= 0 && u.x < fb.ncol_ && u.y >= 0 && u.y < fb.nrow_)) continue;
+         if (!(v.x >= 0 && v.x < ncol_ && v.y >= 0 && v.y < nrow_)) continue;
+         Pixel p = fb.at(u);
+         Pixel q = at(v);
          if (p.attrs.is_modifier) {
             q.attrs._ = p.attrs._;
             q.attrs.is_modifier = 0;
          } else {
             q = p;
          }
-         at(i + row, j + col) = q;
+         at(v) = q;
       }
    }
 }

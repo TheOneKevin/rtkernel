@@ -24,7 +24,7 @@ namespace rpc_wrapper::io {
    using RxPacket = user::rpc::MessageBuffer<_::RxPacketSize>;
    using TxPacket = user::rpc::MessageBuffer<_::TxPacketSize>;
 
-   RxPacket Read(int channel, us_t timeout);
+   RxPacket Read(int offset, int channel, us_t timeout);
    void Write(TxPacket);
 
 } // namespace rpc_wrapper::io
@@ -62,31 +62,44 @@ namespace rpc_wrapper::marklin {
 
    using _::SwitchState;
    using _::SensorRecording;
+   using _::TrainControl;
+   using _::GlobalState;
+   using _::NodeId;
 
-   /**
-    * @brief
-    * Replace a train's sequence with the given serialized sequence. The train
-    * ID must be in the `channel` metadata field of the MessageBuffer.
-    */
    void ReplaceSequence(_::SerializedSequenceT);
 
-   /**
-    * @brief
-    * Same as ReplaceSequence, however will block until the sequencer issues the
-    * NOTIFY_FINISH command.
-    */
    void ReplaceSequenceAndWait(_::SerializedSequenceT);
 
-   void RegisterTrain(int train);
+   /**
+    * @brief Registers train `train_id` and locate it at `node`. If `train_id`
+    * exists (i.e., has a sequencer), it merely re-locates the train to `node`.
+    */
+   int RegisterTrain(int train_id, NodeId node);
 
-   SwitchState GetSwitchState();
+   /**
+    * @brief Queries the global track state summary, including all the train's
+    * telemetry. See struct `GlobalState` for more information.
+    */
+   GlobalState QueryState();
 
-   void SetSwitchState(SwitchState);
+   /**
+    * @brief Control a train with an operation based on the`ctl` parameter.
+    * See struct `TrainControl` for more information.
+    */
+   void ControlTrain(TrainControl ctl);
+
+   /**
+    * @brief Set the switch states. If `managed` is true, then routing is
+    * managed by the Marklin server. Otherwise, the user may control the
+    * switches. When exiting managed mode, all train routes are erased, and the
+    * switches are forcibly set. This may be dangerous.
+    */
+   void ControlSwitches(bool managed, SwitchState);
+
+   // Telemetry ...
 
    void StartRecordingSensors();
-
    void StopRecordingSensors();
-
    SensorRecording::Packet DumpSensorRecording(int page);
 
 } // namespace rpc_wrapper::marklin

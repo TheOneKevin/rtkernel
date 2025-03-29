@@ -56,7 +56,10 @@ static void listDirectory(const std::string& path) {
 
 bool tryRunBuiltin(std::vector<std::string> const& parts) {
    const std::string& command = parts[0];
-   if (command == "exit") {
+   if(command == "clear") {
+      printf("\e[1;1H\e[2J\e[?25h");
+      fflush(stdout);
+   } else if (command == "exit") {
       // Exit the shell
       printf("Exiting shell...\r\n");
       user::thread::exit();

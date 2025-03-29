@@ -145,7 +145,7 @@ int user::services::getc(FILE* fp, us_t timeout) {
    // Is there data in our ring buffer?
    // If not, send a Read() RPC to grab some input
    if (fp->rx_buffer->empty()) {
-      auto data = fp->client->invoke<rpc_wrapper::io::Read>(fp->channel, timeout);
+      auto data = fp->client->invoke<rpc_wrapper::io::Read>(0, fp->channel, timeout);
       if (data.size() == 0) {
          errno = EIO;
          return EOF;
@@ -297,15 +297,19 @@ FILE* user::services::fdopen(int fd, const char*) {
    }
 }
 
-int user::services::posix_openpt(int) {
-   auto& client = who_is("/dev/ptmx");
-   // Call Open() on the PTY master to get the slave task ID
-   auto pts = client.invoke<rpc_wrapper::pts::Open>();
+int user::services::reopen(rpc_wrapper::ns::Task& pts) {
    auto fdir = file_descs.allocate();
    // Populate the slave handler here
    fdir->channel = pts.channel;
    fdir->handler = pts.id;
    return file_descs.get(fdir);
+}
+
+int user::services::posix_openpt(int) {
+   auto& client = who_is("/dev/ptmx");
+   // Call Open() on the PTY master to get the slave task ID
+   auto pts = client.invoke<rpc_wrapper::pts::Open>();
+   return reopen(pts);
 }
 
 std::string user::services::ptsname(int fd) {

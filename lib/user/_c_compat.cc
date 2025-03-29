@@ -8,43 +8,12 @@
 #include <cstring>
 #include <unordered_map>
 
-#include "platform/platform.h"
-#include "user/print.h"
 #include "user/private/_IO_FILE.h"
 #include "user/services.h"
 
 #define restrict __restrict
 
 extern "C" {
-
-//===----------------------------------------------------------------------===//
-// Our own private ABI
-//===----------------------------------------------------------------------===//
-
-WEAK void __crt0_init_hook() {
-   // Wait for the devices to come in
-   user::services::who_is_channel("/dev/ttyS0");
-   // Open the device S0
-   stdout = fopen("/dev/ttyS0", "rw");
-   stdin = stdout;
-   stderr = stdout;
-   setvbuf(stdout, NULL, _IOLBF, 0);
-   // setvbuf(stderr, NULL, _IONBF, 0);
-   if (errno != 0) {
-      exit(errno);
-   }
-}
-
-WEAK void putchar_log_(char c) {
-   using namespace platform;
-#ifdef ENABLE_UART3_DEBUG
-   while (PeripheralMemoryMap.UART3.FR->tx_fifo_full);
-   PeripheralMemoryMap.UART3.DR->data = static_cast<uint8_t>(c);
-#else
-   while (PeripheralMemoryMap.UART0.FR->tx_fifo_full);
-   PeripheralMemoryMap.UART0.DR->data = static_cast<uint8_t>(c);
-#endif
-}
 
 //===----------------------------------------------------------------------===//
 // unistd.h
@@ -137,13 +106,13 @@ size_t fwrite(const void* restrict ptr, size_t size, size_t nitems, FILE* restri
    size_t i;
    char* c = (char*)ptr;
    for (i = 0; i < size * nitems; i++) {
-      auto res = fputc((int) (*c++), stream);
+      auto res = fputc((int)(*c++), stream);
       if (res == EOF) break;
    }
    return i;
 }
 
-int setvbuf(FILE *restrict fp, char *restrict, int type, size_t) {
+int setvbuf(FILE* restrict fp, char* restrict, int type, size_t) {
    fp->buffer_type = type;
    return 0;
 }

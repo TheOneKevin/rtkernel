@@ -1,0 +1,15 @@
+add_user_program(
+   sbin/initd
+   FILES
+      "${CMAKE_CURRENT_LIST_DIR}/main.cc"
+      "${CMAKE_CURRENT_LIST_DIR}/config.cc"
+      "${CMAKE_CURRENT_LIST_DIR}/ns.cc"
+      "${CMAKE_CURRENT_LIST_DIR}/varlog.cc"
+   DEFINES
+      INITD_MAIN
+   SYSTEM_COMPONENT
+   SERVICE_ABI
+      "${CMAKE_CURRENT_LIST_DIR}/abi.cc"
+   EXTRA_LIBS
+      lua
+)

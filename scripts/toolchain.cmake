@@ -23,7 +23,7 @@ set(STANDARD_CXX_FLAGS
    # Enable freestanding environment
    -ffreestanding -nostdinc++ -nostdlib++
    # Extra linking options
-   -fno-pie -static
+   -fno-pie -static -Wno-gcc-compat -Wno-format
    # Add in the global shared flags
    ${GLOBAL_COMPILE_FLAGS}
 )

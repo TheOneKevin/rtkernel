@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <user/services.h>
 
 #include <cassert>
@@ -24,11 +25,21 @@ void main() {
       putc(0, tty_fp);
       std::fflush(tty_fp);
       assert(errno == 0);
+      std::printf("Now let's try reading\r\n");
+      while (int c = std::getc(tty_fp)) {
+         if (c > 0) {
+            std::printf("%c", c);
+            std::fflush(stdout);
+         } else {
+            user:services::delay(1_ticks);
+         }
+      }
+      std::printf("\r\n");
       std::printf("Waiting for slave to exit now\r\n");
       thread::wait_for(slave);
    } else if (thread::argc() == 2) {
       std::string pts_path{thread::argv(1)};
-      std::printf("Slave got: %s\r\n", pts_path.c_str());
+      std::printf("Slave got pts: %s\r\n", pts_path.c_str());
       auto pts_fp = fopen(pts_path.c_str(), "rw");
       assert(pts_fp != nullptr);
       std::printf("Now let's read from it\r\n");
@@ -37,5 +48,13 @@ void main() {
          std::fflush(stdout);
       }
       std::printf("\r\n");
+      std::printf("Slave is writing something\r\n");
+      char* c = &test_payload[0];
+      while (*c != 0) putc(*(c++), pts_fp);
+      putc(0, pts_fp);
+      std::fflush(pts_fp);
+      assert(errno == 0);
+   } else {
+      std::printf("die\r\n");
    }
 }

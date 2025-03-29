@@ -5,6 +5,10 @@
 
 #include "user/rpc.h"
 
+namespace rpc_wrapper::ns {
+   struct Task;
+}
+
 namespace user::services {
 
    using task_desc = std::pair<int, tid_t>;
@@ -27,5 +31,6 @@ namespace user::services {
    FILE* fdopen(int fd, const char* mode);
    int posix_openpt(int);
    std::string ptsname(int fd);
+   int reopen(rpc_wrapper::ns::Task&);
 
 } // namespace user::services

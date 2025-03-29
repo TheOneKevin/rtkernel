@@ -70,8 +70,15 @@ struct tick_t {
    constexpr explicit tick_t(unsigned long long x) : value{x} {}
    constexpr explicit tick_t(us_t x) : value{x / core::KernelTickInterval} {}
    constexpr explicit operator uint64_t() const { return value; }
+   constexpr explicit operator int64_t() const { return int64_t(value); }
    constexpr explicit operator us_t() const { return value * core::KernelTickInterval; }
    constexpr tick_t operator+(tick_t other) const { return tick_t{other.value + value}; }
+   constexpr tick_t operator-(tick_t other) const { return tick_t{value - other.value}; }
+   constexpr bool operator<(tick_t other) const { return value < other.value; }
+   constexpr bool operator==(tick_t other) const { return value == other.value; }
+#ifdef USERSPACE
+   constexpr explicit operator double() const { return double(value); }
+#endif
 
 private:
    unsigned long long value;

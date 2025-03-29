@@ -40,11 +40,53 @@ static int l_train_init(lua_State* L) {
    }
    // Return a nil value
    lua_pushnil(L);
-
-   // Ask the marklin master to initialize the train
+   // Store the ID as that will be the global context we use
    int id = lua_tointeger(L, 1);
    train_id = id;
-   marklin->invoke<rpc_wrapper::marklin::RegisterTrain>(id);
+   return LUA_OK;
+}
+
+static int l_train_locate(lua_State* L) {
+   // Extract and sanity check the arguments
+   if (train_id == -1) {
+      return luaL_error(L, "Train must be initialized");
+   }
+   if (!lua_isstring(L, 1)) {
+      return luaL_error(L, "Expected string (node name) as 1st argument");
+   }
+   const char* loc = lua_tostring(L, 1);
+   const char* loc_start;
+   char name[3];
+   size_t loc_len = strlen(loc);
+   int id;
+   if (loc_len < 2) {
+      return luaL_error(L, "Node name incorrect");
+   }
+   if (loc[0] == 'E' && loc[1] == 'N') {
+      loc_start = loc + 2;
+      name[0] = 'E';
+      name[1] = 'N';
+      name[2] = 0;
+   } else if (loc[0] >= 'A' && loc[0] <= 'E') {
+      loc_start = loc + 1;
+      name[0] = loc[0];
+      name[1] = 0;
+   } else {
+      return luaL_error(L, "Node name incorrect");
+   }
+   {
+      auto result = std::from_chars(loc_start, loc + loc_len, id);
+      if (result.ec == std::errc::invalid_argument) {
+         return luaL_error(L, "Node name incorrect");
+      }
+   }
+   int rc = marklin->invoke<rpc_wrapper::marklin::RegisterTrain>(
+         train_id, rpc_wrapper::marklin::NodeId{.str_id{name[0], name[1]}, .num_id = id});
+   if (rc != 0) {
+      return luaL_error(L, "Failed to register and set train location");
+   }
+   // Return a nil value
+   lua_pushnil(L);
    return LUA_OK;
 }
 
@@ -72,9 +114,9 @@ static int l_train_set_switch(lua_State* L) {
    lua_pushnil(L);
 
    // This is inefficient but it's a test script, so, whatever
-   auto st = marklin->invoke<rpc_wrapper::marklin::GetSwitchState>();
-   st.set_switch(idx, is_S ? SwitchType::STRAIGHT : SwitchType::CURVED);
-   marklin->invoke<rpc_wrapper::marklin::SetSwitchState>(st);
+   auto st = marklin->invoke<rpc_wrapper::marklin::QueryState>();
+   st.switches.set_switch(idx, is_S ? SwitchType::STRAIGHT : SwitchType::CURVED);
+   marklin->invoke<rpc_wrapper::marklin::ControlSwitches>(false, st.switches);
    return LUA_OK;
 }
 
@@ -92,9 +134,6 @@ static int l_train_end_sequence(lua_State* L) {
       should_block = lua_toboolean(L, 1);
    } else if (!lua_isnoneornil(L, 1)) {
       return luaL_error(L, "Expected bool or nil as 1st argument");
-   }
-   if (should_block) {
-      seq.add(SequenceCommand::NOTIFY_FINISH());
    }
    seq.serialize(train_id, buf);
    buf.metadata().channel = train_id;
@@ -129,11 +168,48 @@ static int l_train_dump_sensors(lua_State* L) {
    return LUA_OK;
 }
 
+static int l_train_set_dest(lua_State* L){
+   // Extract and sanity check the arguments
+   if (train_id == -1) {
+      return luaL_error(L, "Train must be initialized");
+   }
+   if (!lua_isstring(L, 1)) {
+      return luaL_error(L, "Expected string (sensor name) as 1st argument");
+   }
+   if(!lua_isinteger(L, 2)) {
+      return luaL_error(L, "Expected string (offset) as 2nd argument");
+   }
+   // Now parse it
+   const char* sensor = lua_tostring(L, 1);
+   int offset = lua_tointeger(L, 2);
+   if(!(sensor[0] >= 'A' && sensor[1] <= 'E')) {
+      return luaL_error(L, "Invalid sensor name provided");
+   }
+   SensorId id{
+      .bank = sensor[0],
+      .index = 0
+   };
+   {
+      auto result = std::from_chars(&sensor[1], sensor + strlen(sensor), id.index);
+      if (result.ec == std::errc::invalid_argument) {
+         return luaL_error(L, "Invalid sensor name provided");
+      }
+   }
+   rpc_wrapper::marklin::TrainControl ctl{};
+   ctl.cmd.train_id = train_id;
+   ctl.cmd.set_destination = 1;
+   ctl.new_destination.offset_mm = offset;
+   ctl.new_destination.where = id;
+   marklin->invoke<rpc_wrapper::marklin::ControlTrain>(ctl);
+   std::printf("Routing the train to %s%+d\r\n", sensor, offset);
+   return LUA_OK;
+}
+
 static int l_train_sequence(lua_State* L) {
    using Op = SequenceCommand::Op;
-   using SequenceType = SequenceCommand::Type;
+   using CoFunc = SequenceCommand::CoFunc;
    // Extract and sanity check the arguments
-   if (train_id == 1) {
+   if (train_id == -1) {
       return luaL_error(L, "Train must be initialized");
    }
    if (!lua_isinteger(L, 1)) {
@@ -151,19 +227,6 @@ static int l_train_sequence(lua_State* L) {
          int delay = lua_tointeger(L, 2);
          if (delay < 0) return luaL_error(L, "DELAY amount must be > 0");
          seq.add(SequenceCommand::DELAY(tick_t(delay)));
-         break;
-      }
-      case Op::GET_NEW_SEQUENCE: {
-         if (!lua_isinteger(L, 2)) return luaL_error(L, "GET_NEW_SEQUENCE expects 1 integer arg");
-         auto ty = SequenceType(lua_tointeger(L, 2));
-         if ((int)ty >= (int)SequenceType::LAST_MEMBER || (int)ty < 0)
-            return luaL_error(L, "Invalid SequenceType value for GET_NEW_SEQUENCE");
-         seq.add(SequenceCommand::GET_NEW_SEQUENCE(ty));
-         break;
-      }
-      case Op::GOTO: {
-         if (!lua_isinteger(L, 2)) return luaL_error(L, "GOTO expects 1 integer");
-         seq.add(SequenceCommand::GOTO(lua_tointeger(L, 2)));
          break;
       }
       case Op::NOP: {
@@ -186,12 +249,24 @@ static int l_train_sequence(lua_State* L) {
             return luaL_error(L, "WAIT_FOR_SENSOR invalid sensor bank");
          }
          auto sv = std::string_view{&sensor[1]};
-         int idx;
+         unsigned char idx;
          auto result = std::from_chars(sv.data(), sv.data() + sv.size(), idx);
          if (result.ec == std::errc::invalid_argument || idx < 1 || idx > 16) {
             return luaL_error(L, "WAIT_FOR_SENSOR invalid sensor index");
          }
          seq.add(SequenceCommand::WAIT_FOR_SENSOR(SensorId{.bank = bank, .index = idx}));
+         break;
+      }
+      case Op::CO_CALL: {
+         if (!lua_isinteger(L, 2)) return luaL_error(L, "CO_CALL expects 1 integer arg");
+         auto ty = CoFunc(lua_tointeger(L, 2));
+         if ((int)ty >= (int)CoFunc::LAST_MEMBER || (int)ty < 0)
+            return luaL_error(L, "Invalid SequenceType value for CO_CALL");
+         seq.add(SequenceCommand::CO_CALL(ty));
+         break;
+      }
+      case Op::CO_RESUME: {
+         seq.add(SequenceCommand::CO_RESUME());
          break;
       }
       default: {
@@ -201,6 +276,11 @@ static int l_train_sequence(lua_State* L) {
 
    // Return a nil value
    lua_pushnil(L);
+   return LUA_OK;
+}
+
+static int l_exit(lua_State*) {
+   user::thread::exit(0);
    return LUA_OK;
 }
 
@@ -238,21 +318,28 @@ static void run_script(std::string& buf) {
    ADD_TABLE_METHOD("start_sequence", l_train_start_sequence);
    ADD_TABLE_METHOD("end_sequence", l_train_end_sequence);
    ADD_TABLE_METHOD("sequence", l_train_sequence);
+   ADD_TABLE_METHOD("locate", l_train_locate);
+   ADD_TABLE_METHOD("set_dest", l_train_set_dest);
    lua_setglobal(L, "train");
+   lua_pushcfunction(L, l_exit);
+   lua_setglobal(L, "exit");
 
    // Add the enum values to the global scope
    {
       using Op = SequenceCommand::Op;
-      using SequenceType = SequenceCommand::Type;
+      using CoFunc = SequenceCommand::CoFunc;
       for (int i = 0; i < (int)Op::LAST_MEMBER; i++) {
          lua_pushinteger(L, (lua_Integer)i);
          lua_setglobal(L, SequenceCommand::Op_to_string(Op(i), ""));
       }
-      for (int i = 0; i < (int)SequenceType::LAST_MEMBER; i++) {
+      for (int i = 0; i < (int)CoFunc::LAST_MEMBER; i++) {
          lua_pushinteger(L, (lua_Integer)i);
-         lua_setglobal(L, SequenceCommand::Type_to_string(SequenceType(i), ""));
+         lua_setglobal(L, SequenceCommand::CoFunc_to_string(CoFunc(i), ""));
       }
    }
+
+   // Reset global state
+   train_id = -1;
 
    // Load (parse) the string
    if (luaL_loadbuffer(L, buf.c_str(), buf.length(), "User Input") != LUA_OK) {

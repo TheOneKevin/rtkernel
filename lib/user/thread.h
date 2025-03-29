@@ -31,6 +31,14 @@ namespace user::internal {
     * @param err The return code.
     */
    void _signal_thread_exit(int err);
+
+   /**
+    * @brief Returns the file (path) for this thread's standard I/O
+    * 
+    * @return const char* The path of this thread's I/O
+    */
+   extern std::string stdio_file_path_;
+
 } // namespace user::internal
 
 namespace user::thread {
@@ -43,6 +51,8 @@ namespace user::thread {
    class args {
    public:
       args();
+      /// @brief Set's the child process's stdio to `path`
+      void set_stdio(std::string_view path) { stdio_path_ = path; }
       /// @brief Puts `value` as an argument
       void putarg(const char* value) { args_.emplace_back(value); }
       /// @brief Puts in the environment the key-value pair
@@ -59,6 +69,7 @@ namespace user::thread {
    private:
       std::vector<std::string> args_;
       std::unordered_map<std::string, std::string> env_;
+      std::string_view stdio_path_;
    };
 
    /**
@@ -77,10 +88,21 @@ namespace user::thread {
    static inline std::string_view current_name() { return argv(0); }
 
    /**
+    * @brief Prints the stack trace of the current thread at the current PC.
+    */
+   void print_stack_trace();
+
+   /**
     * @brief Waits for the given direct child thread to exit. Behaviour is
     * undefined if the given ID is not a direct child.
     */
    void wait_for(tid_t);
+
+   /**
+    * @brief Get the current thread's image. Return pointer is to the start
+    * of the file.
+    */
+   void const* get_self_image();
 
    /**
     * @brief

@@ -1,62 +1,11 @@
 #pragma once
 
-#include <memory>
-#include <string>
-#include <type_traits>
-#include <unordered_map>
-#include <vector>
+#include <cxx/utility.h>
 
-#include "cxx/utility.h"
+#include "app.h"
 #include "framebuffer.h"
 
 namespace jinxes {
-
-   class Component;
-
-   class App {
-   public:
-      App(int height, int width);
-      DELETE_COPY(App);
-      virtual ~App() {
-         delete fb0_;
-         delete fb1_;
-         delete cursor_fb_;
-      }
-      Point dims() const { return fb0_->dims(); }
-      void move_cursor(Point new_pos) {
-         auto d = fb0_->dims();
-         cursor_.x = std::clamp(new_pos.x, 0, d.x - 1);
-         cursor_.y = std::clamp(new_pos.y, 0, d.y - 1);
-      }
-      Point cursor_pos() const { return cursor_; }
-
-      template <typename T, typename... Args>
-         requires std::is_base_of_v<Component, T>
-      T& add(const char* name, Args&&... args) {
-         auto p = std::make_unique<T>(*this, std::forward<Args>(args)...);
-         T* q = p.get();
-         children_.emplace_back(std::move(p));
-         names_[name] = q;
-         return *q;
-      }
-
-      template <typename T>
-         requires std::is_base_of_v<Component, T>
-      T& get(const char* name) {
-         return *dynamic_cast<T*>(names_[name]);
-      }
-
-   public:
-      virtual void render();
-
-   private:
-      Point cursor_;
-      std::vector<std::unique_ptr<Component>> children_;
-      std::unordered_map<std::string, Component*> names_;
-      FrameBuffer* fb0_;
-      FrameBuffer* fb1_;
-      FrameBuffer* cursor_fb_;
-   };
 
    class Component {
    public:
@@ -71,11 +20,27 @@ namespace jinxes {
       void enable() { enabled_ = true; }
       void disable() { enabled_ = false; }
       auto is_enabled() const { return enabled_; }
+      /// @brief Returns the world coordinates of our upper-left corner
       auto position() const { return pos_; }
+      /// @brief Move component to `where`
       void move_to(Point where) { pos_ = where; }
+      /// @brief Move component to `row` and `col`
       void move_to(int row, int col) { pos_ = {col, row}; }
+      /// @brief Returns the size of the component's frame buffer
       auto dims() const { return fb_->dims(); }
+      /// @brief Resize the current component
+      void resize(Point new_dims) {
+         auto* new_fb = new FrameBuffer(new_dims.y, new_dims.x);
+         if (new_fb) {
+            delete fb_;
+            fb_ = new_fb;
+         }
+      }
+      bool visible() const { return visible_; }
+      void hide() { visible_ = false; }
+      void show() { visible_ = true; }
       FrameBuffer& fb() { return *fb_; }
+      /// @brief Called every time the app's render() is called
       virtual void render() {}
 
    protected:
@@ -86,6 +51,7 @@ namespace jinxes {
       App& app_;
       Point pos_{0, 0};
       bool enabled_ = true;
+      bool visible_ = true;
    };
 
    class Box : public Component {
@@ -99,19 +65,26 @@ namespace jinxes {
          cursor.fb = &fb();
          cursor.cursor = Point{0, 0};
       }
+      // NOTE: The format string must not have any fancy UTF-8 stuff
       int printf(const char* fmt, ...);
       void render() override { cursor.cursor = {0, 0}; }
       void clear() {
          cursor.cursor = {0, 0};
          fb().clear();
       }
+      void setattrs(PixelAttrs attrs) { cursor.attrs = attrs; }
+      void setcursor(Point to) { cursor.cursor = to; }
+      void putc(char c) { fmt_putchar(c, &cursor); }
+      void putc(uint32_t cp) { fmt_putchar(cp, &cursor); }
 
    private:
       struct fmt_putchar_data {
          FrameBuffer* fb;
          Point cursor;
+         PixelAttrs attrs;
       };
-      static void fmt_putchar(char, void*);
+      static void fmt_putchar(char c, void* d) { fmt_putchar((uint32_t)c, d); }
+      static void fmt_putchar(uint32_t, void*);
       fmt_putchar_data cursor;
    };
 

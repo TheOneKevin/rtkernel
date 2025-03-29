@@ -8,7 +8,7 @@ char* read_section64(elf64_ehdr_t const* img, elf64_shdr_t const* shdr, int idx)
    return (char*)((uintptr_t)img + shdr[idx].sh_offset);
 }
 
-char* Parser::get_symbol_name(elf64_addr_t addr) {
+char const* Parser::get_symbol_name(elf64_addr_t addr) {
    elf64_sym_t* sym = nullptr;
    auto* tab = (elf64_sym_t*)(symtab->sh_offset + (uintptr_t)img);
    elf64_addr_t val = 0;

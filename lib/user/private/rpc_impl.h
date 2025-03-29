@@ -156,7 +156,8 @@ public:
                tid_, send_s->data(), send_s->size(), resp_s->data(), resp_s->capacity());
          resp_s->seek_to(0);
          const auto reply_error = unpack<error_type_t>(*resp_s);
-         if (syscall_status <= 0) {
+         if (syscall_status <= 0 && log_errors_) {
+            user::log("%s call failed\r\n", std::string{func_name}.c_str());
             throw client_error{"Negative syscall return"};
          }
          if (reply_error != error_type_t::OK) {
@@ -179,10 +180,13 @@ public:
       throw std::runtime_error{"This shouldn't happen here."};
    }
 
+   void silence_all_logs() { log_errors_ = false; }
+
 private:
    tid_t tid_;
    MessageStream send_buf_;
    MessageStream resp_buf_;
+   bool log_errors_ = true;
 };
 
 //===----------------------------------------------------------------------===//
@@ -230,7 +234,7 @@ public:
       auto func_hash = unpack<size_t>(stream);
       auto handler = handlers_.find(func_hash);
       if (handler == handlers_.end()) {
-         user::log("Handler for function %llX not found!\r\n", func_hash);
+         user::log("Handler for function %zX not found!\r\n", func_hash);
          throw rpc::server_error{"Handler for function not found!"};
       }
 
@@ -367,12 +371,12 @@ private:
       std::string name_str{name_str_v};
       // 2. Add the handler to the hashmap if it doesn't exist
       if (handlers_.find(func_hash) != handlers_.end()) {
-         user::log("Handler for function %s # %llX already exists!\r\n", name_str.c_str(),
+         user::log("Handler for function %s # %zX already exists!\r\n", name_str.c_str(),
                    func_hash);
          throw rpc::server_error{"Handler for function already exists"};
       }
       if (!name_str.starts_with("user::internal::")) {
-         user::log("%s # %llX\r\n", name_str.c_str(), func_hash);
+         user::log("%s # %zX\r\n", name_str.c_str(), func_hash);
       }
       // 3. Last sanity check before the _handler_wrapper<> is instantiated
       handlers_[func_hash] = std::pair<handler_t, bool>(_handler_wrapper<Deferred>, defer);

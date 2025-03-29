@@ -1,16 +1,15 @@
 #include <cstdio>
-#include <exception>
 
+#include "core/constants.h"
 #include "libkernel/measure.h"
 #include "rpc_wrapper/interface.h"
-#include "tc1.h"
+#include "tc.h"
 #include "user/rpc.h"
 #include "user/services.h"
 #include "user/syscalls.h"
 #include "user/thread.h"
 
 static void server_main() {
-   initialize_ui_data();
    // Set the output to be fully buffered
    std::setvbuf(stdout, nullptr, _IOFBF, 0);
    // Clear the screen
@@ -25,18 +24,28 @@ static void server_main() {
 
 static void input_client_main() {
    user::rpc::client client{user::thread::get_parent_tid()};
+   client.silence_all_logs();
    while (true) {
       char c = getc(stdin);
-      client.invoke<HandleInput>(c);
+      try {
+         client.invoke<HandleInput>(c);
+      } catch (...) {
+         user::thread::exit();
+      }
    }
 }
 
 static void time_client_main() {
    user::rpc::client client{user::thread::get_parent_tid()};
+   client.silence_all_logs();
    while (true) {
-      user::services::delay(10_ticks);
+      user::services::delay(tick_t{100_ms});
       auto time = user::services::time();
-      client.invoke<HandleTimeUpdate>(time);
+      try {
+         client.invoke<HandleTimeUpdate>(time);
+      } catch (...) {
+         user::thread::exit();
+      }
    }
 }
 
@@ -60,10 +69,30 @@ static void idle_client_main() {
       throw std::runtime_error{"Oops"};
    }
    user::rpc::client client{user::thread::get_parent_tid()};
+   client.silence_all_logs();
    while (true) {
-      user::services::delay(200_ticks);
-      client.invoke<HandleIdleUpdate>(idle_thread_time->stats.total,
-                                      total_thread_time->stats.total);
+      user::services::delay(tick_t{3_s});
+      try {
+         client.invoke<HandleIdleUpdate>(idle_thread_time->stats.total,
+                                         total_thread_time->stats.total);
+      } catch (...) {
+         user::thread::exit();
+      }
+   }
+}
+
+static void track_updater_main() {
+   user::rpc::client client{user::thread::get_parent_tid()};
+   user::rpc::client& marklin = user::services::who_is("/dev/marklin");
+   client.silence_all_logs();
+   while (true) {
+      auto st = marklin.invoke<rpc_wrapper::marklin::QueryState>();
+      try {
+         client.invoke<HandleTrackUpdate>(st);
+      } catch (...) {
+         user::thread::exit();
+      }
+      user::services::delay(tick_t{100_ms});
    }
 }
 
@@ -87,6 +116,11 @@ void main() {
          args.putarg("idle");
          thread::create(29, thread::current_name(), args);
       }
+      {
+         thread::args args{};
+         args.putarg("track_updater");
+         thread::create(29, thread::current_name(), args);
+      }
 
       // Wait for the system to settle down a little
       user::services::delay(10_ticks);
@@ -94,6 +128,7 @@ void main() {
       user::rpc::server().add_handler<HandleInput>();
       user::rpc::server().add_handler<HandleTimeUpdate>();
       user::rpc::server().add_handler<HandleIdleUpdate>();
+      user::rpc::server().add_handler<HandleTrackUpdate>();
       // Run it!
       server_main();
    } else {
@@ -104,6 +139,8 @@ void main() {
          time_client_main();
       } else if (arg1 == "idle") {
          idle_client_main();
+      } else if (arg1 == "track_updater") {
+         track_updater_main();
       }
    }
 }

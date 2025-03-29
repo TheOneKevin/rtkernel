@@ -14,6 +14,7 @@ namespace platform {
 namespace user::internal {
    std::vector<std::string> args_;
    std::unordered_map<std::string, std::string> environ_;
+   std::string stdio_file_path_;
 } // namespace user::internal
 
 //===----------------------------------------------------------------------===//

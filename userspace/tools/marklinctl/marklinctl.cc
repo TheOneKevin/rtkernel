@@ -80,9 +80,9 @@ static bool parse_command(char* pch) {
          std::printf("Writing %d bytes to UART3:\r\n", N);
          for (int i = 0; i < N; i++) {
             putc((char)tx_buf[i], marklin);
-            fflush(marklin);
             std::printf("%02x ", tx_buf[i]);
          }
+         fflush(marklin);
          std::printf("\r\n");
          return true;
       }

@@ -1,7 +1,16 @@
 #pragma once
 
 #include <cxx/utility.h>
+
+#ifndef USERSPACE
 #include <libkernel/assert.h>
+#define assert1 assert
+#else
+#include <cassert>
+#include <stdexcept>
+#define assert1(x, y) assert(x && y)
+#define panic(x, y) assert(false && x)
+#endif
 
 /**
  * @brief
@@ -59,7 +68,7 @@ public:
    /* implicit */ Result(E e) : unused_{0}, error_{e}, armed_{true} {
       // Do not accept an OK implicit conversion, as that is invalid. But
       // I don't know how to design a template for that, so fail runtime.
-      assert(e != E::OK, "Result<T> where T is not void cannot implicitly convert E::OK.");
+      assert1(e != E::OK, "Result<T> where T is not void cannot implicitly convert E::OK.");
    }
 
    ~Result() {
@@ -133,3 +142,8 @@ private:
    bool armed_;
    std::source_location loc_;
 };
+
+#ifdef USERSPACE
+#undef panic
+#endif
+#undef assert1

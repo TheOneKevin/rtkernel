@@ -7,12 +7,11 @@
 #include "user/thread.h"
 
 using namespace rpc_wrapper::marklin::_;
-using SequenceType = SequenceCommand::Type;
+using CoFunc = SequenceCommand::CoFunc;
 
 static void get_default_sequence(Sequencer& seq) {
    seq.reset();
-   seq.add(SequenceCommand::GET_NEW_SEQUENCE(SequenceType::ANY_SEQUENCE));
-   seq.add(SequenceCommand::GOTO(-1));
+   seq.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
 }
 
 void sequencer_main() {
@@ -35,7 +34,7 @@ bool SequenceCommand::run(tid_t handler, Sequencer& seq) {
          break;
       }
       case Op::WAIT_FOR_SENSOR: {
-         SensorId id{.bank = char(args & 0xFF), .index = int(args >> 8)};
+         SensorId id{.bank = char(args & 0xFF), .index = (unsigned char)(args >> 8)};
          client.invoke<seq::WaitForSensor>(id);
          break;
       }
@@ -49,23 +48,13 @@ bool SequenceCommand::run(tid_t handler, Sequencer& seq) {
          client.invoke<seq::SetTrainSpeed>(speed);
          break;
       }
-      case Op::GOTO: {
-         int offset(args);
-         seq.pc_ = (seq.pc_ - 1) + offset;
-         if (seq.pc_ + 1 > seq.seq_.size() || seq.pc_ + 1 < 0) {
-            throw std::runtime_error{"PC ran out of bounds"};
-         }
-         break;
-      }
-      case Op::GET_NEW_SEQUENCE: {
-         auto stype = static_cast<SequenceType>(args & 0xFF);
-         auto buf = client.invoke<seq::GetNewSequence>(stype);
+      case Op::CO_CALL:
+         [[fallthrough]];
+      case Op::CO_RESUME: {
+         auto fn_id = static_cast<CoFunc>(args & 0xFF);
+         auto buf = client.invoke<seq::CoroNotify>(type, fn_id);
          seq.deserialize(buf);
          return true;
-      }
-      case Op::NOTIFY_FINISH: {
-         client.invoke<seq::NotifyFinish>();
-         break;
       }
       default: {
          throw std::runtime_error{"Invalid command type"};
@@ -74,18 +63,18 @@ bool SequenceCommand::run(tid_t handler, Sequencer& seq) {
    return false;
 }
 
-void SequenceCommand::dump() const {
+void SequenceCommand::dump(char* buf, size_t bufsz) const {
    auto type = Op{uint8_t(pack_ & 0xFF)};
    auto args = pack_ >> 8;
    auto cmd = Op_to_string(type, "UNKNOWN");
-   if (type == Op::GET_NEW_SEQUENCE) {
-      auto seq = Type_to_string(SequenceType(args), "UNKNOWN");
-      fprintf(stderr, "%s(%s)\r\n", cmd, seq);
-   } else if (type == Op::GOTO) {
-      fprintf(stderr, "%s(%d)\r\n", cmd, (int)args);
+   int written = 0;
+   if (type == Op::CO_CALL) {
+      auto seq = CoFunc_to_string(CoFunc(args), "UNKNOWN");
+      written = std::snprintf(buf, bufsz, "%s(%s)", cmd, seq);
    } else {
-      fprintf(stderr, "%s(0x%08llX)\r\n", cmd, args);
+      written = std::snprintf(buf, bufsz, "%s(0x%08llX)", cmd, args);
    }
+   buf[std::max(written, 0)] = 0;
 }
 
 void Sequencer::deserialize(SerializedSequenceT& buf) {
@@ -102,11 +91,14 @@ void Sequencer::deserialize(SerializedSequenceT& buf) {
 }
 
 bool Sequencer::run() {
+   char buf[256];
    for (pc_ = 0; pc_ < seq_.size(); pc_++) {
       auto cmd = seq_[pc_];
       {
-         fprintf(stderr, "Running: ");
-         cmd.dump();
+         cmd.dump(buf, sizeof(buf));
+         if (is_log_enabled(LogType::Sequencer)) {
+            user::log("Running %s\r\n", buf);
+         }
       }
       if (cmd.run(user::thread::get_parent_tid(), *this)) {
          return true;

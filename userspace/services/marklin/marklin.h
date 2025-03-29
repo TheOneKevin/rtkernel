@@ -1,11 +1,28 @@
 #pragma once
 
+#include <stdexcept>
+
 #include "rpc_wrapper/marklin.h"
 
+/**
+ * @brief Struct of all the sensors reported and the time they're reported.
+ * No processing (i.e, edge detection/filtering) is performed.
+ */
 struct RawSensorData {
    tick_t time;
    uint16_t data[5 /* bank */];
 };
+
+/**
+ * @brief Ensures that an `optional<T>` has a value, otherwise throw an error
+ * and show the error message `message`.
+ */
+template <typename T>
+static void ensure_value(std::optional<T> const& opt, const char* message) {
+   if (!opt) {
+      throw std::runtime_error{message};
+   }
+}
 
 /**
  * @brief Namespace of sequencer command RPC handlers
@@ -24,12 +41,11 @@ namespace seq {
 
    /**
     * @brief
-    * Request a new sequence of the given type. The master will block until the
-    * new sequence is ready.
+    * ...
     *
     * @return SerializedSequenceT
     */
-   SerializedSequenceT GetNewSequence(SequenceCommand::Type);
+   SerializedSequenceT CoroNotify(SequenceCommand::Op, SequenceCommand::CoFunc);
 
    /**
     * @brief
@@ -37,18 +53,47 @@ namespace seq {
     */
    void WaitForSensor(SensorId);
 
-   /**
-    * @brief 
-    * Unblocks all callers waiting for this command to execute.
-    */
-   void NotifyFinish();
-
 } // namespace seq
 
 /**
  * @brief RPC to notify master of new sensor data
  */
 void NotifySensorData(RawSensorData);
+
+/**
+ * @brief Global query for if switch states are managed
+ */
+bool are_switches_managed();
+
+/**
+ * @brief Each category of logging that can be enabled via the MARKLIN_LOG_MASK
+ * environment variable.
+ */
+enum class LogType : uint32_t {
+   /// @brief Whenever a train reserves a track
+   TrackReservation = (1 << 0),
+   /// @brief All coroutine actions (create, suspend ...)
+   Coroutines = (1 << 1),
+   /// @brief Sequencer's currently running instruction
+   Sequencer = (1 << 2),
+   /// @brief Every sensor tripping, and anyone waiting for sensor
+   SensorNotification = (1 << 3),
+   /// @brief Train speed and position estimation
+   TrainKinematics = (1 << 4)
+};
+
+/**
+ * @brief Check if the given log type is enabled
+ */
+bool is_log_enabled(LogType ty);
+
+/**
+ * @brief
+ * Update the switch states to the new state.
+ * If `force` is true, then the switch states will be updated regardless of
+ * if they changed or not.
+ */
+void update_switches(seq::SwitchState new_state, bool force);
 
 void s88_main();
 void sequencer_main();

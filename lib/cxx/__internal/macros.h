@@ -11,7 +11,9 @@
 #define ALIGNED(x) __attribute__((aligned(x)))
 #define ALWAYS_INLINE __attribute__((always_inline))
 #define WEAK __attribute__((weak))
+#define NOINLINE __attribute__((__noinline__))
 #define SECTION(x) __attribute__((section(x), used, retain))
+#define FORMAT_PRINTF(x, y) __attribute__((format(printf, x, y)))
 
 #define DELETE_COPY_CTOR(T) T(const T&) = delete;
 #define DELETE_COPY_ASSIGN(T) T& operator=(const T&) = delete;

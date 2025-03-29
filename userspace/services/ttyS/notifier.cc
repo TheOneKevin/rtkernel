@@ -14,6 +14,8 @@
 
 using namespace user;
 using namespace rpc_wrapper::io;
+template <uint64_t Base>
+using UartReg = platform::regs::uart::UartReg<Base>;
 
 /// @brief UART3 state machine to deal with Marklin's CTS
 enum class State {
@@ -23,19 +25,20 @@ enum class State {
    CTS_UP,
 };
 
-static us_t time() {
+static us_t fast_time() {
    uint64_t t = platform::PeripheralMemoryMap.SysTimer.CHI.val();
    t <<= 32;
    t |= platform::PeripheralMemoryMap.SysTimer.CLO.val();
    return us_t{t};
 }
 
-static bool wait_for_rx(us_t timeout) {
-   const auto start = time();
+template <uint64_t Base>
+static bool wait_for_rx(UartReg<Base> reg, us_t timeout) {
+   const auto start = fast_time();
    auto now = start;
-   while (now - start < 5_ms) {
-      if (platform::PeripheralMemoryMap.UART0.FR->rx_fifo_empty) {
-         now = time();
+   while (now - start < timeout) {
+      if (reg.FR->rx_fifo_empty) {
+         now = fast_time();
       } else {
          return true;
       }
@@ -43,7 +46,8 @@ static bool wait_for_rx(us_t timeout) {
    return false;
 }
 
-static void uart0_rx(rpc::client& iod) {
+template <uint64_t Base>
+static bool uartX_rx(UartReg<Base> reg, Event rx_event, us_t timeout, rpc::client& iod) {
    RxPacket rx_packet{};
    rx_packet.resize(0);
    while (true) {
@@ -51,42 +55,64 @@ static void uart0_rx(rpc::client& iod) {
          // If the packet is full, flush it immediately
          iod.invoke<io::RxNotify>(rx_packet);
          rx_packet.resize(0);
-      } else if (wait_for_rx(5_ms)) {
+      } else if (wait_for_rx(reg, timeout)) {
          // Wait for data to come in, if there is data, then append to buffer
-         char ch = platform::PeripheralMemoryMap.UART0.DR->data;
+         char ch = reg.DR->data;
          rx_packet.append(ch);
       } else {
          // Otherwise, we timed out, so flush the buffer and park ourselves
          iod.invoke<io::RxNotify>(rx_packet);
          rx_packet.resize(0);
          // This is a possibly long wait
-         syscalls::AwaitEvent(Event::UART0_RX);
+         syscalls::AwaitEvent(rx_event);
       }
    }
 }
 
-static void uart0_tx(rpc::client& iod) {
+template <uint64_t Base>
+static void uartX_tx(UartReg<Base> reg, Event tx_event, rpc::client& iod) {
    while (true) {
       auto msg = iod.invoke<io::TxNotify>();
       for (size_t i = 0; i < msg.size(); i++) {
-         if (platform::PeripheralMemoryMap.UART0.FR->tx_fifo_full) {
-            syscalls::AwaitEvent(Event::UART0_TX);
+         if (reg.FR->tx_fifo_full) {
+            syscalls::AwaitEvent(tx_event);
          }
-         platform::PeripheralMemoryMap.UART0.DR->data = msg.data()[i];
+         reg.DR->data = msg.data()[i];
       }
    }
 }
 
-static void uart3_rx(rpc::client& iod) {
+static void qemu_uart3_rx(rpc::client& iod) {
    RxPacket rx_packet{};
+   rx_packet.resize(0);
    while (true) {
-      if (platform::PeripheralMemoryMap.UART3.FR->rx_fifo_empty) {
-         user::syscalls::AwaitEvent(Event::UART3_RX);
+      if (rx_packet.full()) {
+         // If the packet is full, flush it immediately
+         iod.invoke<io::RxNotify>(rx_packet);
+         rx_packet.resize(0);
+      } else if (wait_for_rx(platform::PeripheralMemoryMap.UART3, 20_ms)) {
+         // Wait for data to come in, if there is data, then append to buffer
+         char ch = platform::PeripheralMemoryMap.UART3.DR->data;
+         rx_packet.append(ch);
+      } else {
+         // Otherwise, we timed out, so flush the buffer and park ourselves
+         iod.invoke<io::RxNotify>(rx_packet);
+         rx_packet.resize(0);
+         // This is a possibly long wait
+         user::services::delay(5_ticks);
       }
-      char ch = platform::PeripheralMemoryMap.UART3.DR->data;
-      rx_packet.resize(0);
-      rx_packet.append(ch);
-      iod.invoke<io::RxNotify>(rx_packet);
+   }
+}
+
+static void qemu_uart3_tx(rpc::client& iod) {
+   while (true) {
+      auto msg = iod.invoke<io::TxNotify>();
+      for (size_t i = 0; i < msg.size(); i++) {
+         if (platform::PeripheralMemoryMap.UART3.FR->tx_fifo_full) {
+            user::services::delay(1_ticks);
+         }
+         platform::PeripheralMemoryMap.UART3.DR->data = msg.data()[i];
+      }
    }
 }
 
@@ -133,7 +159,7 @@ static void uart3_tx(rpc::client& iod) {
 static void ttl_notifier(rpc::client& iod) {
    auto& client = services::who_is("/dev/rtc");
    while (true) {
-      client.invoke<rpc_wrapper::clock::Delay>(5_ticks);
+      client.invoke<rpc_wrapper::clock::Delay>(TtlInterval);
       iod.invoke<io::TtlNotify>();
    }
 }
@@ -146,16 +172,28 @@ void io::notifier_main(Config config) {
          break;
       case _::Config::Type::RxNotifier:
          if (config.channel == 0) {
-            uart0_rx(iod);
+            uartX_rx(platform::PeripheralMemoryMap.UART0, Event::UART0_RX, 10_ms, iod);
          } else if (config.channel == 3) {
-            uart3_rx(iod);
+#ifdef ENABLE_QEMU
+            qemu_uart3_rx(iod);
+#else
+            uartX_rx(platform::PeripheralMemoryMap.UART3, Event::UART3_RX, 10_ms, iod);
+#endif
          }
          break;
       case _::Config::Type::TxNotifier:
          if (config.channel == 0) {
-            uart0_tx(iod);
+            uartX_tx(platform::PeripheralMemoryMap.UART0, Event::UART0_TX, iod);
          } else if (config.channel == 3) {
+#ifdef ENABLE_QEMU
+            qemu_uart3_tx(iod);
+#else
+#ifdef ENABLE_UART3_CTS
             uart3_tx(iod);
+#else
+            uartX_tx(platform::PeripheralMemoryMap.UART3, Event::UART3_TX, iod);
+#endif
+#endif
          }
          break;
       default:
