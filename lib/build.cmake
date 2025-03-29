@@ -10,6 +10,8 @@ file(GLOB USER_LIB_SOURCES
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/user/*.cc"
    "${CMAKE_CURRENT_SOURCE_DIR}/lib/user/private/*.cc"
 )
+list(REMOVE_ITEM USER_LIB_SOURCES "${CMAKE_CURRENT_LIST_DIR}/user/_service_abi.cc")
+list(REMOVE_ITEM USER_LIB_SOURCES "${CMAKE_CURRENT_LIST_DIR}/user/_user_abi.cc")
 add_library(user STATIC ${USER_LIB_SOURCES})
 target_include_directories(
    user PUBLIC

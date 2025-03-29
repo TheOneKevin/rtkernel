@@ -10,6 +10,8 @@
 
 using rpc_wrapper::io::_::Config;
 
+static constexpr auto TtlInterval = 5_ticks;
+
 namespace io {
 
    extern std::unordered_map<tid_t, Config> configs;

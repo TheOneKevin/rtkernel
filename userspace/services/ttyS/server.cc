@@ -99,7 +99,7 @@ static void Defer_RxNotify(RxPacket pkt) {
 }
 
 void io::TtlNotify() {
-   local_time += 5 * core::KernelTickInterval;
+   local_time += us_t{TtlInterval};
    // Erase all the threads that have died
    std::erase_if(rx_notifier.blocked, [](TidContainer& t) {
       const bool dead = local_time >= t.ttl && t.ttl > 0_us;

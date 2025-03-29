@@ -28,6 +28,17 @@ namespace jinxes {
       void move_to(int row, int col) { pos_ = {col, row}; }
       /// @brief Returns the size of the component's frame buffer
       auto dims() const { return fb_->dims(); }
+      /// @brief Resize the current component
+      void resize(Point new_dims) {
+         auto* new_fb = new FrameBuffer(new_dims.y, new_dims.x);
+         if (new_fb) {
+            delete fb_;
+            fb_ = new_fb;
+         }
+      }
+      bool visible() const { return visible_; }
+      void hide() { visible_ = false; }
+      void show() { visible_ = true; }
       FrameBuffer& fb() { return *fb_; }
       /// @brief Called every time the app's render() is called
       virtual void render() {}
@@ -40,6 +51,7 @@ namespace jinxes {
       App& app_;
       Point pos_{0, 0};
       bool enabled_ = true;
+      bool visible_ = true;
    };
 
    class Box : public Component {
@@ -71,7 +83,7 @@ namespace jinxes {
          Point cursor;
          PixelAttrs attrs;
       };
-      static void fmt_putchar(char c, void* d) { fmt_putchar((uint32_t) c, d); }
+      static void fmt_putchar(char c, void* d) { fmt_putchar((uint32_t)c, d); }
       static void fmt_putchar(uint32_t, void*);
       fmt_putchar_data cursor;
    };

@@ -10,8 +10,11 @@ void main() {
       auto pkt = client.invoke<rpc_wrapper::io::Read>(offset, 1, 0_us);
       if (pkt.size() == 0) {
          // Listen for user input now
-         int c = user::services::getc(stdin, us_t{5_ticks});
-         if (c == 0x3 /* ^C */) {
+         int c = user::services::getc(stdin, 1_us);
+         if (c < 0) {
+            // FIXME(kevin): The timeout for PTMX is actually not implemented
+            user::services::delay(5_ticks);
+         } else if (c == 0x3 /* ^C */) {
             user::thread::exit();
          }
       } else {

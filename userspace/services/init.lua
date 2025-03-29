@@ -17,6 +17,9 @@ initd.spawn_io_server{
 
 initd.run{prio=1, exec="sbin/clockd", args={ "3" }}
 initd.run{prio=1, exec="sbin/ptyd", args={ "3" }}
-initd.run{prio=1, exec="sbin/marklind", args={ "3" }}
+initd.run{prio=1, exec="sbin/marklind", args={ "3" }, env={
+   MARKLIN_LOG_MASK="255"
+}}
 initd.run{prio=31, exec="sbin/idle"}
-initd.run{prio=10, exec="bin/sh", args={ "11" }}
+initd.run{prio=10, exec="bin/sh", args={}, stdio="/dev/ttyS0"}
+-- initd.run{prio=10, exec="bin/tmux-lite", args={}, stdio="/dev/ttyS0"}

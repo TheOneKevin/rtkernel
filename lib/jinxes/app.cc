@@ -7,9 +7,8 @@
 
 using namespace jinxes;
 
-App::App(int height, int width) {
-   fb0_ = new FrameBuffer(height, width);
-   fb1_ = new FrameBuffer(height, width);
+App::App(int height, int width) : fb0_(nullptr), fb1_(nullptr) {
+   resize_fb(Point{width, height});
    cursor_fb_ = new FrameBuffer(1, 1);
    cursor_fb_->at(0, 0).attrs.invert = 1;
    cursor_fb_->at(0, 0).attrs.is_modifier = 1;
@@ -20,6 +19,7 @@ void App::render() {
    on_frame_render();
    // Composite the children in-order
    for (auto& child : children_) {
+      if (!child->visible()) continue;
       child->render();
       fb0_->composite(child->fb(), child->position());
    }
@@ -47,6 +47,19 @@ void App::notify_raw_char(char c) {
    }
 }
 
+void App::resize_fb(Point new_dims) {
+   delete fb0_;
+   delete fb1_;
+   std::printf("\033[?25l\033[2J\033[1;1H");
+   fb0_ = new FrameBuffer(new_dims.y, new_dims.x);
+   fb1_ = new FrameBuffer(new_dims.y, new_dims.x);
+}
+
+void App::query_term_size() const {
+   std::printf("\e[1000;1000H\e[6n");
+   std::fflush(stdout);
+}
+
 bool App::Vt100ParserState::feed(App& app, char c) {
    // If we're not started, decide if we should start
    if (!munching) {
@@ -68,11 +81,22 @@ bool App::Vt100ParserState::feed(App& app, char c) {
       for (int i = 1; i < pos; i++) app.notify_raw_char(buf[i]);
       return false;
    }
+   // If we see a non '[' then we bail out
+   if (pos == 1 && c != '[') {
+      munching = false;
+      return false;
+   }
    // A single alphabet character terminates the escape sequence always
    if (std::isalpha(c)) {
       buf[pos++] = c;
       munching = false;
-      return done(app);
+      if (!done(app)) {
+         // If it's an unknown sequence, then notify all the remaining
+         for (int i = 1; i < pos; i++) {
+            app.notify_raw_char(buf[i]);
+         }
+      }
+      return true;
    }
    // Otherwise, munch this character and return
    buf[pos++] = c;
@@ -84,7 +108,7 @@ bool App::Vt100ParserState::done(App& app) {
    if (pos < 3) return false;
    // First two should be ESC[
    if (!(buf[0] == '\033' && buf[1] == '[')) return false;
-   char last = buf[pos-1];
+   char last = buf[pos - 1];
    // Check if it's arrow keys: "ESC[A/B/C/D" for up/down/right/left
    switch (last) {
       case 'A':
@@ -103,17 +127,17 @@ bool App::Vt100ParserState::done(App& app) {
          break;
    }
    // Otherwise, it might be a resize "ESC[<v>;<h>R"
-   if(last == 'R') {
+   if (last == 'R') {
       // Find ';' and make sure there's enough room
       int semi_pos = 0;
-      while(semi_pos < pos && buf[semi_pos] != ';') semi_pos++;
-      if(semi_pos + 2 >= pos) return false;
+      while (semi_pos < pos && buf[semi_pos] != ';') semi_pos++;
+      if (semi_pos + 2 >= pos) return false;
       // Parse out <v> and <h>
       int rows, cols;
-      if(std::from_chars(buf+2, buf+semi_pos, rows).ec == std::errc::invalid_argument) {
+      if (std::from_chars(buf + 2, buf + semi_pos, rows).ec == std::errc::invalid_argument) {
          return false;
       }
-      if(std::from_chars(buf+semi_pos+1, buf+pos, cols).ec == std::errc::invalid_argument) {
+      if (std::from_chars(buf + semi_pos + 1, buf + pos, cols).ec == std::errc::invalid_argument) {
          return false;
       }
       // Notify the app of the window size change

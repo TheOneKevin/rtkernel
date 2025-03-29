@@ -113,6 +113,19 @@ namespace jinxes {
       Point operator-(Point const& other) const { return Point{x - other.x, y - other.y}; }
    };
 
+   struct Rect {
+   public:
+      constexpr Rect(Point A) : A{0, 0}, B{A} {}
+      constexpr Rect(Point A, Point B) : A{A}, B{B} {}
+      constexpr Point min() const { return Point{std::min(A.x, B.x), std::min(A.y, B.y)}; }
+      constexpr Point max() const { return Point{std::max(A.x, B.x), std::max(A.y, B.y)}; }
+      constexpr int width() const { return max().x - min().x; }
+      constexpr int height() const { return max().y - min().y; }
+
+   private:
+      Point A, B;
+   };
+
    struct FrameBuffer final {
    public:
       FrameBuffer(int nrows, int ncols);
@@ -127,11 +140,16 @@ namespace jinxes {
       }
       auto& at(Point p) { return at(p.y, p.x); }
       auto const& at(Point p) const { return at(p.y, p.x); }
-      Point dims() { return {ncol_, nrow_}; }
+      Point dims() const { return {ncol_, nrow_}; }
       void clear() { std::memset(fb_, 0, Rows * Cols * sizeof(Pixel)); }
 
-      void composite(FrameBuffer& other, Point p) { composite(other, p.y, p.x); }
-      void composite(FrameBuffer& other, int row, int col);
+      /**
+       * @brief Composite a rectangular section `source` from the given
+       * framebuffer `fb` onto ourself at point `target`.
+       */
+      void composite(FrameBuffer& fb, Point target, Rect source);
+      void composite(FrameBuffer& other, int row, int col) { composite(other, Point{col, row}); }
+      void composite(FrameBuffer& other, Point p) { composite(other, p, Rect{other.dims()}); }
       void dump();
       void render(FrameBuffer& prev, bool render_dirty = false);
 

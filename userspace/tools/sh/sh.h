@@ -62,7 +62,7 @@ struct FileData {
 
 // ANSI escape codes
 constexpr const char* CLEAR_LINE = "\033[2K\r";
-constexpr const char* CURSOR_LEFT = "\033[D";
+constexpr const char* CURSOR_LEFT = "";
 constexpr const char* COLOR_BLUE = "\033[1;34m";
 constexpr const char* COLOR_GREEN = "\033[1;32m";
 constexpr const char* COLOR_RESET = "\033[0m";

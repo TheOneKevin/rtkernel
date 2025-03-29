@@ -67,16 +67,19 @@ TaskName rpc_wrapper::pts::Name(int channel) {
    return path;
 }
 
-void Defer_Read(int, int channel, us_t) {
+void Defer_Read(int, int channel, us_t ttl) {
    const auto sender = rpc::server().sender_tid();
    if (channel == 0) {
       // Slave channel: Read from RX (M->S) buffer. Block if there's no data.
       if (!rx_buf_.empty()) {
          rpc::defer_reply<rpc_wrapper::io::Read>(sender, rx_buf_.peek());
          rx_buf_.pop();
-      } else {
+      } else if(ttl == 0_us) {
          slave_waiting_ = sender;
          slave_packet_ = std::nullopt;
+      } else {
+         // FIXME(kevin): The timeout for PTMX is actually not implemented
+         rpc::defer_reply<rpc_wrapper::io::Read>(sender, empty_rx_packet);
       }
    } else {
       // Master channel: Read from TX (S->M) buffer.

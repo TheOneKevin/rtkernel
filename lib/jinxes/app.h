@@ -22,6 +22,7 @@ namespace jinxes {
       RIGHT,
       BACKSPACE,
       ENTER,
+      ESCAPE,
    };
 
    class App {
@@ -92,6 +93,11 @@ namespace jinxes {
        */
       void render();
 
+      /**
+       * @brief ???
+       */
+      FrameBuffer& fb() { return *fb0_; }
+
    protected:
       /**
        * @brief Event handler for key press events. This takes the raw
@@ -111,6 +117,16 @@ namespace jinxes {
        * to `row` and `col`.
        */
       virtual void on_resize_request(int row, int col) = 0;
+
+      /**
+       * @brief Call this to resize the App window to `new_dims`
+       */
+      void resize_fb(Point new_dims);
+
+      /**
+       * @brief Call this to send the ESC code to determine the terminal size
+       */
+      void query_term_size() const;
 
    private:
       Point cursor_;

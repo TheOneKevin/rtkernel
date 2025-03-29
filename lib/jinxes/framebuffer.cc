@@ -64,7 +64,7 @@ bool Pixel::render_attrs() const {
          std::printf("\033[%dm", attrs.bg);
       modified = true;
    }
-   if(attrs.bold) {
+   if (attrs.bold) {
       std::printf("\033[1m");
       modified = true;
    }
@@ -103,19 +103,22 @@ FrameBuffer::FrameBuffer(const char* data, int nrows, int ncols) : FrameBuffer{n
    }
 }
 
-void FrameBuffer::composite(FrameBuffer& other, int row, int col) {
-   auto [M, N] = other.dims();
-   for (int i = 0; i < N && i + row < nrow_; i++) {
-      for (int j = 0; j < M && j + col < ncol_; j++) {
-         Pixel p = other.at(i, j);
-         Pixel q = at(i + row, j + col);
+void FrameBuffer::composite(FrameBuffer& fb, Point target, Rect source) {
+   for (int x = 0; x < source.width(); x++) {
+      for (int y = 0; y < source.height(); y++) {
+         Point u = Point{x, y} + source.min();
+         Point v = Point{x, y} + target;
+         if (!(u.x >= 0 && u.x < fb.ncol_ && u.y >= 0 && u.y < fb.nrow_)) continue;
+         if (!(v.x >= 0 && v.x < ncol_ && v.y >= 0 && v.y < nrow_)) continue;
+         Pixel p = fb.at(u);
+         Pixel q = at(v);
          if (p.attrs.is_modifier) {
             q.attrs._ = p.attrs._;
             q.attrs.is_modifier = 0;
          } else {
             q = p;
          }
-         at(i + row, j + col) = q;
+         at(v) = q;
       }
    }
 }
