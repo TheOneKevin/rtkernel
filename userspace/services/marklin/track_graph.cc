@@ -418,6 +418,13 @@ const char* TrackGraph::iterator::name() const {
    return cur_->name;
 }
 
+bool TrackGraph::iterator::is_exit() const {
+   if (!cur_) {
+      throw std::invalid_argument{"nullptr iterator"};
+   }
+   return cur_->type == NODE_EXIT;
+}
+
 SwitchState TrackGraph::iterator::sw_state() const {
    if (!cur_) {
       throw std::invalid_argument{"nullptr iterator"};

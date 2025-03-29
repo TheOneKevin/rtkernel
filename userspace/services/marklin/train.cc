@@ -15,6 +15,7 @@
 
 using NormPos = TrackGraph::NormPos;
 using TrackIt = TrackGraph::iterator;
+using Segment = TrackGraph::Segment;
 using SequenceCommand = rpc_wrapper::marklin::_::SequenceCommand;
 using CoFunc = rpc_wrapper::marklin::_::SequenceCommand::CoFunc;
 using SerializedSequenceT = rpc_wrapper::marklin::_::SerializedSequenceT;
@@ -80,9 +81,9 @@ void Train::dump() const {
              k_state_.last_sensor.name());
 }
 
-TrackGraph::Segment Train::cur_segment() const { return cur_segment_; }
+Segment Train::cur_segment() const { return cur_segment_; }
 
-std::optional<TrackGraph::Segment> Train::next_segment(mm_t dX) const {
+std::optional<Segment> Train::next_segment(mm_t dX) const {
    auto [seg_st, seg_fn] = cur_segment();
    auto next_seg_st = seg_fn;
    auto next_seg_fn = seg_fn;
@@ -98,7 +99,7 @@ std::optional<TrackGraph::Segment> Train::next_segment(mm_t dX) const {
       if (next_seg_fn == cur_state_.terminal) break;
       if (!next_seg_fn) return std::nullopt;
    }
-   return TrackGraph::Segment{next_seg_st, next_seg_fn};
+   return Segment{next_seg_st, next_seg_fn};
 }
 
 //===----------------------------------------------------------------------===//
@@ -185,14 +186,14 @@ void Train::on_user_train_control(TrainControl ctl) {
    auto& track = TrackGraph::inst();
    if (next_req_state_) ri = next_req_state_.value();
    if (ctl.cmd.set_speed_level) {
-      // TODO(kevin): New speed level
-      auto new_speed = ctl.new_speed_level;
-      ri.speed_level = new_speed;
+      ri.speed_level = ctl.new_speed_level;
    }
    if (ctl.cmd.set_destination) {
       auto [ sensor, offset_mm ] = ctl.new_destination;
       auto dest_it = track.get_sensor(sensor);
-      auto route_it = track.dijkstra(cur_segment().second, dest_it);
+      // Using the end of current segment as srce since it's garanteed that the train
+      // will reach there. We should not change anything within current segment.
+      auto route_it = track.dijkstra(cur_segment_.second, dest_it);
       ri.cur_route = route_it;
       // TODO: How to deal with the offset? (allow pass or not pass a switch node?)
       if (offset_mm > 0) {
@@ -205,9 +206,10 @@ void Train::on_user_train_control(TrainControl ctl) {
 }
 
 int Train::on_location_changed(NodeId node) {
-   char name[3]{node.str_id[0], node.str_id[1], 0};
    int id = node.num_id;
+   char name[3]{node.str_id[0], node.str_id[1], 0};
    user::log("Request locate train %d at %s%d\r\n", (int)id_, name, id);
+
    TrackIt it;
    if (name[0] == 'E' && name[1] == 'N') {
       it = TrackGraph::inst().get_boundary(id, false);
@@ -218,6 +220,7 @@ int Train::on_location_changed(NodeId node) {
       user::log("Warning: Unknown location node\r\n");
       return -1;
    }
+
    // Forcibly reset the train's route and position tracking
    k_state_.last_sensor = it;
    cur_state_.cur_route = it;
@@ -225,6 +228,7 @@ int Train::on_location_changed(NodeId node) {
    auto next_seg = next_segment(mm_t{200});
    ensure_value(next_seg, "Train cannot be located at the this segment");
    cur_segment_ = next_seg.value();
+
    bool valid = TrackGraph::inst().push_segment(id_, cur_segment_);
    if (!valid) {
       throw std::runtime_error{"Locate failed: Start segment is occupied!"};
@@ -252,22 +256,42 @@ mm_t Train::compute_stop_distance(double v0) const {
    }
 }
 
-// TODO: do we actually need this?
-// std::optional<NormPos> Train::compute_stop_point(NormPos stop, double v0) const {
-//    const mm_t dX = compute_stop_distance(v0);
-//    return stop.add_offset(-dX, cur_segment_.first);
-// }
-
-// TODO: fix this
-std::optional<NormPos> Train::compute_stop_point(TrackIt stop, double v0) const {
+std::optional<NormPos> Train::compute_stop_point(Segment segment, double v0) const {
+   const auto [ seg_st, seg_fn ] = segment;
    const mm_t dX = compute_stop_distance(v0);
+   mm_t dist = seg_st.distance_to(seg_fn);
 
-   // An iterator could be either entry, exit or sensor node
-   // I guess it should not be entry node?? Since entry node cannot be reached by any other nodes
-   // Do we need API to check what kind of node it is?
-   // Do we allow exit node to be a NormPos?
+   // Stop distance is greater than the segment distance
+   if (dist < dX) {
+      return std::nullopt;
+   }
 
-   return std::nullopt;
+   // The segment is already the last one, we don't need to iterate down
+   if (seg_fn.is_exit()) {
+      return seg_st.to_norm_pos(dist - dX);
+   }
+
+   TrackIt it = seg_st;
+   dist = dist - dX;
+
+   while (true) {
+      TrackIt curr_it = it;
+      TrackIt next_it = ++it;
+      mm_t curr_dist = curr_it.distance_to(next_it);
+      mm_t new_dist = dist - curr_dist;
+
+      if (new_dist < 0) {
+         return curr_it.to_norm_pos(dist);
+      } else if (new_dist == 0) {
+         if (next_it.is_exit()) {
+            return curr_it.to_norm_pos(dist);
+         } else {
+            return next_it.to_norm_pos(new_dist);
+         }
+      }
+
+      dist = dist - curr_dist;
+   }
 }
 
 Train::TemporalPos Train::compute_seq_pos(NormPos p, double v0) const {

@@ -12,6 +12,7 @@
 class Train {
    using NormPos = TrackGraph::NormPos;
    using TrackIt = TrackGraph::iterator;
+   using Segment = TrackGraph::Segment;
    using SequenceCommand = rpc_wrapper::marklin::_::SequenceCommand;
    using CoFunc = rpc_wrapper::marklin::_::SequenceCommand::CoFunc;
    using SerializedSequenceT = rpc_wrapper::marklin::_::SerializedSequenceT;
@@ -135,19 +136,14 @@ private: // Train kinematic modelling here
    mm_t compute_stop_distance(double v0) const;
 
    /**
-    * @brief Given a point and a (persumed) constant velocity of the train,
-    * return the earliest point the train must issue `speed = 0` such that
-    * the train stops before the `stop` point. See also `compute_stop_distance`.
+    * @brief Given a segment and a (persumed) constant velocity of the train, return
+    * the earliest point the train must issue `speed = 0` such that the train stops
+    * before the end of given segment. See also `compute_stop_distance`.
     *
     * If the point cannot be normalized (expressed as sensor + positive offset),
     * or if the point is after `stop`, then `std::nullopt` is returned.
     */
-   std::optional<NormPos> compute_stop_point(NormPos stop, double v0) const;
-
-   /**
-    * @brief See `compute_stop_point(NormPos, double)`.
-    */
-   std::optional<NormPos> compute_stop_point(TrackIt stop, double v0) const;
+   std::optional<NormPos> compute_stop_point(Segment segment, double v0) const;
 
    /**
     * @brief Given a normalized position (sensor + positive offset), return a

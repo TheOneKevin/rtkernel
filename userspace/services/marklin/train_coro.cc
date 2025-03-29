@@ -38,9 +38,10 @@ TrainTask Train::coro_move_one_segment() {
    // Calculate the decision point of this segment
    const auto [seg_st, seg_fn] = cur_segment();
    const auto v0 = k_state_.average_last_velocity * 1.5;
-   const auto stop_pos = compute_stop_point(seg_fn, v0);
+   const auto stop_pos = compute_stop_point(cur_segment_, v0);
    ensure_value(stop_pos, "Train cannot be stopped!");
    const auto stop_pos_t = compute_seq_pos(stop_pos.value(), v0);
+
    char buf[16];
    if (stop_pos_t.sensor) {
       sprintf(buf, "%c%d", stop_pos_t.sensor.value().bank, (int)stop_pos_t.sensor.value().index);
@@ -57,7 +58,7 @@ TrainTask Train::coro_move_one_segment() {
       auto sensor = it.to_sensor();
       // If the stop point is WRT our last sensor, we only need to delay
       // Move past the sensors up until the decision point's sensor
-      while (sensor != stop_pos_t.sensor && stop_pos_t.sensor) {
+      while (stop_pos_t.sensor && sensor != stop_pos_t.sensor) {
          // Must be normalizable otherwise we're in trouble
          ensure_value(sensor, "Un-normalizable pre-stop-position sensor!");
          // Sequence to wait for the next sensor to pass
@@ -85,7 +86,6 @@ TrainTask Train::coro_move_one_segment() {
    }
 
    // Grab the next segment and see if this is the last segment
-   const auto next_dX = compute_stop_distance(v0);
    auto cur_seg_it = cur_segment_.second;
    bool finish = false;
    const auto next_seg_st = cur_seg_it;

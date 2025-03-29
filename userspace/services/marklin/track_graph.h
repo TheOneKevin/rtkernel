@@ -118,6 +118,7 @@ public:
    track_node const* operator*() const { return cur_; }
 
    const char* name() const;
+   bool is_exit() const;
    SwitchState sw_state() const;
    SwitchState sw_state_in_segment(SwitchState old, Segment segment) const;
    mm_t distance_to(iterator const& other) const;
