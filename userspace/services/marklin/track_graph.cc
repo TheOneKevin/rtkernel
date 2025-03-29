@@ -418,11 +418,21 @@ const char* TrackGraph::iterator::name() const {
    return cur_->name;
 }
 
-bool TrackGraph::iterator::is_exit() const {
+TrackGraph::iterator::Type TrackGraph::iterator::type() const {
    if (!cur_) {
       throw std::invalid_argument{"nullptr iterator"};
    }
-   return cur_->type == NODE_EXIT;
+
+   switch (cur_->type) {
+      case NODE_ENTER:
+         return Type::ENTER;
+      case NODE_EXIT:
+         return Type::EXIT;
+      case NODE_SENSOR:
+         return Type::SENSOR;
+      default:
+         throw std::invalid_argument{"invalid node type"};
+   }
 }
 
 SwitchState TrackGraph::iterator::sw_state() const {
@@ -481,7 +491,11 @@ mm_t TrackGraph::iterator::distance_to(iterator const& other) const {
 }
 
 std::optional<SensorId> TrackGraph::iterator::to_sensor() const {
-   if (!cur_ || cur_->type != NODE_SENSOR) {
+   if (!cur_) {
+      throw std::invalid_argument{"nullptr iterator"};
+   }
+
+   if (cur_->type != NODE_SENSOR) {
       return std::nullopt;
    }
 
