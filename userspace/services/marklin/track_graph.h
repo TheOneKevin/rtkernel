@@ -49,13 +49,15 @@ public:
     * Describe a normalized position on the track, which will always be an entry
     * or sensor node with an offset >= 0. The offset will not exceed the distance
     * to the next node.
-    * 
+    *
     * Optioanlly contains a switch state with the same purpose as in the iterator.
     */
    class NormPos;
 
+   /// @brief A pair of consecutive iterators
+   class Segment;
+
    enum class Type { TrackA, TrackB };
-   using Segment = std::pair<iterator, iterator>;
 
 public:
    static TrackGraph& inst();
@@ -71,11 +73,11 @@ public:
 
    /**
     * @brief
-    * Try to push the given segment to the trian's reservation queue.
+    * Try to push the all segments from src to dest to the trian's reservation queue.
     *
-    * @return false if any edges in the segment is already reserved by another train
+    * @return false if any edges in this range are already reserved by another train
     */
-   bool push_segment(uint8_t train, Segment segment);
+   bool push_segments(uint8_t train, iterator src, iterator dest);
 
    /**
     * @brief
@@ -89,8 +91,8 @@ public:
    void pop_all_segments(uint8_t train);
 
 private:
-   using SegEdges = std::unordered_set<track_edge const*>;
    using SegQueue = std::queue<Segment>;
+   using SegEdges = std::unordered_set<track_edge const*>;
 
    TrackGraph(Type type);
    ~TrackGraph();
@@ -102,8 +104,8 @@ private:
    static Type track_type_;
    track_node const* track_;
    SwitchState sw_state_;
+   std::unordered_map<uint8_t, SegQueue> train_seg_queues_;
    std::unordered_map<uint8_t, SegEdges> train_seg_edges_;
-   std::unordered_map<uint8_t, SegQueue> train_seg_queue_;
 };
 
 class TrackGraph::iterator {
@@ -122,7 +124,7 @@ public:
    const char* name() const;
    Type type() const;
    SwitchState sw_state() const;
-   SwitchState sw_state_in_segment(SwitchState old, Segment segment) const;
+   SwitchState seg_sw_state(SwitchState old, Segment segment) const;
    mm_t distance_to(iterator const& other) const;
 
    std::optional<SensorId> to_sensor() const;
@@ -153,4 +155,23 @@ private:
    track_node const* node_;
    mm_t offset_;
    std::optional<SwitchState> sw_state_;
+};
+
+class TrackGraph::Segment {
+   friend class TrackGraph;
+
+public:
+   explicit Segment(iterator st) : start_{st}, end_{} {
+      if (!st) throw std::invalid_argument{"nullptr iterator"};
+      end_ = ++st;
+      // st is an exit node
+      if (!end_) end_ = start_;
+   }
+   iterator start() const { return start_; }
+   iterator end() const { return end_; }
+   std::pair<iterator, iterator> get() const { return {start_, end_}; }
+
+private:
+   iterator start_;
+   iterator end_;
 };
