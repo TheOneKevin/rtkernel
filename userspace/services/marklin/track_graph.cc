@@ -8,7 +8,7 @@
 #include "marklin.h"
 #include "rpc_wrapper/marklin.h"
 
-TrackGraph::Type TrackGraph::track_type_{Type::TrackA};
+TrackGraph::Type TrackGraph::track_type_{Type::TrackB};
 
 //===----------------------------------------------------------------------===//
 // Static helper functions
@@ -105,13 +105,10 @@ TrackGraph::TrackGraph(Type type) : track_{nullptr}, sw_state_{} {
 }
 
 void TrackGraph::get_segment_edges(SegEdges& edges, Segment segment) const {
-   const auto [src, dest] = segment;
-   if (!src) {
-      throw std::invalid_argument{"nullptr src iterator"};
-   } else if (!dest) {
-      throw std::invalid_argument{"nullptr dest iterator"};
-   } else if (src.sw_state().value() != dest.sw_state().value()) {
-      throw std::invalid_argument{"switch state mismatch"};
+   const auto [src, dest] = segment.get();
+   if (src == dest) {
+      edges.clear();
+      return;
    }
 
    track_node const* curr_node = *src;
@@ -125,17 +122,17 @@ void TrackGraph::get_segment_edges(SegEdges& edges, Segment segment) const {
    // path to the queue and process it later.
 
    while (curr_node != *dest) {
-      if (curr_node->type == NODE_EXIT) {
+      if (curr_node->type == NODE_EXIT) [[unlikely]] {
          edges.clear();
-         throw std::runtime_error{"unreachable dest iterator (dead end)"};
+         throw std::runtime_error{"unreachable segment start to end (dead end)"};
       }
 
       curr_edge = get_edge(curr_node, sw_state);
       assert(curr_edge->src && curr_edge->dest && "invalid edge in a non-exit node");
 
-      if (edges.contains(curr_edge) || edges.contains(curr_edge->reverse)) {
+      if (edges.contains(curr_edge) || edges.contains(curr_edge->reverse)) [[unlikely]] {
          edges.clear();
-         throw std::runtime_error{"unreachable dest iterator (looping)"};
+         throw std::runtime_error{"unreachable segment start to end (looping)"};
       }
 
       // For switch nodes, record the branch edge that is not follow the switch
@@ -319,34 +316,60 @@ TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
    return {src.cur_, result_sw_state};
 }
 
-bool TrackGraph::push_segment(uint8_t train, Segment segment) {
-   SegEdges result_edges{};
-   get_segment_edges(result_edges, segment);
+bool TrackGraph::push_segments(uint8_t train, iterator src, iterator dest) {
+   if (!src) {
+      throw std::invalid_argument{"nullptr src iterator"};
+   } else if (!dest) {
+      throw std::invalid_argument{"nullptr dest iterator"};
+   } else if (src.sw_state().value() != dest.sw_state().value()) {
+      throw std::invalid_argument{"switch state mismatch"};
+   }
 
-   for (auto curr_edge : result_edges) {
-      for (auto [owner, edges] : train_seg_edges_) {
-         if (owner == train) continue;
-         if (edges.contains(curr_edge)) return false;
+   iterator it = src;
+   SegQueue result_queue{};
+   SegEdges result_edges{};
+
+   for (; it != dest; ++it) {
+      SegEdges edges{};
+      Segment segment{it};
+      get_segment_edges(edges, segment);
+      bool reserved_seg = false;
+
+      for (auto edge : edges) {
+         for (auto [owner, edges] : train_seg_edges_) {
+            if (!edges.contains(edge)) continue;
+            if (owner != train) return false;
+            reserved_seg = true;
+            break;
+         }
+         if (reserved_seg) break;
+      }
+      if (!reserved_seg) {
+         result_queue.emplace(segment);
+         result_edges.insert(edges.begin(), edges.end());
       }
    }
 
+   while (!result_queue.empty()) {
+      Segment& seg = result_queue.front();
+      train_seg_queues_[train].emplace(seg);
+      result_queue.pop();
+   }
    train_seg_edges_[train].insert(result_edges.begin(), result_edges.end());
-   train_seg_queue_[train].push(segment);
 
    if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("Train %d reserved [%s:%s]: \r\n", train, segment.first.name(),
-                segment.second.name());
-      for (auto edge : result_edges) {
-         user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
-      }
+      user::log("Train %d reserved [%s:%s]: \r\n", train, src.name(), dest.name());
+      // for (auto edge : result_edges) {
+      //    user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
+      // }
    }
 
    return true;
 }
 
 void TrackGraph::pop_segment(uint8_t train) {
-   auto it = train_seg_queue_.find(train);
-   if (it == train_seg_queue_.end()) return;
+   auto it = train_seg_queues_.find(train);
+   if (it == train_seg_queues_.end()) return;
 
    // Leave at least 1 segment in the queue
    SegQueue& queue = it->second;
@@ -356,24 +379,24 @@ void TrackGraph::pop_segment(uint8_t train) {
    get_segment_edges(edges, segment);
 
    if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("Train %d released [%s:%s]: \r\n", train, segment.first.name(),
-                segment.second.name());
+      user::log("Train %d released [%s:%s]: \r\n", train, segment.start_.name(),
+                segment.end_.name());
    }
 
    for (auto edge : edges) {
       train_seg_edges_[train].erase(edge);
-      if (is_log_enabled(LogType::TrackReservation)) {
-         user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
-      }
+      // if (is_log_enabled(LogType::TrackReservation)) {
+      //    user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
+      // }
    }
 
    queue.pop();
 }
 
 void TrackGraph::pop_all_segments(uint8_t train) {
-   auto it = train_seg_queue_.find(train);
-   if (it == train_seg_queue_.end()) return;
-   train_seg_queue_[train] = SegQueue{};
+   auto it = train_seg_queues_.find(train);
+   if (it == train_seg_queues_.end()) return;
+   train_seg_queues_[train] = SegQueue{};
    train_seg_edges_[train] = SegEdges{};
 }
 
@@ -418,11 +441,21 @@ const char* TrackGraph::iterator::name() const {
    return cur_->name;
 }
 
-bool TrackGraph::iterator::is_exit() const {
+TrackGraph::iterator::Type TrackGraph::iterator::type() const {
    if (!cur_) {
       throw std::invalid_argument{"nullptr iterator"};
    }
-   return cur_->type == NODE_EXIT;
+
+   switch (cur_->type) {
+      case NODE_ENTER:
+         return Type::ENTER;
+      case NODE_EXIT:
+         return Type::EXIT;
+      case NODE_SENSOR:
+         return Type::SENSOR;
+      default:
+         throw std::invalid_argument{"invalid node type"};
+   }
 }
 
 SwitchState TrackGraph::iterator::sw_state() const {
@@ -433,15 +466,15 @@ SwitchState TrackGraph::iterator::sw_state() const {
    return result;
 }
 
-SwitchState TrackGraph::iterator::sw_state_in_segment(SwitchState old, Segment segment) const {
+SwitchState TrackGraph::iterator::seg_sw_state(SwitchState old, Segment segment) const {
    if (!cur_) {
       throw std::invalid_argument{"nullptr iterator"};
    }
 
    SwitchState result = old;
    SwitchState curr_sw_state = sw_state();
-   track_node const* curr_node = segment.first.cur_;
-   track_node const* end_node = segment.second.cur_;
+   track_node const* curr_node = segment.start_.cur_;
+   track_node const* end_node = segment.end_.cur_;
 
    while (curr_node != end_node) {
       if (curr_node->type == NODE_EXIT) {
@@ -481,7 +514,11 @@ mm_t TrackGraph::iterator::distance_to(iterator const& other) const {
 }
 
 std::optional<SensorId> TrackGraph::iterator::to_sensor() const {
-   if (!cur_ || cur_->type != NODE_SENSOR) {
+   if (!cur_) {
+      throw std::invalid_argument{"nullptr iterator"};
+   }
+
+   if (cur_->type != NODE_SENSOR) {
       return std::nullopt;
    }
 
