@@ -23,6 +23,8 @@ namespace jinxes {
       BACKSPACE,
       ENTER,
       ESCAPE,
+      PAGE_UP,
+      PAGE_DOWN,
    };
 
    class App {

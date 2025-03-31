@@ -4,6 +4,7 @@
 
 #include <memory>
 
+#include "cxx/utility.h"
 #include "jinxes/app.h"
 #include "jinxes/framebuffer.h"
 #include "rpc_wrapper/interface.h"
@@ -12,6 +13,8 @@ namespace tmux {
    class Panel;
    class PanelNode;
    class PanelSplitNode;
+   using jinxes::Point;
+   using jinxes::Rect;
 
    class Tmux final : public jinxes::App {
    private:
@@ -40,6 +43,7 @@ namespace tmux {
       Panel* selected_panel_;
       bool in_cmd_mode_;
       bool in_winsel_mode_;
+      bool in_scroll_mode_;
       bool is_capturing_input_;
       std::unordered_map<int, Panel*> panels_;
    };
@@ -53,7 +57,7 @@ namespace tmux {
       enum class Type { LeftRight, TopBottom, Root, Leaf };
       PanelNode(PanelSplitNode* parent, Type ty) : ty{ty}, parent_{parent} {}
       virtual ~PanelNode() = default;
-      virtual void render(jinxes::FrameBuffer&, jinxes::Point, jinxes::Rect) = 0;
+      virtual void render(jinxes::FrameBuffer&, Point, Rect) = 0;
       auto parent() { return parent_; }
       auto type() const { return ty; }
 
@@ -72,7 +76,7 @@ namespace tmux {
       PanelSplitNode(PanelSplitNode* parent, bool vertical);
       PanelSplitNode(PanelSplitNode* parent, std::unique_ptr<Panel>&& l, std::unique_ptr<Panel>&& r,
                      bool vertical);
-      void render(jinxes::FrameBuffer&, jinxes::Point, jinxes::Rect) override;
+      void render(jinxes::FrameBuffer&, Point, Rect) override;
       Panel& root();
       PanelNode* left() { return left_or_top.get(); }
       PanelNode* right() { return right_or_bottom.get(); }
@@ -97,33 +101,57 @@ namespace tmux {
       static int global_id;
       friend class PanelSplitNode;
 
+   private:
+      /**
+       * @brief
+       * Encapsulates all the state needed to draw a scrollable window.
+       */
+      struct Window {
+      public:
+         Window() = default;
+         DELETE_COPY(Window);
+         DELETE_MOVE(Window);
+         void move_cursor(Point);
+         void clear(Rect);
+         void clear() { fb_.clear(); }
+         auto cursor() const { return cursor_; }
+         auto local_cursor() const { return cursor_ - bounds_.min(); }
+         jinxes::Pixel& at() { return fb_.at(cursor_); }
+         void render(jinxes::FrameBuffer&, Point, Rect);
+         auto bounds() const { return bounds_; }
+         auto const& fb() const { return fb_; }
+
+      private:
+         jinxes::FrameBuffer fb_{ScrollbackHeight, MaxWidth};
+         jinxes::PixelAttrs cursor_attr_{};
+         Point cursor_{};
+         Rect bounds_{{0, 0}, {0, 0}};
+      };
+
    public: // Public API here
       enum class Dir { Up, Down, Left, Right };
       Panel(Tmux&, PanelSplitNode*);
       void on_raw_char(char c);
-      void render(jinxes::FrameBuffer&, jinxes::Point, jinxes::Rect) override;
+      void render(jinxes::FrameBuffer&, Point, Rect) override;
       void split(bool vertical) { parent_->split(this, vertical); }
-      auto global_pos() const { return global_pos_; }
       auto id() const { return id_; }
-      auto cursor() const { return cursor_; }
       auto pts() const { return pts_; }
       Panel* get_panel(Dir);
+      Point global_cursor() const { return global_pos_ + win_.local_cursor(); }
+      void on_scroll_start();
+      void on_scroll(Point delta);
+      void on_scroll_end();
+      auto win_height() const { return win_.bounds().height(); }
 
    private: // Private helper functions here
-      void move_cursor(jinxes::Point);
-      /// @brief Get bounds of render starting from cursor position
-      jinxes::Rect cursor_bounds() const;
-      /// @brief Clear the framebuffer given the rectangle bounds
-      void clear_bounds(jinxes::Rect);
+      /// @brief Helper function to find the leaf node in the direction `dir`
       Panel* find_leaf_in_direction(PanelNode* node, Dir dir);
 
    private: // Private panel state here
-      jinxes::PixelAttrs cursor_attr_;
-      jinxes::Point cursor_;
-      jinxes::Point global_pos_;
-      jinxes::Rect global_bounds_;
-      jinxes::Point scroll_pos_;
-      jinxes::FrameBuffer fb_;
+      Window win_;
+      bool is_scrolling_;
+      Rect scroll_bounds_;
+      Point global_pos_;
       int id_;
       rpc_wrapper::ns::Task pts_;
 

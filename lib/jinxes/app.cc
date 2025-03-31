@@ -8,10 +8,10 @@
 using namespace jinxes;
 
 App::App(int height, int width) : fb0_(nullptr), fb1_(nullptr) {
-   resize_fb(Point{width, height});
    cursor_fb_ = new FrameBuffer(1, 1);
    cursor_fb_->at(0, 0).attrs.invert = 1;
    cursor_fb_->at(0, 0).attrs.is_modifier = 1;
+   resize_fb(Point{width, height});
 }
 
 void App::render() {
@@ -87,7 +87,7 @@ bool App::Vt100ParserState::feed(App& app, char c) {
       return false;
    }
    // A single alphabet character terminates the escape sequence always
-   if (std::isalpha(c)) {
+   if (std::isalpha(c) || c == '~') {
       buf[pos++] = c;
       munching = false;
       if (!done(app)) {
@@ -123,6 +123,17 @@ bool App::Vt100ParserState::done(App& app) {
       case 'D':
          app.on_key_submit(0, SpecialKeyType::LEFT);
          return true;
+      case '~':
+         if (pos < 4) return false;
+         switch (buf[2]) {
+            case '5':
+               app.on_key_submit(0, SpecialKeyType::PAGE_UP);
+               return true;
+            case '6':
+               app.on_key_submit(0, SpecialKeyType::PAGE_DOWN);
+               return true;
+         }
+         return false;
       default:
          break;
    }
