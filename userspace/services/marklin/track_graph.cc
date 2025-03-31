@@ -8,7 +8,7 @@
 #include "marklin.h"
 #include "rpc_wrapper/marklin.h"
 
-TrackGraph::Type TrackGraph::track_type_{Type::TrackA};
+TrackGraph::Type TrackGraph::track_type_{Type::TrackB};
 
 //===----------------------------------------------------------------------===//
 // Static helper functions
@@ -359,9 +359,9 @@ bool TrackGraph::push_segments(uint8_t train, iterator src, iterator dest) {
 
    if (is_log_enabled(LogType::TrackReservation)) {
       user::log("Train %d reserved [%s:%s]: \r\n", train, src.name(), dest.name());
-      for (auto edge : result_edges) {
-         user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
-      }
+      // for (auto edge : result_edges) {
+      //    user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
+      // }
    }
 
    return true;
@@ -385,9 +385,9 @@ void TrackGraph::pop_segment(uint8_t train) {
 
    for (auto edge : edges) {
       train_seg_edges_[train].erase(edge);
-      if (is_log_enabled(LogType::TrackReservation)) {
-         user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
-      }
+      // if (is_log_enabled(LogType::TrackReservation)) {
+      //    user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
+      // }
    }
 
    queue.pop();

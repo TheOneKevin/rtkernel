@@ -7,7 +7,6 @@
 void s88_main() {
    user::rpc::client client{user::thread::get_parent_tid()};
    FILE* fp = fopen("/dev/ttyS3", "rw");
-   tick_t last_time = 0_ticks;
    while (true) {
       std::putc(0xC0, fp); // Request a sensor reset
       std::putc(0x85, fp); // Send sensor data request
@@ -36,11 +35,6 @@ void s88_main() {
       if (!error) {
          client.invoke<NotifySensorData>(sensor_data);
       }
-      // If we're too fast, just delay a bit
-      // if(last_time - time < 1_ticks) {
-      //    user::services::delay_until(time + 1_ticks);
-      // }
       user::services::delay(1_ticks);
-      last_time = time;
    }
 }

@@ -18,15 +18,16 @@ class Train {
    using SerializedSequenceT = rpc_wrapper::marklin::_::SerializedSequenceT;
    using Sequencer = rpc_wrapper::marklin::_::Sequencer;
    using NodeId = rpc_wrapper::marklin::NodeId;
+   using TrainControl = rpc_wrapper::marklin::_::TrainControl;
 
 public: // Constructors, destructors and operators here
    Train(uint8_t id, FILE* marklin, tid_t sequencer);
 
 public: // Public API functions here
    /**
-    * @brief 
+    * @brief
     */
-   int on_location_changed(NodeId);
+   int on_location_changed(NodeId node);
 
    /**
     * @brief Gets the associated sequencer's TID
@@ -44,24 +45,12 @@ public: // Public API functions here
     * @brief Coroutine call to upload a sequence. Will block the caller coro
     * until the sequencer runs a terminal instruction (i.e., `CO_*` opcodes).
     */
-   EventAwaitable upload(Sequencer&);
+   EventAwaitable upload(Sequencer& seq);
 
    /**
     * @brief Dumps the current internal state of the train into the terminal
     */
    void dump() const;
-
-   /**
-    * @brief Get the current segment `(start_pos, end_pos)` of the train.
-    */
-   TrackGraph::Segment cur_segment() const;
-
-   /**
-    * @brief Get the next segment `(start_pos, end_pos)` of the train along the
-    * route such that the total length is at least `dX`. Returns `std::nullopt`
-    * if this is the last segment.
-    */
-   std::optional<TrackGraph::Segment> next_segment(mm_t dX) const;
 
 public: // Train event handlers here
    /**
@@ -72,17 +61,17 @@ public: // Train event handlers here
    /**
     * @brief Called when the sequencer executes one of the CO_* opcodes.
     */
-   void on_coro_command(SequenceCommand::Op, CoFunc);
+   void on_coro_command(SequenceCommand::Op op, CoFunc fn_id);
 
    /**
     * @brief Called when the user wants to upload their own sequence.
     */
-   void on_user_new_sequence(tid_t caller, SerializedSequenceT, bool blocking);
+   void on_user_new_sequence(tid_t caller, SerializedSequenceT buf, bool blocking);
 
    /**
     * @brief Called when the user wants to suggest a new train state
     */
-   void on_user_train_control(rpc_wrapper::marklin::_::TrainControl);
+   void on_user_train_control(TrainControl ctl);
 
    /**
     * @brief Called when value of `are_switches_managed()` changes
@@ -136,21 +125,9 @@ private: // Train kinematic modelling here
    mm_t compute_stop_distance(double v0) const;
 
    /**
-    * @brief Given a segment and a (persumed) constant velocity of the train, return
-    * the earliest point the train must issue `speed = 0` such that the train stops
-    * before the end of given segment. See also `compute_stop_distance`.
-    *
-    * If the point cannot be normalized (expressed as sensor + positive offset),
-    * or if the point is after `stop`, then `std::nullopt` is returned.
+    * @brief ...
     */
-   std::optional<NormPos> compute_stop_point(Segment segment, double v0) const;
-
-   /**
-    * @brief Given a normalized position (sensor + positive offset), return a
-    * temporal position (sensor + delay) assuming the train travels at a
-    * constant velocity `v0`.
-    */
-   TemporalPos compute_seq_pos(NormPos, double v0) const;
+   NormPos compute_stop_point(TrackIt stop_from, double v0) const;
 
 private: // Coroutines go here
    TrainTask coro_wait_for_sequence();
@@ -165,7 +142,7 @@ private: // Train's current internal state
    KinematicState k_state_;
    RouteInfo cur_state_;
    TaskRegistry tasks_;
-   TrackGraph::Segment cur_segment_;
+   TrackIt reservation_end_;
 
 private: // User's next requested states/commands are placed here
    std::optional<RouteInfo> next_req_state_;

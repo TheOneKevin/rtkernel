@@ -30,102 +30,99 @@ TrainTask Train::coro_run_user_sequence() {
 
 TrainTask Train::coro_move_one_segment() {
    Sequencer seq{};
+   TrackGraph& track = TrackGraph::inst();
    seq.reset();
-
-   // We have entered the new segment, so pop the old segment
-   TrackGraph::inst().pop_segment(id_);
-
-   // Calculate the decision point of this segment
-   const auto [seg_st, seg_fn] = cur_segment();
-   const auto v0 = k_state_.average_last_velocity * 1.5;
-   const auto stop_pos = compute_stop_point(cur_segment_, v0);
-   ensure_value(stop_pos, "Train cannot be stopped!");
-   const auto stop_pos_t = compute_seq_pos(stop_pos.value(), v0);
-
-   char buf[16];
-   if (stop_pos_t.sensor) {
-      sprintf(buf, "%c%d", stop_pos_t.sensor.value().bank, (int)stop_pos_t.sensor.value().index);
-   } else {
-      sprintf(buf, "%s", seg_st.name());
-   }
-   user::log("Train %d entered segment [%s:%s] with stop [%s + %d ticks]\r\n", (int)id_,
-             seg_st.name(), seg_fn.name(), buf, stop_pos_t.delay);
-
-   // Move train to the decision point.
-   {
-      // Grab the next sensor after this one
-      auto it = k_state_.last_sensor;
-      auto sensor = it.to_sensor();
-      // If the stop point is WRT our last sensor, we only need to delay
-      // Move past the sensors up until the decision point's sensor
-      while (stop_pos_t.sensor && sensor != stop_pos_t.sensor) {
-         // Must be normalizable otherwise we're in trouble
-         ensure_value(sensor, "Un-normalizable pre-stop-position sensor!");
-         // Sequence to wait for the next sensor to pass
-         seq.add(SequenceCommand::WAIT_FOR_SENSOR(sensor.value()));
-         sensor = (++it).to_sensor();
-      }
-      // Move up to the decision point and its delay
-      if (stop_pos_t.sensor && stop_pos_t.sensor != k_state_.last_sensor.to_sensor()) {
-         seq.add(SequenceCommand::WAIT_FOR_SENSOR(stop_pos_t.sensor.value()));
-      }
-      seq.add(SequenceCommand::DELAY(stop_pos_t.delay));
-      seq.add(SequenceCommand::CO_RESUME());
-      co_await upload(seq);
-   }
 
    // Check to see if there is new user route and speed uploaded
    if (next_req_state_) {
-      cur_state_.cur_route = next_req_state_.value().cur_route;
-      cur_state_.terminal = next_req_state_.value().terminal;
-      // Let next_segment() start from here the new route's starting point, which
-      // is guaranteed to be equal (in node, but not switches) to the end of the
-      // current segment.
-      cur_segment_ = TrackGraph::Segment{cur_state_.cur_route, cur_state_.cur_route};
+      if (next_req_state_->speed_level != -1) {
+         cur_state_.speed_level = next_req_state_->speed_level;
+      }
+      if (next_req_state_->cur_route && next_req_state_->terminal) {
+         cur_state_.cur_route = next_req_state_->cur_route;
+         cur_state_.terminal = next_req_state_->terminal;
+         k_state_.last_sensor.update_sw_state(cur_state_.cur_route.sw_state());
+         reservation_end_.update_sw_state(cur_state_.cur_route.sw_state());
+      }
       next_req_state_ = std::nullopt;
    }
 
-   // Grab the next segment and see if this is the last segment
-   auto cur_seg_it = cur_segment_.second;
-   bool finish = false;
-   const auto next_seg_st = cur_seg_it;
-   if (cur_seg_it == cur_state_.terminal) {
-      finish = true;
-   } else {
-      ++cur_seg_it;
-      if (cur_seg_it != cur_state_.terminal) ++cur_seg_it;
-   }
-   std::optional<TrackGraph::Segment> next_seg = std::nullopt;
-   if (!finish) next_seg = {next_seg_st, cur_seg_it};
-   if (finish) {
-      // TODO(kevin): exact stopping
-      // This is the last segment, so stop the train and wait for user input
-      seq.add(SequenceCommand::SET_SPEED(0));
-      seq.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
-      co_await upload(seq);
-   } else {
-      // If this is not the last segment, then continue onto the next segment
-      const auto [seg2_st, seg2_fn] = next_seg.value();
-      const auto saved_speed = cur_state_.speed_level;
-      // Next segment unavailable, stop the train and wait
-      while (!TrackGraph::inst().push_segment(id_, next_seg.value())) {
+   TrackIt it = k_state_.last_sensor;
+   const auto v0 = k_state_.average_last_velocity;
+
+   // If we have a destination and it is within the reservation, we can stop the train
+   while (cur_state_.terminal) {
+      if (it == cur_state_.terminal) {
+         // TODO: stop exactly with the offset
+         const double dX = static_cast<double>(int64_t(k_state_.last_sensor.distance_to(it)));
+         const double dt = (v0 == 0) ? 0.0 : std::abs(dX / v0);
+         const tick_t delay_tick = tick_t{uint64_t(std::round(dt))};
+         cur_state_.terminal = std::nullopt;
+
+         seq.add(SequenceCommand::DELAY(delay_tick));
          seq.add(SequenceCommand::SET_SPEED(0));
-         seq.add(SequenceCommand::DELAY(tick_t{1_s}));
-         seq.add(SequenceCommand::CO_RESUME());
+         seq.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
          co_await upload(seq);
+
+         // Leaving current segment
+         track.pop_segment(id_);
+         co_return;
       }
-      // Update switches in the next segment
-      auto route_sw_state = cur_state_.cur_route.sw_state_in_segment(
-            k_state_.last_sensor.sw_state(), next_seg.value());
-      update_switches(route_sw_state, true);
-      // Segment is available and reserved, so move to the next segment
-      const auto next_sensor = seg2_st.to_sensor();
-      ensure_value(next_sensor, "Train will be overrun past the exit node!");
-      seq.add(SequenceCommand::SET_SPEED(saved_speed));
-      seq.add(SequenceCommand::WAIT_FOR_SENSOR(next_sensor.value()));
-      seq.add(SequenceCommand::CO_CALL(CoFunc::MoveOneSegment));
-      co_await upload(seq);
-      cur_segment_ = next_seg.value();
+      if (it == reservation_end_) break;
+      ++it;
    }
+
+   // Otherwise keep going and process the next stop point
+   it = k_state_.last_sensor;
+   const auto curr_it = it;
+   const auto next_it = ++it;
+   const auto saved_speed_level = cur_state_.speed_level;
+   const auto stop_pos = compute_stop_point(next_it, v0);
+   user::log("Train %u, New stop point: %s(%lld), ReserveEnd: %s\r\n", (int)id_, stop_pos.name(),
+             int64_t(stop_pos.offset()), reservation_end_.name());
+
+   // Check if the stop pos is beyond our reservation end
+   // If it does, we need to reserve new segments till we cover the stop point
+   while (true) {
+      if (it == reservation_end_) {
+         // If the reservation fails, stop the tain and keep trying until it succeeds
+         const auto new_end = ++stop_pos.it();
+         while (!track.push_segments(id_, reservation_end_, new_end)) {
+            user::log("Train %u, Reservation waiting\r\n", (int)id_);
+            seq.add(SequenceCommand::SET_SPEED(0));
+            seq.add(SequenceCommand::DELAY(tick_t{1_s}));
+            seq.add(SequenceCommand::CO_RESUME());
+            co_await upload(seq);
+         }
+         reservation_end_ = new_end;
+         break;
+      }
+      if (it == stop_pos.it()) break;
+      ++it;
+   }
+
+   // Update switches in the next segment
+   // clang-format off
+   it = next_it;
+   const auto next_next_it = ++it;
+   auto route_sw_state = 
+      cur_state_.cur_route.seg_sw_state(track.sw_state(), Segment{next_next_it});
+   // clang-format on
+   if (route_sw_state.value() != track.sw_state().value()) {
+      user::log("Train %u, Switch state changed: %u -> %u\r\n", (int)id_, track.sw_state().value(),
+                route_sw_state.value());
+   }
+   update_switches(route_sw_state, true);
+
+   // Segment is available and reserved, now move to the next segment
+   const auto next_sensor = next_it.to_sensor();
+   ensure_value(next_sensor, "Train will be overrun past the exit node!");
+   seq.add(SequenceCommand::SET_SPEED(saved_speed_level));
+   seq.add(SequenceCommand::WAIT_FOR_SENSOR(next_sensor.value()));
+   seq.add(SequenceCommand::CO_CALL(CoFunc::MoveOneSegment));
+   co_await upload(seq);
+
+   // Leaving current segment
+   track.pop_segment(id_);
    co_return;
 }

@@ -126,6 +126,7 @@ public:
    SwitchState sw_state() const;
    SwitchState seg_sw_state(SwitchState old, Segment segment) const;
    mm_t distance_to(iterator const& other) const;
+   void update_sw_state(SwitchState sw_state) { sw_state_ = sw_state; }
 
    std::optional<SensorId> to_sensor() const;
    std::optional<NormPos> to_norm_pos(mm_t offset) const;
