@@ -49,7 +49,7 @@ public:
     * Describe a normalized position on the track, which will always be an entry
     * or sensor node with an offset >= 0. The offset will not exceed the distance
     * to the next node.
-    * 
+    *
     * Optioanlly contains a switch state with the same purpose as in the iterator.
     */
    class NormPos;
@@ -111,6 +111,8 @@ class TrackGraph::iterator {
 
 public:
    iterator() : cur_{nullptr}, sw_state_{} {}
+   iterator(iterator const& other, std::optional<SwitchState> sw)
+         : cur_{other.cur_}, sw_state_{sw} {}
    iterator& operator++();
    operator bool() const { return cur_ != nullptr; }
    bool operator==(const iterator& other) const { return cur_ == other.cur_; };
@@ -119,6 +121,7 @@ public:
 
    const char* name() const;
    bool is_exit() const;
+   bool is_enter() const;
    SwitchState sw_state() const;
    SwitchState sw_state_in_segment(SwitchState old, Segment segment) const;
    mm_t distance_to(iterator const& other) const;

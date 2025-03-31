@@ -168,7 +168,7 @@ static int l_train_dump_sensors(lua_State* L) {
    return LUA_OK;
 }
 
-static int l_train_set_dest(lua_State* L){
+static int l_train_set_dest(lua_State* L) {
    // Extract and sanity check the arguments
    if (train_id == -1) {
       return luaL_error(L, "Train must be initialized");
@@ -176,31 +176,46 @@ static int l_train_set_dest(lua_State* L){
    if (!lua_isstring(L, 1)) {
       return luaL_error(L, "Expected string (sensor name) as 1st argument");
    }
-   if(!lua_isinteger(L, 2)) {
-      return luaL_error(L, "Expected string (offset) as 2nd argument");
+   if (!lua_isinteger(L, 2)) {
+      return luaL_error(L, "Expected integer (offset) as 2nd argument");
+   }
+   if (!lua_isinteger(L, 3)) {
+      return luaL_error(L, "Expected integer (speed) as 3rd argument");
    }
    // Now parse it
    const char* sensor = lua_tostring(L, 1);
    int offset = lua_tointeger(L, 2);
-   if(!(sensor[0] >= 'A' && sensor[1] <= 'E')) {
+   int speed = lua_tointeger(L, 3);
+   if (!(sensor[0] >= 'A' && sensor[1] <= 'E')) {
       return luaL_error(L, "Invalid sensor name provided");
    }
-   SensorId id{
-      .bank = sensor[0],
-      .index = 0
-   };
+   if(speed < 0 || speed > 14) {
+      return luaL_error(L, "Invalid speed level provided");
+   }
+   SensorId id{.bank = sensor[0], .index = 0};
    {
       auto result = std::from_chars(&sensor[1], sensor + strlen(sensor), id.index);
       if (result.ec == std::errc::invalid_argument) {
          return luaL_error(L, "Invalid sensor name provided");
       }
    }
-   rpc_wrapper::marklin::TrainControl ctl{};
-   ctl.cmd.train_id = train_id;
-   ctl.cmd.set_destination = 1;
-   ctl.new_destination.offset_mm = offset;
-   ctl.new_destination.where = id;
-   marklin->invoke<rpc_wrapper::marklin::ControlTrain>(ctl);
+   marklin->invoke<rpc_wrapper::marklin::ControlTrain>(rpc_wrapper::marklin::TrainControl{
+         .cmd{
+               .set_destination = 1,
+               .train_id = (uint8_t)train_id,
+         },
+         .new_destination{
+               .where = id,
+               .offset_mm = (int16_t)offset,
+         },
+   });
+   marklin->invoke<rpc_wrapper::marklin::ControlTrain>(rpc_wrapper::marklin::TrainControl{
+      .cmd{
+            .set_speed_level = 1,
+            .train_id = (uint8_t)train_id,
+      },
+      .new_speed_level = (uint8_t) speed,
+});
    std::printf("Routing the train to %s%+d\r\n", sensor, offset);
    return LUA_OK;
 }
@@ -241,7 +256,9 @@ static int l_train_sequence(lua_State* L) {
          break;
       }
       case Op::WAIT_FOR_SENSOR: {
-         if (!lua_isstring(L, 2)) return luaL_error(L, "WAIT_FOR_SENSOR expects 1 string");
+         if (!lua_isstring(L, 2)) return luaL_error(L, "WAIT_FOR_SENSOR expects string as 1st arg");
+         if (!lua_isinteger(L, 3)) return luaL_error(L, "WAIT_FOR_SENSOR expects int as 2nd arg");
+         auto ttl = lua_tointeger(L, 3);
          auto sensor = lua_tostring(L, 2);
          auto bank = sensor[0];
          int bank_idx = (int)bank - (int)'A';
@@ -254,7 +271,11 @@ static int l_train_sequence(lua_State* L) {
          if (result.ec == std::errc::invalid_argument || idx < 1 || idx > 16) {
             return luaL_error(L, "WAIT_FOR_SENSOR invalid sensor index");
          }
-         seq.add(SequenceCommand::WAIT_FOR_SENSOR(SensorId{.bank = bank, .index = idx}));
+         if (ttl <= 0) {
+            return luaL_error(L, "WAIT_FOR_SENSOR invalid TTL. Note TTL > 0.");
+         }
+         seq.add(SequenceCommand::WAIT_FOR_SENSOR(SensorId{.bank = bank, .index = idx},
+                                                  tick_t{uint64_t(ttl)}, 0));
          break;
       }
       case Op::CO_CALL: {

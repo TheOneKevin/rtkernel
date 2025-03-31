@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 
+#include "core/constants.h"
 #include "rpc_wrapper/marklin.h"
 
 /**
@@ -49,9 +50,11 @@ namespace seq {
 
    /**
     * @brief
-    * Blocks the caller until the specific sensor is tripped.
+    * Blocks the caller until the specific sensor is tripped. There is a timeout
+    * specified in absolute ticks (with relation to user::services::time()) and
+    * an option 8 bits for a payload.
     */
-   void WaitForSensor(SensorId);
+   void WaitForSensor(SensorId, tick_t, uint8_t);
 
 } // namespace seq
 
@@ -79,7 +82,9 @@ enum class LogType : uint32_t {
    /// @brief Every sensor tripping, and anyone waiting for sensor
    SensorNotification = (1 << 3),
    /// @brief Train speed and position estimation
-   TrainKinematics = (1 << 4)
+   TrainKinematics = (1 << 4),
+   /// @brief For whatever logs enabled, enable extra details
+   TrackGraphDetails = (1 << 5),
 };
 
 /**

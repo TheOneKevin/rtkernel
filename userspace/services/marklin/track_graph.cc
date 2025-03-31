@@ -321,8 +321,13 @@ TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
 
 bool TrackGraph::push_segment(uint8_t train, Segment segment) {
    SegEdges result_edges{};
-   get_segment_edges(result_edges, segment);
 
+   if (is_log_enabled(LogType::TrackReservation)) {
+      user::log("Train %d try reserving [%s:%s]\r\n", train, segment.first.name(),
+                segment.second.name());
+   }
+
+   get_segment_edges(result_edges, segment);
    for (auto curr_edge : result_edges) {
       for (auto [owner, edges] : train_seg_edges_) {
          if (owner == train) continue;
@@ -334,10 +339,11 @@ bool TrackGraph::push_segment(uint8_t train, Segment segment) {
    train_seg_queue_[train].push(segment);
 
    if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("Train %d reserved [%s:%s]: \r\n", train, segment.first.name(),
-                segment.second.name());
-      for (auto edge : result_edges) {
-         user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
+      user::log("Train %d reservation success\r\n", (int)train);
+      if (is_log_enabled(LogType::TrackGraphDetails)) {
+         for (auto edge : result_edges) {
+            user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
+         }
       }
    }
 
@@ -356,13 +362,13 @@ void TrackGraph::pop_segment(uint8_t train) {
    get_segment_edges(edges, segment);
 
    if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("Train %d released [%s:%s]: \r\n", train, segment.first.name(),
+      user::log("Train %d released [%s:%s] \r\n", train, segment.first.name(),
                 segment.second.name());
    }
 
    for (auto edge : edges) {
       train_seg_edges_[train].erase(edge);
-      if (is_log_enabled(LogType::TrackReservation)) {
+      if (is_log_enabled(LogType::TrackReservation) && is_log_enabled(LogType::TrackGraphDetails)) {
          user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
       }
    }
@@ -423,6 +429,13 @@ bool TrackGraph::iterator::is_exit() const {
       throw std::invalid_argument{"nullptr iterator"};
    }
    return cur_->type == NODE_EXIT;
+}
+
+bool TrackGraph::iterator::is_enter() const {
+   if (!cur_) {
+      throw std::invalid_argument{"nullptr iterator"};
+   }
+   return cur_->type == NODE_ENTER;
 }
 
 SwitchState TrackGraph::iterator::sw_state() const {
@@ -491,6 +504,10 @@ std::optional<SensorId> TrackGraph::iterator::to_sensor() const {
 }
 
 std::optional<TrackGraph::NormPos> TrackGraph::iterator::to_norm_pos(mm_t offset) const {
+   // FIXME(frank): Allow negative sensor offsets. Ensure the offset is not past
+   // a merge (as this case is ambiguous). Branches are OK, as we may use the
+   // iterator's switch state). If the position is not normalizable, return nullopt.
+   // DO NOT THROW.
    if (offset < 0) {
       throw std::invalid_argument{"offset must be >= 0"};
    }

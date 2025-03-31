@@ -1,5 +1,7 @@
 #pragma once
 
+#include <user/generator.h>
+
 #include <experimental/coroutine>
 #include <optional>
 
@@ -24,7 +26,7 @@ public: // Constructors, destructors and operators here
 
 public: // Public API functions here
    /**
-    * @brief 
+    * @brief
     */
    int on_location_changed(NodeId);
 
@@ -51,23 +53,11 @@ public: // Public API functions here
     */
    void dump() const;
 
-   /**
-    * @brief Get the current segment `(start_pos, end_pos)` of the train.
-    */
-   TrackGraph::Segment cur_segment() const;
-
-   /**
-    * @brief Get the next segment `(start_pos, end_pos)` of the train along the
-    * route such that the total length is at least `dX`. Returns `std::nullopt`
-    * if this is the last segment.
-    */
-   std::optional<TrackGraph::Segment> next_segment(mm_t dX) const;
-
 public: // Train event handlers here
    /**
     * @brief Called when the train triggers the next sensor.
     */
-   void on_next_sensor_hit(tick_t when);
+   void on_next_sensor_hit(tick_t when, uint8_t);
 
    /**
     * @brief Called when the sequencer executes one of the CO_* opcodes.
@@ -82,26 +72,25 @@ public: // Train event handlers here
    /**
     * @brief Called when the user wants to suggest a new train state
     */
-   void on_user_train_control(rpc_wrapper::marklin::_::TrainControl);
+   int on_user_train_control(rpc_wrapper::marklin::_::TrainControl);
 
    /**
     * @brief Called when value of `are_switches_managed()` changes
     */
    void on_switch_mode_change();
 
-private: // Data structures here
    /**
-    * @brief A position on the track written as a temporal corrdinate.
+    * @brief Called when the train missed a sensor.
     */
-   struct TemporalPos {
-      std::optional<SensorId> sensor;
-      tick_t delay;
-   };
+   void on_sensor_miss(SensorId, uint8_t);
 
+private: // Data structures here
    /**
     * @brief Kinematic state of the train
     */
    struct KinematicState {
+      /// @brief Current speed-level of the train
+      int speed_level = 0;
       /// @brief Measured velocity of the last sensor-sensor segment
       double average_last_velocity = 0.0;
       /// @brief Estimated arrival time of the next sensor
@@ -112,6 +101,19 @@ private: // Data structures here
       TrackIt last_sensor{};
       /// @brief Time the last sensor was hit
       tick_t last_sensor_time = 0_ticks;
+      /// @brief Last estimate of stop distance
+      mm_t last_stop_dist_estimate{0};
+   };
+
+   struct ReservationInfo {
+      bool success;
+      bool is_terminal;
+      Segment seg;
+   };
+
+   struct StopInfo {
+      std::optional<SensorId> sensor;
+      tick_t delay;
    };
 
    /**
@@ -119,12 +121,13 @@ private: // Data structures here
     * on-demand and dynamically.
     */
    struct RouteInfo {
-      /// @brief Current speed-level of the train
-      int speed_level = -1;
+      /// @brief The target speed-level of the train
+      int target_speed_level = 0;
       /// @brief Current route of the train starting from `k_state_.last_sensor`
       TrackIt cur_route{};
       /// @brief Current terminal
       std::optional<TrackIt> terminal = std::nullopt;
+      std::optional<StopInfo> stop = std::nullopt;
    };
 
 private: // Train kinematic modelling here
@@ -143,19 +146,18 @@ private: // Train kinematic modelling here
     * If the point cannot be normalized (expressed as sensor + positive offset),
     * or if the point is after `stop`, then `std::nullopt` is returned.
     */
-   std::optional<NormPos> compute_stop_point(Segment segment, double v0) const;
+   std::optional<NormPos> compute_stop_point(mm_t dX) const;
 
-   /**
-    * @brief Given a normalized position (sensor + positive offset), return a
-    * temporal position (sensor + delay) assuming the train travels at a
-    * constant velocity `v0`.
-    */
-   TemporalPos compute_seq_pos(NormPos, double v0) const;
+   void move_one_segment();
+
+   cxx::generator<ReservationInfo> reserve_next_segments(mm_t);
 
 private: // Coroutines go here
    TrainTask coro_wait_for_sequence();
    TrainTask coro_run_user_sequence();
    TrainTask coro_move_one_segment();
+   TrainTask coro_startup_sequence();
+   TrainTask coro_stop_sequence();
 
 private: // Train's current internal state
    const uint8_t id_;
@@ -166,9 +168,9 @@ private: // Train's current internal state
    RouteInfo cur_state_;
    TaskRegistry tasks_;
    TrackGraph::Segment cur_segment_;
+   Sequencer seq_{};
 
 private: // User's next requested states/commands are placed here
-   std::optional<RouteInfo> next_req_state_;
    struct {
       bool present = false;
       bool blocking = false;

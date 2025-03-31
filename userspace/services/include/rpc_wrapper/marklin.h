@@ -44,10 +44,11 @@ namespace rpc_wrapper::marklin::_ {
       friend class Sequencer;
 
    public: // Enum definitions here
-#define CO_CALL_LIST_MACRO(F) F(MoveOneSegment) F(WaitForSequence)
-      DECLARE_ENUM(CoFunc, CO_CALL_LIST_MACRO, uint8_t)
-      DECLARE_STRING_TABLE(CoFunc, co_func_names, CO_CALL_LIST_MACRO)
-#undef CO_CALL_LIST_MACRO
+#define CO_CALL_LIST_MACRO(F) \
+   F(MoveOneSegment)          \
+   F(WaitForSequence)         \
+   F(StartupSequence)         \
+   F(StopSequence)
 #define SEQUENCE_COMMAND_LIST_MACRO(F) \
    F(NOP)                              \
    F(WAIT_FOR_SENSOR)                  \
@@ -55,15 +56,20 @@ namespace rpc_wrapper::marklin::_ {
    F(SET_SPEED)                        \
    F(CO_CALL)                          \
    F(CO_RESUME)
+      DECLARE_ENUM(CoFunc, CO_CALL_LIST_MACRO, uint8_t)
+      DECLARE_STRING_TABLE(CoFunc, co_func_names, CO_CALL_LIST_MACRO)
       DECLARE_ENUM(Op, SEQUENCE_COMMAND_LIST_MACRO, uint8_t)
       DECLARE_STRING_TABLE(Op, op_names, SEQUENCE_COMMAND_LIST_MACRO);
+#undef CO_CALL_LIST_MACRO
 #undef SEQUENCE_COMMAND_LIST_MACRO
 
    public: // Public static constructors here
-      static constexpr SequenceCommand WAIT_FOR_SENSOR(SensorId id) {
+      static constexpr SequenceCommand WAIT_FOR_SENSOR(SensorId id, tick_t ttl, uint8_t data) {
          uint64_t args = 0;
-         args |= uint8_t(id.bank);
-         args |= (uint32_t(id.index)) << 8;
+         args |= uint64_t(id.bank);
+         args |= uint64_t(id.index) << 8;
+         args |= uint64_t(data) << 16;
+         args |= (uint64_t(ttl) & 0xFFFF'FFFF) << 24;
          return SequenceCommand(Op::WAIT_FOR_SENSOR, args);
       }
       static constexpr SequenceCommand DELAY(tick_t ticks) {

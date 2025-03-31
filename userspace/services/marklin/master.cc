@@ -22,16 +22,20 @@ using namespace rpc_pub::_;
 
 // Sequencer ID -> Train ID
 static std::unordered_map<tid_t, uint8_t> map_seq2train;
-// Sequencer ID -> List of waiting callers, used mainly for debug
-static std::unordered_map<tid_t, std::queue<tid_t>> map_seq2waiter;
 // Train ID -> Train
 static std::unordered_map<uint8_t, Train> map_id2train;
+
+struct SensorWaiter {
+   tid_t id;
+   tick_t ttl;
+   uint8_t payload;
+};
 
 static struct SensorState {
    RawSensorData last_data;
    struct {
       tick_t last_trigger_time;
-      std::queue<tid_t> waiting_seqs;
+      std::vector<SensorWaiter> waiting_seqs;
    } states[5][16];
 } sensors{};
 
@@ -88,20 +92,21 @@ void ::seq::SetTrainSpeed(unsigned speed) {
    train.set_train_speed(speed);
 }
 
-static void Defer_WaitForSensor(SensorId sensor) {
+static void Defer_WaitForSensor(SensorId sensor, tick_t ttl, uint8_t payload) {
    const auto seq_id = rpc::server().sender_tid();
    // Is this state active? If so, just send the reply now
    const auto bank = sensor.bank - 'A';
    const uint16_t mask = 1 << (16 - sensor.index);
    if (is_log_enabled(LogType::SensorNotification)) {
       const auto train_id = map_seq2train[seq_id];
-      user::log("Train %d is waiting for %c%d\r\n", train_id, sensor.bank, sensor.index);
+      user::log("Train %d is waiting for %c%d with TTL = %ld\r\n", train_id, sensor.bank,
+                sensor.index, ttl);
    }
    if (sensors.last_data.data[bank] & mask) {
       rpc::defer_reply<seq::WaitForSensor>(seq_id);
    }
    // Otherwise, wait for the rising edge
-   sensors.states[bank][sensor.index - 1].waiting_seqs.push(seq_id);
+   sensors.states[bank][sensor.index - 1].waiting_seqs.emplace_back(seq_id, ttl, payload);
 }
 
 static void Defer_CoroNotify(SequenceCommand::Op cmd, SequenceCommand::CoFunc fn_id) {
@@ -134,11 +139,26 @@ void NotifySensorData(RawSensorData raw) {
          // And unblock all the sequencers waiting on the rising edge. Notify
          // the train the sequencer belongs to that the sensor has tripped.
          while (!sensor.waiting_seqs.empty()) {
-            auto seq_id = sensor.waiting_seqs.back();
-            get_train_by_id(map_seq2train[seq_id]).on_next_sensor_hit(raw.time);
-            rpc::defer_reply<seq::WaitForSensor>(seq_id);
-            sensor.waiting_seqs.pop();
+            auto who = sensor.waiting_seqs.back();
+            get_train_by_id(map_seq2train[who.id]).on_next_sensor_hit(raw.time, who.payload);
+            rpc::defer_reply<seq::WaitForSensor>(who.id);
+            sensor.waiting_seqs.pop_back();
          }
+      }
+   }
+   // Now, test for TTL. If we miss a sensor, let the train know and wake the sequencer up.
+   for (int bank = 0; bank < 5; bank++) {
+      for (int i = 0; i < 16; i++) {
+         const SensorId id{.bank = (char)(bank + 'A'), .index = (unsigned char)(i + 1)};
+         const tick_t time = raw.time;
+         std::erase_if(sensors.states[bank][i].waiting_seqs, [time, id](SensorWaiter x) {
+            bool expired = (x.ttl < time);
+            if (expired) {
+               get_train_by_id(map_seq2train[x.id]).on_sensor_miss(id, x.payload);
+               rpc::defer_reply<seq::WaitForSensor>(x.id);
+            }
+            return expired;
+         });
       }
    }
    sensors.last_data = raw;
