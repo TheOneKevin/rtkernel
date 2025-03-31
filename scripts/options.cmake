@@ -109,6 +109,13 @@ else()
    opt_message("Compiling without UART3 CTS")
 endif()
 
+if(ENABLE_VAR_LOG)
+   opt_message("Enabling /var/log for logging")
+   list(APPEND USER_EXTRA_COMPILE_FLAGS -DENABLE_VAR_LOG)
+else()
+   opt_message("Disabled /var/log")
+endif()
+
 if(ENABLE_CLANG_OVERRIDE)
    opt_message("Compiling with custom Clang compiler")
    info_message("clang++: ${CMAKE_CXX_COMPILER}")

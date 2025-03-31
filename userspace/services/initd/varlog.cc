@@ -4,10 +4,6 @@
 #include "rpc_wrapper/interface.h"
 #include "user/rpc.h"
 
-#ifdef BLOCKING_LOG
-#include "platform/platform.h"
-#endif
-
 using namespace user;
 
 constexpr int VarLogBufferSize = 8_KiB;
@@ -22,11 +18,6 @@ void init_varlog() {
 
 void putc_varlog(char c) {
    var_log_buffer[(buf_ptr++) % VarLogBufferSize] = c;
-#ifdef BLOCKING_LOG
-   using namespace platform;
-   while (PeripheralMemoryMap.UART0.FR->tx_fifo_full);
-   PeripheralMemoryMap.UART0.DR->data = static_cast<uint8_t>(c);
-#endif
 }
 
 void Defer_Read_VarLog(uint64_t offset) {

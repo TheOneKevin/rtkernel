@@ -20,6 +20,7 @@ option(ENABLE_USER_LOGS "Enable logging messages in the userspace" ON)
 
 # Userspace string options
 set(UOPTLEVEL "-O3" CACHE STRING "Set optimization level. Valid options: -O0/1/2/3/g/s")
+option(ENABLE_VAR_LOG "Redirect logging output to /var/log." ON)
 
 # Global boolean options
 option(ENABLE_LTO "Enable inter-module optimization globally." ON)
