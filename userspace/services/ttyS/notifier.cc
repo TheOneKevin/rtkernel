@@ -172,7 +172,7 @@ void io::notifier_main(Config config) {
          break;
       case _::Config::Type::RxNotifier:
          if (config.channel == 0) {
-            uartX_rx(platform::PeripheralMemoryMap.UART0, Event::UART0_RX, 10_ms, iod);
+            uartX_rx(platform::PeripheralMemoryMap.UART0, Event::UART0_RX, 100_ms, iod);
          } else if (config.channel == 3) {
 #ifdef ENABLE_QEMU
             qemu_uart3_rx(iod);
@@ -185,14 +185,12 @@ void io::notifier_main(Config config) {
          if (config.channel == 0) {
             uartX_tx(platform::PeripheralMemoryMap.UART0, Event::UART0_TX, iod);
          } else if (config.channel == 3) {
-#ifdef ENABLE_QEMU
+#if defined(ENABLE_QEMU)
             qemu_uart3_tx(iod);
-#else
-#ifdef ENABLE_UART3_CTS
+#elif defined(ENABLE_UART3_CTS)
             uart3_tx(iod);
 #else
             uartX_tx(platform::PeripheralMemoryMap.UART3, Event::UART3_TX, iod);
-#endif
 #endif
          }
          break;
