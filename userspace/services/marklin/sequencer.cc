@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 
+#include "core/constants.h"
 #include "marklin.h"
 #include "rpc_wrapper/marklin.h"
 #include "user/thread.h"
@@ -34,8 +35,13 @@ bool SequenceCommand::run(tid_t handler, Sequencer& seq) {
          break;
       }
       case Op::WAIT_FOR_SENSOR: {
-         SensorId id{.bank = char(args & 0xFF), .index = (unsigned char)(args >> 8)};
-         client.invoke<seq::WaitForSensor>(id);
+         SensorId id{
+               .bank = char(args & 0xFF),
+               .index = (unsigned char)((args >> 8) & 0xFF),
+         };
+         uint8_t data = (args >> 16) & 0xFF;
+         tick_t ttl((args >> 24) & 0xFFFF'FFFF);
+         client.invoke<seq::WaitForSensor>(id, ttl + user::services::time(), data);
          break;
       }
       case Op::DELAY: {

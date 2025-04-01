@@ -103,7 +103,7 @@ FrameBuffer::FrameBuffer(const char* data, int nrows, int ncols) : FrameBuffer{n
    }
 }
 
-void FrameBuffer::composite(FrameBuffer& fb, Point target, Rect source) {
+void FrameBuffer::composite(FrameBuffer const& fb, Point target, Rect source) {
    for (int x = 0; x < source.width(); x++) {
       for (int y = 0; y < source.height(); y++) {
          Point u = Point{x, y} + source.min();
@@ -168,7 +168,7 @@ void FrameBuffer::render(FrameBuffer& prev, bool render_dirty) {
          // Render all the attributes, or the dirty sections of the screen
          bool rendered_attrs = true;
          if (!render_dirty) {
-            rendered_attrs = cur_pixel.render_attrs();
+               rendered_attrs = cur_pixel.render_attrs();
          } else if (is_dirty && render_dirty) {
             std::printf("\033[45m");
          }

@@ -49,7 +49,7 @@ public:
     * Describe a normalized position on the track, which will always be an entry
     * or sensor node with an offset >= 0. The offset will not exceed the distance
     * to the next node.
-    * 
+    *
     * Optioanlly contains a switch state with the same purpose as in the iterator.
     */
    class NormPos;
@@ -89,8 +89,8 @@ public:
    void pop_all_segments(uint8_t train);
 
 private:
-   using SegEdges = std::unordered_set<track_edge const*>;
    using SegQueue = std::queue<Segment>;
+   using SegEdges = std::unordered_set<track_edge const*>;
 
    TrackGraph(Type type);
    ~TrackGraph();
@@ -102,15 +102,19 @@ private:
    static Type track_type_;
    track_node const* track_;
    SwitchState sw_state_;
-   std::unordered_map<uint8_t, SegEdges> train_seg_edges_;
    std::unordered_map<uint8_t, SegQueue> train_seg_queue_;
+   std::unordered_map<uint8_t, SegEdges> train_seg_edges_;
 };
 
 class TrackGraph::iterator {
    friend class TrackGraph;
 
 public:
+   enum class Type { ENTER, EXIT, SENSOR };
+
    iterator() : cur_{nullptr}, sw_state_{} {}
+   iterator(iterator const& other, std::optional<SwitchState> sw)
+         : cur_{other.cur_}, sw_state_{sw} {}
    iterator& operator++();
    operator bool() const { return cur_ != nullptr; }
    bool operator==(const iterator& other) const { return cur_ == other.cur_; };
@@ -118,9 +122,9 @@ public:
    track_node const* operator*() const { return cur_; }
 
    const char* name() const;
-   bool is_exit() const;
+   Type type() const;
    SwitchState sw_state() const;
-   SwitchState sw_state_in_segment(SwitchState old, Segment segment) const;
+   SwitchState seg_sw_state(SwitchState old, Segment segment) const;
    mm_t distance_to(iterator const& other) const;
 
    std::optional<SensorId> to_sensor() const;

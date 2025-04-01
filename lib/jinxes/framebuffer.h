@@ -147,11 +147,34 @@ namespace jinxes {
        * @brief Composite a rectangular section `source` from the given
        * framebuffer `fb` onto ourself at point `target`.
        */
-      void composite(FrameBuffer& fb, Point target, Rect source);
-      void composite(FrameBuffer& other, int row, int col) { composite(other, Point{col, row}); }
-      void composite(FrameBuffer& other, Point p) { composite(other, p, Rect{other.dims()}); }
-      void dump();
+      void composite(FrameBuffer const& fb, Point target, Rect source);
+
+      /**
+       * @brief Composite the entire framebuffer `other` into ourself
+       * at the point given by `row` and `col`.
+       */
+      void composite(FrameBuffer const& other, int row, int col) {
+         composite(other, Point{col, row});
+      }
+
+      /**
+       * @brief Composite the entire framebuffer `other` into ourself at `p`
+       */
+      void composite(FrameBuffer const& other, Point p) { //
+         composite(other, p, Rect{other.dims()});
+      }
+
+      /**
+       * @brief Render ourself given the previous framebuffer `prev`. Will only
+       * render the dirty sections when comparing to `prev`. When `render_dirty`
+       * is set to true, the dirty sections are highlighted in magenta.
+       */
       void render(FrameBuffer& prev, bool render_dirty = false);
+
+      /**
+       * @brief Will dump the entire contents of this framebuffer into stdout.
+       */
+      void dump();
 
    private:
       const int Rows;
