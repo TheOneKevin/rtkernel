@@ -8,9 +8,10 @@
 #include "track_graph.h"
 #include "train.h"
 
+namespace rpc_pub = rpc_wrapper::marklin;
 using namespace rpc_wrapper::marklin::_;
 using Segment = TrackGraph::Segment;
-namespace rpc_pub = rpc_wrapper::marklin;
+using TrackItType = TrackGraph::iterator::Type;
 
 cxx::generator<Train::ReservationInfo> Train::reserve_next_segments(mm_t dX) {
    auto it = cur_segment_.second;
@@ -28,7 +29,7 @@ cxx::generator<Train::ReservationInfo> Train::reserve_next_segments(mm_t dX) {
 
       // Let the user know if we've reserved it, and which segment
       bool success = tg.push_segment(id_, seg);
-      bool is_terminal = fn == cur_state_.terminal || fn.is_exit();
+      bool is_terminal = (fn == cur_state_.terminal) || (fn.type() == TrackItType::EXIT);
       co_yield {success, is_terminal, seg};
       cur_segment_.second = it;
 

@@ -110,8 +110,6 @@ void TrackGraph::get_segment_edges(SegEdges& edges, Segment segment) const {
       throw std::invalid_argument{"nullptr src iterator"};
    } else if (!dest) {
       throw std::invalid_argument{"nullptr dest iterator"};
-   } else if (src.sw_state().value() != dest.sw_state().value()) {
-      throw std::invalid_argument{"switch state mismatch"};
    }
 
    track_node const* curr_node = *src;
@@ -424,18 +422,21 @@ const char* TrackGraph::iterator::name() const {
    return cur_->name;
 }
 
-bool TrackGraph::iterator::is_exit() const {
+TrackGraph::iterator::Type TrackGraph::iterator::type() const {
    if (!cur_) {
       throw std::invalid_argument{"nullptr iterator"};
    }
-   return cur_->type == NODE_EXIT;
-}
 
-bool TrackGraph::iterator::is_enter() const {
-   if (!cur_) {
-      throw std::invalid_argument{"nullptr iterator"};
+   switch (cur_->type) {
+      case NODE_ENTER:
+         return Type::ENTER;
+      case NODE_EXIT:
+         return Type::EXIT;
+      case NODE_SENSOR:
+         return Type::SENSOR;
+      default:
+         throw std::invalid_argument{"invalid node type"};
    }
-   return cur_->type == NODE_ENTER;
 }
 
 SwitchState TrackGraph::iterator::sw_state() const {
@@ -479,8 +480,6 @@ mm_t TrackGraph::iterator::distance_to(iterator const& other) const {
       throw std::invalid_argument{"nullptr current iterator"};
    } else if (!dest) {
       throw std::invalid_argument{"nullptr other iterator"};
-   } else if (sw_state().value() != other.sw_state().value()) {
-      throw std::invalid_argument{"switch state mismatch"};
    }
 
    mm_t distance = dist_between(curr, dest, sw_state());

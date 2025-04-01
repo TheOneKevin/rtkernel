@@ -110,6 +110,8 @@ class TrackGraph::iterator {
    friend class TrackGraph;
 
 public:
+   enum class Type { ENTER, EXIT, SENSOR };
+
    iterator() : cur_{nullptr}, sw_state_{} {}
    iterator(iterator const& other, std::optional<SwitchState> sw)
          : cur_{other.cur_}, sw_state_{sw} {}
@@ -120,8 +122,7 @@ public:
    track_node const* operator*() const { return cur_; }
 
    const char* name() const;
-   bool is_exit() const;
-   bool is_enter() const;
+   Type type() const;
    SwitchState sw_state() const;
    SwitchState seg_sw_state(SwitchState old, Segment segment) const;
    mm_t distance_to(iterator const& other) const;

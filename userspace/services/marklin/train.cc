@@ -187,7 +187,7 @@ int Train::on_user_train_control(TrainControl ctl) {
       cur_state_.terminal = dest_it;
       // FIXME(kevin): Offset from destination
       const auto sw = cur_state_.cur_route.sw_state();
-      // FIXME(frank): Think about this
+      // FIXME(): Think about this
       cur_segment_.first = TrackGraph::iterator(cur_segment_.first, sw);
       cur_segment_.second = TrackGraph::iterator(cur_segment_.second, sw);
    }
