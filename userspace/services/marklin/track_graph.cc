@@ -446,7 +446,7 @@ SwitchState TrackGraph::iterator::sw_state() const {
    return result;
 }
 
-SwitchState TrackGraph::iterator::sw_state_in_segment(SwitchState old, Segment segment) const {
+SwitchState TrackGraph::iterator::seg_sw_state(SwitchState old, Segment segment) const {
    if (!cur_) {
       throw std::invalid_argument{"nullptr iterator"};
    }
@@ -504,40 +504,80 @@ std::optional<SensorId> TrackGraph::iterator::to_sensor() const {
 }
 
 std::optional<TrackGraph::NormPos> TrackGraph::iterator::to_norm_pos(mm_t offset) const {
-   // FIXME(frank): Allow negative sensor offsets. Ensure the offset is not past
-   // a merge (as this case is ambiguous). Branches are OK, as we may use the
-   // iterator's switch state). If the position is not normalizable, return nullopt.
-   // DO NOT THROW.
-   if (offset < 0) {
-      throw std::invalid_argument{"offset must be >= 0"};
-   }
-
-   if (!cur_ || cur_->type == NODE_EXIT) {
+   if (!cur_) {
+      return std::nullopt;
+   } else if (cur_->type == NODE_ENTER && offset < 0) {
+      return std::nullopt;
+   } else if (cur_->type == NODE_EXIT && offset > 0) {
       return std::nullopt;
    } else if (offset == 0) {
       return NormPos{cur_, offset, sw_state()};
    }
 
-   iterator it = *this;
+   iterator it;
+   mm_t dist;
+   SwitchState curr_sw = sw_state();
+   if (offset >= 0) {
+      goto positive;
+   } else {
+      goto negative;
+   }
+
+positive:
+   it = *this;
+   dist = offset;
+
    while (true) {
       iterator curr_it = it;
       iterator next_it = ++it;
       assert(next_it && "nullptr next for a non-exit iterator");
 
       mm_t curr_dist = curr_it.distance_to(next_it);
-      mm_t new_dist = offset - curr_dist;
+      mm_t new_dist = dist - curr_dist;
 
       if (new_dist < 0) {
-         return NormPos{curr_it.cur_, offset, sw_state_};
+         return NormPos{curr_it.cur_, dist, sw_state_};
       } else if (new_dist == 0) {
-         // NormPos cannot be created from exit node, so we use prev node + offset
+         // NormPos cannot be created from exit node, so we use prev node + dist
          if (next_it.cur_->type == NODE_EXIT) {
-            return NormPos{curr_it.cur_, offset, sw_state_};
+            return NormPos{curr_it.cur_, dist, sw_state_};
          } else {
             return NormPos{next_it.cur_, new_dist, sw_state_};
          }
+      } else if (next_it.cur_->type == NODE_EXIT) {
+         // dist is still > 0 and we reach the exit, so it's impossible to norm
+         return std::nullopt;
       }
-      offset = new_dist;
+      dist = new_dist;
+   }
+
+negative:
+   it = iterator{cur_->reverse, curr_sw};
+   dist = -offset;
+
+   while (true) {
+      iterator curr_it = it;
+      iterator prev_it = ++it;
+      assert(prev_it && "nullptr next for a non-exit iterator");
+
+      mm_t curr_dist = dist_between(prev_it.cur_->reverse, curr_it.cur_->reverse, curr_sw);
+      // Ambiguous from the previous node to the current node
+      if (curr_dist < 0) {
+         return std::nullopt;
+      }
+      mm_t new_dist = dist - curr_dist;
+
+      if (new_dist < 0) {
+         return NormPos{prev_it.cur_->reverse, -new_dist, sw_state_};
+      } else if (new_dist == 0) {
+         // NormPos allows to be created from enter node, so we don't have to do the
+         // same check in the positive case.
+         return NormPos{prev_it.cur_->reverse, new_dist, sw_state_};
+      } else if (prev_it.cur_->type == NODE_EXIT) {
+         // dist is still > 0 and we reach the exit, so it's impossible to norm
+         return std::nullopt;
+      }
+      dist = new_dist;
    }
 }
 

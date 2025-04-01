@@ -33,7 +33,7 @@ cxx::generator<Train::ReservationInfo> Train::reserve_next_segments(mm_t dX) {
       cur_segment_.second = it;
 
       // It is up to the user to ensure the segment is reserved here
-      auto new_sw = cur_state_.cur_route.sw_state_in_segment(tg.sw_state(), seg);
+      auto new_sw = cur_state_.cur_route.seg_sw_state(tg.sw_state(), seg);
       update_switches(new_sw, false);
 
       // Check if the segment's end is the terminus
