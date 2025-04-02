@@ -7,6 +7,7 @@
 #include <queue>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include "rpc_wrapper/marklin.h"
 
@@ -33,6 +34,8 @@ constexpr bool operator<(mm_t a, int64_t b) { return int64_t(a) < b; }
  */
 class TrackGraph {
 public:
+   enum class Type { TrackA, TrackB };
+
    /**
     * @brief
     * Bidirectional iterator, only iterates over sensor, entry, or exit nodes on
@@ -54,8 +57,12 @@ public:
     */
    class NormPos;
 
-   enum class Type { TrackA, TrackB };
-   using Segment = std::pair<iterator, iterator>;
+   /**
+    * @brief
+    * Construct with two consecutive iterators, otherwise throw exception
+    *
+    */
+   struct Segment;
 
 public:
    static TrackGraph& inst();
@@ -71,17 +78,16 @@ public:
 
    /**
     * @brief
-    * Try to push the given segment to the trian's reservation queue.
+    * Try to push the segment into the train's queue and push the train to the
+    * segment's queue
     *
-    * @return false if any edges in the segment is already reserved by another train
+    * @return Return the leader of the segment (could be the train itself) if success
     */
-   bool push_segment(uint8_t train, Segment segment);
+   std::optional<uint8_t> push_segment(uint8_t train, Segment segment);
 
    /**
     * @brief
-    * Pop one segment from the train's reservation queue.
     *
-    * @note Will leave at least 1 segment in the queue for the train
     */
    void pop_segment(uint8_t train);
 
@@ -94,6 +100,7 @@ public:
    void pop_all_segments(uint8_t train);
 
 private:
+   struct SegTrains;
    using SegQueue = std::queue<Segment>;
    using SegEdges = std::unordered_set<track_edge const*>;
 
@@ -107,12 +114,14 @@ private:
    static Type track_type_;
    track_node const* track_;
    SwitchState sw_state_;
+
    std::unordered_map<uint8_t, SegQueue> train_seg_queue_;
-   std::unordered_map<uint8_t, SegEdges> train_seg_edges_;
+   std::vector<SegTrains> seg_train_queue_;
 };
 
 class TrackGraph::iterator {
    friend class TrackGraph;
+   friend class std::hash<TrackGraph::Segment>;
 
 public:
    enum class Type { ENTER, EXIT, SENSOR };
@@ -160,4 +169,29 @@ private:
    track_node const* node_;
    mm_t offset_;
    std::optional<SwitchState> sw_state_;
+};
+
+struct TrackGraph::Segment {
+   iterator first;
+   iterator second;
+
+   Segment() : first{}, second{} {}
+   Segment(iterator first, iterator second) : first{first}, second{second} {
+      if (!first) {
+         throw std::invalid_argument{"nullptr first iterator"};
+      } else if (!second) {
+         throw std::invalid_argument{"nullptr second iterator"};
+      } else if (++first != second) {
+         throw std::invalid_argument{"iterators are not consecutive"};
+      }
+   }
+   bool operator==(const Segment& other) const {
+      return first == other.first && second == other.second;
+   }
+   bool operator!=(const Segment& other) const { return !(*this == other); }
+};
+
+struct TrackGraph::SegTrains {
+   Segment segment;
+   std::queue<uint8_t> train_queue;
 };

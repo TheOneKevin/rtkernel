@@ -2,11 +2,24 @@
 
 #include <array>
 #include <cassert>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 
 #include "data/track_data.inc"
 #include "marklin.h"
 #include "rpc_wrapper/marklin.h"
+
+namespace std {
+   template <>
+   struct hash<TrackGraph::Segment> {
+      size_t operator()(const TrackGraph::Segment& p) const {
+         auto src = std::hash<track_node const*>{}(p.first.cur_);
+         auto dest = std::hash<track_node const*>{}(p.second.cur_);
+         return src ^ (dest << 1);
+      }
+   };
+} // namespace std
 
 TrackGraph::Type TrackGraph::track_type_{Type::TrackA};
 
@@ -81,8 +94,7 @@ static mm_t dist_between(track_node const* src, track_node const* dest, SwitchSt
 // TrackGraph methods
 //===----------------------------------------------------------------------===//
 
-TrackGraph::TrackGraph(Type type)
-      : track_{nullptr}, sw_state_{}, train_seg_queue_{}, train_seg_edges_{} {
+TrackGraph::TrackGraph(Type type) : track_{nullptr}, sw_state_{}, seg_train_queue_{} {
    track_node* track = new track_node[TRACK_MAX];
    switch (type) {
       case Type::TrackA:
@@ -109,6 +121,7 @@ void TrackGraph::get_segment_edges(SegEdges& edges, Segment segment) const {
    track_edge const* curr_edge = nullptr;
    std::queue<track_edge const*> branch_queue{};
    SwitchState sw_state = src.sw_state();
+   edges.clear();
 
    // Go from src to dest directly with the switch state in the iterator to check
    // if dest is reachable and take in all edges in the path.
@@ -310,68 +323,101 @@ TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
    return {src.cur_, result_sw_state};
 }
 
-bool TrackGraph::push_segment(uint8_t train, Segment segment) {
-   SegEdges result_edges{};
-
+std::optional<uint8_t> TrackGraph::push_segment(uint8_t train, Segment segment) {
    if (is_log_enabled(LogType::TrackReservation)) {
       user::log("Train %d try reserving [%s:%s]\r\n", train, segment.first.name(),
                 segment.second.name());
    }
 
-   get_segment_edges(result_edges, segment);
-   for (auto curr_edge : result_edges) {
-      for (auto [owner, edges] : train_seg_edges_) {
-         if (owner == train) continue;
-         if (edges.contains(curr_edge)) return false;
+   SegEdges seg_edges{};
+   get_segment_edges(seg_edges, segment);
+   std::optional<uint8_t> result = std::nullopt;
+   bool find_reserve = false;
+
+   for (auto& queue : seg_train_queue_) {
+      if (segment == queue.segment || segment.first == queue.segment.first) {
+         // In these two cases, our current train enters from the same entrance as
+         // the train who reserves this segment before, so our current train can
+         // safely line up in the queue and we return the one in front of us.
+         result = queue.train_queue.back();
+         queue.train_queue.emplace(train);
+         find_reserve = true;
+         break;
+      } else if (segment.second == queue.segment.second) {
+         // In this case, we are at a merge and our current train enters from a
+         // different entrance. It is possible to have collision. So we cannot
+         // enter this segment
+         find_reserve = true;
+         break;
+      }
+
+      // Otherwise we need to check if the segment we are trying to reserve has
+      // edges that are already reserved in other segments to avoid collisions.
+      SegEdges curr_edges{};
+      get_segment_edges(curr_edges, queue.segment);
+      for (auto edge : seg_edges) {
+         if (curr_edges.contains(edge)) {
+            find_reserve = true;
+            break;
+         }
       }
    }
 
-   train_seg_edges_[train].insert(result_edges.begin(), result_edges.end());
-   train_seg_queue_[train].push(segment);
+   // No one is on this segment right now and we are the leader
+   if (!find_reserve) {
+      result = train;
+   }
+
+   // Remember to update train_seg_queue_
+   if (result) {
+      train_seg_queue_[train].emplace(segment);
+   }
 
    if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("Train %d reservation success\r\n", (int)train);
+      const char* status = result ? "success" : "fail";
+      user::log("Train %d reservation %s\r\n", (int)train, status);
       if (is_log_enabled(LogType::TrackGraphDetails)) {
-         for (auto edge : result_edges) {
+         for (auto edge : seg_edges) {
             user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
          }
       }
    }
 
-   return true;
+   return result;
 }
 
 void TrackGraph::pop_segment(uint8_t train) {
-   auto it = train_seg_queue_.find(train);
-   if (it == train_seg_queue_.end()) return;
+   Segment segment = train_seg_queue_[train].front();
+   train_seg_queue_[train].pop();
 
-   // Leave at least 1 segment in the queue
-   SegQueue& queue = it->second;
-   if (queue.size() == 1) return;
-   Segment segment = queue.front();
-   SegEdges edges{};
-   get_segment_edges(edges, segment);
+   for (auto it = seg_train_queue_.begin(); it != seg_train_queue_.end(); ++it) {
+      // Same first or second are also considered as same segment
+      if (segment != it->segment) continue;
+      // The first segment for a train should also has this train to be its first train
+      if (it->train_queue.front() != train) {
+         char buf[64];
+         snprintf(buf, sizeof(buf), "train %u try to pop segment [%s:%s] when it is not the leader",
+                  train, segment.first.name(), segment.second.name());
+         throw std::runtime_error{buf};
+      }
+      it->train_queue.pop();
+      if (it->train_queue.empty()) {
+         seg_train_queue_.erase(it);
+      }
+      break;
+   }
 
    if (is_log_enabled(LogType::TrackReservation)) {
       user::log("Train %d released [%s:%s] \r\n", train, segment.first.name(),
                 segment.second.name());
-   }
-
-   for (auto edge : edges) {
-      train_seg_edges_[train].erase(edge);
-      if (is_log_enabled(LogType::TrackReservation) && is_log_enabled(LogType::TrackGraphDetails)) {
-         user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
+      if (is_log_enabled(LogType::TrackGraphDetails)) {
+         SegEdges seg_edges{};
+         get_segment_edges(seg_edges, segment);
+         for (auto edge : seg_edges) {
+            user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
+         }
       }
    }
-
-   queue.pop();
-}
-
-void TrackGraph::pop_all_segments(uint8_t train) {
-   auto it = train_seg_queue_.find(train);
-   if (it == train_seg_queue_.end()) return;
-   train_seg_queue_[train] = SegQueue{};
-   train_seg_edges_[train] = SegEdges{};
 }
 
 //===----------------------------------------------------------------------===//
