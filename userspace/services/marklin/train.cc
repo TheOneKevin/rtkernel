@@ -166,7 +166,9 @@ int Train::on_user_train_control(TrainControl ctl) {
       auto dest_it = track.get_sensor(sensor);
       auto dest_pos = dest_it.to_norm_pos(mm_t{offset_mm});
       if (!dest_pos) return -1;
-      auto route = track.dijkstra(cur_segment_.second, dest_it);
+      // FIXME: Now allow to reverse at the beginning
+      auto result = track.dijkstra(cur_segment_.second, dest_it);
+      auto route = result.route_it;
       if (!route) return -1;
       cur_state_.cur_route = route;
       cur_state_.terminal = dest_pos;

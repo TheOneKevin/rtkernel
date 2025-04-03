@@ -244,9 +244,10 @@ TrackGraph::iterator TrackGraph::get_boundary(int id, bool is_exit) {
    return iterator{&track_[idx], std::nullopt};
 }
 
-TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
+TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest) {
    struct State {
       int cost;
+      bool reverse;
       track_node const* node;
       SwitchState sw_state;
    };
@@ -263,16 +264,18 @@ TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
 
    track_node const* start_node = src.cur_;
    track_node const* end_node = dest.cur_;
-   std::optional<SwitchState> result_sw_state = std::nullopt;
-
    // Shortest distance from src to dest
    std::array<int, TRACK_MAX> dist{};
    // Unvisited nodes
    std::priority_queue<State, std::vector<State>, StateComparator> pqueue;
+   // Default result is unreachable destination
+   RouteResult result{.reverse = false, .route_it{nullptr, std::nullopt}};
 
    // Initialization
    dist.fill(INT32_MAX);
-   pqueue.emplace(State{0, start_node, src.sw_state()});
+   pqueue.emplace(State{0, false, start_node, src.sw_state()});
+   // Also try the reverse route, but only from beginning, not in the middle
+   pqueue.emplace(State{0, true, start_node->reverse, src.sw_state()});
 
    // main algorithm
    while (!pqueue.empty()) {
@@ -287,7 +290,12 @@ TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
 
       // Reach the destination
       if (curr.node == end_node) {
-         result_sw_state = curr.sw_state;
+         result.reverse = curr.reverse;
+         if (!curr.reverse) {
+            result.route_it = iterator{start_node, curr.sw_state};
+         } else {
+            result.route_it = iterator{start_node->reverse, curr.sw_state};
+         }
          break;
       }
 
@@ -308,19 +316,12 @@ TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
                      (i == 0) ? SwitchState::Type::STRAIGHT : SwitchState::Type::CURVED;
                new_sw_state.set_switch(curr.node->num, curr_type);
             }
-            pqueue.emplace(State{new_cost, edge->dest, new_sw_state});
+            pqueue.emplace(State{new_cost, curr.reverse, edge->dest, new_sw_state});
          }
       }
-
-      // FIXME(frank): reverse edge is not considered
    }
 
-   // Unreachable destination
-   if (!result_sw_state) {
-      return iterator{nullptr, std::nullopt};
-   }
-
-   return {src.cur_, result_sw_state};
+   return result;
 }
 
 std::optional<uint8_t> TrackGraph::push_segment(uint8_t train, Segment segment, bool allow_group) {
@@ -443,7 +444,7 @@ void TrackGraph::pop_segment(uint8_t train) {
 
 TrackGraph::iterator::iterator(track_node const* node, std::optional<SwitchState> sw_state)
       : cur_{node}, sw_state_{sw_state} {
-   if (node->type != NODE_SENSOR && node->type != NODE_ENTER && node->type != NODE_EXIT) {
+   if (node && node->type != NODE_SENSOR && node->type != NODE_ENTER && node->type != NODE_EXIT) {
       throw std::invalid_argument{"try to build an iterator from an invalid node type"};
    }
 }

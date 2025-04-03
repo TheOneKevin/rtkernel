@@ -59,10 +59,15 @@ public:
 
    /**
     * @brief
-    * Construct with two consecutive iterators, otherwise throw exception
-    *
+    * Construct with two consecutive iterators or empty, otherwise throw exception
     */
    struct Segment;
+
+   /**
+    * @brief 
+    * Return type for dijkstra routing
+    */
+   struct RouteResult;
 
 public:
    static TrackGraph& inst();
@@ -74,7 +79,7 @@ public:
 
    iterator get_sensor(SensorId id);
    iterator get_boundary(int id, bool is_exit);
-   iterator dijkstra(iterator src, iterator dest);
+   RouteResult dijkstra(iterator src, iterator dest);
 
    /**
     * @brief
@@ -199,4 +204,9 @@ struct TrackGraph::Segment {
 struct TrackGraph::SegTrains {
    Segment segment;
    std::queue<uint8_t> train_queue;
+};
+
+struct TrackGraph::RouteResult {
+   bool reverse;
+   iterator route_it;
 };
