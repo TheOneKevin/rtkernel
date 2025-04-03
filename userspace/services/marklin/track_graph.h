@@ -64,7 +64,7 @@ public:
    struct Segment;
 
    /**
-    * @brief 
+    * @brief
     * Return type for dijkstra routing
     */
    struct RouteResult;
@@ -88,7 +88,7 @@ public:
     *
     * @return
     * Return the leader of the segment (could be the train itself) if succeed.
-    * 
+    *
     * If allow_group is false, the return train should be always the same as
     * the input train if succeed
     */
@@ -186,19 +186,22 @@ struct TrackGraph::Segment {
    iterator second;
 
    Segment() : first{}, second{} {}
-   Segment(iterator first, iterator second) : first{first}, second{second} {
-      if (!first) {
-         throw std::invalid_argument{"nullptr first iterator"};
-      } else if (!second) {
-         throw std::invalid_argument{"nullptr second iterator"};
-      } else if (++first != second) {
-         throw std::invalid_argument{"iterators are not consecutive"};
+   Segment(iterator start, iterator end) : first{start}, second{end} {
+      if (!start) {
+         throw std::invalid_argument{"nullptr start iterator"};
+      } else if (!end) {
+         throw std::invalid_argument{"nullptr end iterator"};
+      } else if (++start != end) {
+         throw std::invalid_argument{"start and end are not consecutive"};
       }
    }
    bool operator==(const Segment& other) const {
       return first == other.first && second == other.second;
    }
-   bool operator!=(const Segment& other) const { return !(*this == other); }
+   bool operator!=(const Segment& other) const {
+      // Same first or second are also considered as same segment
+      return first != other.first && second != other.second;
+   }
 };
 
 struct TrackGraph::SegTrains {

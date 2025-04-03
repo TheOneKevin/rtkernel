@@ -409,7 +409,6 @@ void TrackGraph::pop_segment(uint8_t train) {
 
    // Now remove the segment from seg_train_queue_
    for (auto it = seg_train_queue_.begin(); it != seg_train_queue_.end(); ++it) {
-      // Same first or second are also considered as same segment
       if (segment != it->segment) continue;
       // The first segment for a train should also has this train to be its first train
       if (it->train_queue.front() != train) {
