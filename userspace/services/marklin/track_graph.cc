@@ -105,7 +105,7 @@ TrackGraph::TrackGraph(Type type) : track_{nullptr}, sw_state_{} {
 }
 
 void TrackGraph::get_segment_edges(SegEdges& edges, Segment segment) const {
-   const auto [src, dest] = segment.get();
+   const auto [src, dest] = segment;
    if (src == dest) {
       edges.clear();
       return;
@@ -237,9 +237,10 @@ TrackGraph::iterator TrackGraph::get_boundary(int id, bool is_exit) {
    return iterator{&track_[idx], std::nullopt};
 }
 
-TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
+TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest) {
    struct State {
       int cost;
+      bool reverse;
       track_node const* node;
       SwitchState sw_state;
    };
@@ -256,16 +257,18 @@ TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
 
    track_node const* start_node = src.cur_;
    track_node const* end_node = dest.cur_;
-   std::optional<SwitchState> result_sw_state = std::nullopt;
-
    // Shortest distance from src to dest
    std::array<int, TRACK_MAX> dist{};
    // Unvisited nodes
    std::priority_queue<State, std::vector<State>, StateComparator> pqueue;
+   // Default result is unreachable destination
+   RouteResult result{.reverse = false, .route_it{nullptr, std::nullopt}};
 
    // Initialization
    dist.fill(INT32_MAX);
-   pqueue.emplace(State{0, start_node, src.sw_state()});
+   pqueue.emplace(State{0, false, start_node, src.sw_state()});
+   // Also try the reverse route, but only from beginning, not in the middle
+   pqueue.emplace(State{0, true, start_node->reverse, src.sw_state()});
 
    // main algorithm
    while (!pqueue.empty()) {
@@ -280,7 +283,12 @@ TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
 
       // Reach the destination
       if (curr.node == end_node) {
-         result_sw_state = curr.sw_state;
+         result.reverse = curr.reverse;
+         if (!curr.reverse) {
+            result.route_it = iterator{start_node, curr.sw_state};
+         } else {
+            result.route_it = iterator{start_node->reverse, curr.sw_state};
+         }
          break;
       }
 
@@ -301,19 +309,12 @@ TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
                      (i == 0) ? SwitchState::Type::STRAIGHT : SwitchState::Type::CURVED;
                new_sw_state.set_switch(curr.node->num, curr_type);
             }
-            pqueue.emplace(State{new_cost, edge->dest, new_sw_state});
+            pqueue.emplace(State{new_cost, curr.reverse, edge->dest, new_sw_state});
          }
       }
-
-      // FIXME(frank): reverse edge is not considered
    }
 
-   // Unreachable destination
-   if (!result_sw_state) {
-      return iterator{nullptr, std::nullopt};
-   }
-
-   return {src.cur_, result_sw_state};
+   return result;
 }
 
 bool TrackGraph::push_segments(uint8_t train, iterator src, iterator dest) {
@@ -379,8 +380,8 @@ void TrackGraph::pop_segment(uint8_t train) {
    get_segment_edges(edges, segment);
 
    if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("Train %d released [%s:%s]: \r\n", train, segment.start_.name(),
-                segment.end_.name());
+      user::log("Train %d released [%s:%s]: \r\n", train, segment.first.name(),
+                segment.second.name());
    }
 
    for (auto edge : edges) {
@@ -406,7 +407,7 @@ void TrackGraph::pop_all_segments(uint8_t train) {
 
 TrackGraph::iterator::iterator(track_node const* node, std::optional<SwitchState> sw_state)
       : cur_{node}, sw_state_{sw_state} {
-   if (node->type != NODE_SENSOR && node->type != NODE_ENTER && node->type != NODE_EXIT) {
+   if (node && node->type != NODE_SENSOR && node->type != NODE_ENTER && node->type != NODE_EXIT) {
       throw std::invalid_argument{"try to build an iterator from an invalid node type"};
    }
 }
@@ -473,8 +474,8 @@ SwitchState TrackGraph::iterator::seg_sw_state(SwitchState old, Segment segment)
 
    SwitchState result = old;
    SwitchState curr_sw_state = sw_state();
-   track_node const* curr_node = segment.start_.cur_;
-   track_node const* end_node = segment.end_.cur_;
+   track_node const* curr_node = segment.first.cur_;
+   track_node const* end_node = segment.second.cur_;
 
    while (curr_node != end_node) {
       if (curr_node->type == NODE_EXIT) {
@@ -528,36 +529,80 @@ std::optional<SensorId> TrackGraph::iterator::to_sensor() const {
 }
 
 std::optional<TrackGraph::NormPos> TrackGraph::iterator::to_norm_pos(mm_t offset) const {
-   if (offset < 0) {
-      throw std::invalid_argument{"offset must be >= 0"};
-   }
-
-   if (!cur_ || cur_->type == NODE_EXIT) {
+   if (!cur_ ) {
+      return std::nullopt;
+   } else if (cur_->type == NODE_ENTER && offset < 0) {
+      return std::nullopt;
+   } else if (cur_->type == NODE_EXIT && offset > 0) {
       return std::nullopt;
    } else if (offset == 0) {
       return NormPos{cur_, offset, sw_state()};
    }
 
-   iterator it = *this;
+   iterator it;
+   mm_t dist;
+   SwitchState curr_sw = sw_state();
+   if (offset >= 0) {
+      goto positive;
+   } else {
+      goto negative;
+   }
+
+positive:
+   it = *this;
+   dist = offset;
+
    while (true) {
       iterator curr_it = it;
       iterator next_it = ++it;
       assert(next_it && "nullptr next for a non-exit iterator");
 
       mm_t curr_dist = curr_it.distance_to(next_it);
-      mm_t new_dist = offset - curr_dist;
+      mm_t new_dist = dist - curr_dist;
 
       if (new_dist < 0) {
-         return NormPos{curr_it.cur_, offset, sw_state_};
+         return NormPos{curr_it.cur_, dist, sw_state_};
       } else if (new_dist == 0) {
-         // NormPos cannot be created from exit node, so we use prev node + offset
+         // NormPos cannot be created from exit node, so we use prev node + dist
          if (next_it.cur_->type == NODE_EXIT) {
-            return NormPos{curr_it.cur_, offset, sw_state_};
+            return NormPos{curr_it.cur_, dist, sw_state_};
          } else {
             return NormPos{next_it.cur_, new_dist, sw_state_};
          }
+      } else if (next_it.cur_->type == NODE_EXIT) {
+         // dist is still > 0 and we reach the exit, so it's impossible to norm
+         return std::nullopt;
       }
-      offset = new_dist;
+      dist = new_dist;
+   }
+
+negative:
+   it = iterator{cur_->reverse, curr_sw};
+   dist = -offset;
+
+   while (true) {
+      iterator curr_it = it;
+      iterator prev_it = ++it;
+      assert(prev_it && "nullptr next for a non-exit iterator");
+
+      mm_t curr_dist = dist_between(prev_it.cur_->reverse, curr_it.cur_->reverse, curr_sw);
+      // Ambiguous from the previous node to the current node
+      if (curr_dist < 0) {
+         return std::nullopt;
+      }
+      mm_t new_dist = dist - curr_dist;
+
+      if (new_dist < 0) {
+         return NormPos{prev_it.cur_->reverse, -new_dist, sw_state_};
+      } else if (new_dist == 0) {
+         // NormPos allows to be created from enter node, so we don't have to do the
+         // same check in the positive case.
+         return NormPos{prev_it.cur_->reverse, new_dist, sw_state_};
+      } else if (prev_it.cur_->type == NODE_EXIT) {
+         // dist is still > 0 and we reach the exit, so it's impossible to norm
+         return std::nullopt;
+      }
+      dist = new_dist;
    }
 }
 

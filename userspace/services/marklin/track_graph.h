@@ -33,6 +33,8 @@ constexpr bool operator<(mm_t a, int64_t b) { return int64_t(a) < b; }
  */
 class TrackGraph {
 public:
+   enum class Type { TrackA, TrackB };
+
    /**
     * @brief
     * Bidirectional iterator, only iterates over sensor, entry, or exit nodes on
@@ -54,10 +56,17 @@ public:
     */
    class NormPos;
 
-   /// @brief A pair of consecutive iterators
-   class Segment;
+   /**
+    * @brief
+    * Construct with two consecutive iterators or empty, otherwise throw exception
+    */
+   struct Segment;
 
-   enum class Type { TrackA, TrackB };
+   /**
+    * @brief
+    * Return type for dijkstra routing
+    */
+   struct RouteResult;
 
 public:
    static TrackGraph& inst();
@@ -69,7 +78,7 @@ public:
 
    iterator get_sensor(SensorId id);
    iterator get_boundary(int id, bool is_exit);
-   iterator dijkstra(iterator src, iterator dest);
+   RouteResult dijkstra(iterator src, iterator dest);
 
    /**
     * @brief
@@ -158,21 +167,33 @@ private:
    std::optional<SwitchState> sw_state_;
 };
 
-class TrackGraph::Segment {
-   friend class TrackGraph;
+struct TrackGraph::Segment {
+   iterator first;
+   iterator second;
 
-public:
-   explicit Segment(iterator st) : start_{st}, end_{} {
-      if (!st) throw std::invalid_argument{"nullptr iterator"};
-      end_ = ++st;
-      // st is an exit node
-      if (!end_) end_ = start_;
+   Segment() : first{}, second{} {}
+   explicit Segment(iterator it) : first{it}, second{} {
+      if (!it) throw std::invalid_argument{"nullptr iterator"};
+      second = ++it;
+      // it is an exit node
+      if (!second) second = first;
    }
-   iterator start() const { return start_; }
-   iterator end() const { return end_; }
-   std::pair<iterator, iterator> get() const { return {start_, end_}; }
+   Segment(iterator first, iterator second) : first{first}, second{second} {
+      if (!first) {
+         throw std::invalid_argument{"nullptr first iterator"};
+      } else if (!second) {
+         throw std::invalid_argument{"nullptr second iterator"};
+      } else if (++first != second) {
+         throw std::invalid_argument{"iterators are not consecutive"};
+      }
+   }
+   bool operator==(const Segment& other) const {
+      return first == other.first && second == other.second;
+   }
+   bool operator!=(const Segment& other) const { return !(*this == other); }
+};
 
-private:
-   iterator start_;
-   iterator end_;
+struct TrackGraph::RouteResult {
+   bool reverse;
+   iterator route_it;
 };
