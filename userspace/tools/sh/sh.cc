@@ -287,8 +287,6 @@ int main() {
          } else if (std::isprint(c)) {
             g_input_line += c;
             printf("%c", c);
-         } else {
-            printf("%02x", (int)c);
          }
          fflush(stdout);
       }

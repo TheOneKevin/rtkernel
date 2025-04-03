@@ -277,14 +277,20 @@ namespace rpc_wrapper::marklin::_ {
    static_assert(sizeof(GlobalState) < 240);
 
    /**
-    * @brief Control structure to update train states.
+    * @brief Control structure to update train states. Commands are mutually
+    * exclusive. Invalid commands are ignored.
     */
    struct PACKED TrainControl {
       struct PACKED Command {
+         /// @brief Set to 1 to set the speed level
          uint32_t set_speed_level : 1;
+         /// @brief Set to 1 to set a new destination for the train
          uint32_t set_destination : 1;
+         /// @brief Set to 1 to remove the train from the track graph
+         uint32_t remove: 1;
+         /// @brief The train ID corresponding to the command
          uint8_t train_id : 8;
-         uint32_t padding : 22;
+         uint32_t padding : 21;
       };
       static_assert(sizeof(Command) == 4);
 

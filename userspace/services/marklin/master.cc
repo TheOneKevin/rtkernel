@@ -1,6 +1,7 @@
 #include <user/rpc.h>
 #include <user/services.h>
 
+#include <exception>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -44,6 +45,17 @@ static SensorRecording sensor_data{};
 static bool enable_sensor_recording = false;
 static bool switches_managed = true;
 
+/**
+ * @brief
+ * If a sequencer sends us a message, but it is not reigstererd or dead,
+ * then raise an exception to kill it.
+ */
+static void ensure_sequencer(tid_t seq_id) {
+   if (map_seq2train.find(seq_id) == map_seq2train.end()) {
+      throw std::exception{};
+   }
+}
+
 //===----------------------------------------------------------------------===//
 // General public API functions
 //===----------------------------------------------------------------------===//
@@ -83,16 +95,19 @@ Train& get_train_by_id(uint8_t id) {
 // Private server functions (called by child threads)
 //===----------------------------------------------------------------------===//
 
-void ::seq::SetTrainSpeed(unsigned speed) {
+static void Defer_SetTrainSpeed(unsigned speed) {
    const auto seq_id = rpc::server().sender_tid();
+   ensure_sequencer(seq_id);
    const auto train_id = map_seq2train[seq_id];
    auto& train = get_train_by_id(train_id);
    // Forward command to the sequencer's train
    train.set_train_speed(speed);
+   rpc::defer_reply<seq::SetTrainSpeed>(seq_id);
 }
 
 static void Defer_WaitForSensor(SensorId sensor, tick_t ttl, uint8_t payload) {
    const auto seq_id = rpc::server().sender_tid();
+   ensure_sequencer(seq_id);
    // Is this state active? If so, just send the reply now
    const auto bank = sensor.bank - 'A';
    const uint16_t mask = 1 << (16 - sensor.index);
@@ -110,6 +125,7 @@ static void Defer_WaitForSensor(SensorId sensor, tick_t ttl, uint8_t payload) {
 
 static void Defer_CoroNotify(SequenceCommand::Op cmd, SequenceCommand::CoFunc fn_id) {
    const auto seq_id = rpc::server().sender_tid();
+   ensure_sequencer(seq_id);
    const auto train_id = map_seq2train[seq_id];
    auto& train = get_train_by_id(train_id);
    // Forward command to the sequencer's train
@@ -223,7 +239,30 @@ GlobalState rpc_pub::QueryState() {
 
 void rpc_pub::ControlTrain(TrainControl ctl) {
    int train_id = ctl.cmd.train_id;
-   get_train_by_id(train_id).on_user_train_control(ctl);
+   // We will handle the remove command here
+   if (ctl.cmd.remove) {
+      // Sanity check the arguments to sanitize erroneous requests
+      auto tr = map_id2train.find(ctl.cmd.train_id);
+      if (tr == map_id2train.end()) return;
+      const auto seq_id = tr->second.sequencer();
+      auto sq = map_seq2train.find(seq_id);
+      if (sq == map_seq2train.end()) return;
+      // Remove any segments the train is holding
+      TrackGraph::inst().pop_all_segments(tr->first);
+      // Remove the sequencer from all queues and data structures
+      for (int bank = 0; bank < 5; bank++) {
+         for (int i = 0; i < 16; i++) {
+            std::erase_if(sensors.states[bank][i].waiting_seqs,
+                          [seq_id](SensorWaiter x) { return x.id == seq_id; });
+         }
+      }
+      map_seq2train.erase(sq);
+      map_id2train.erase(tr);
+      // Finally, repond to any deferred RPC packets
+      rpc::reply_error(seq_id);
+   } else {
+      get_train_by_id(train_id).on_user_train_control(ctl);
+   }
 }
 
 void rpc_pub::ControlSwitches(bool managed, SwitchState new_state) {
@@ -261,7 +300,7 @@ void marklin_master_main(int child_prio) {
    }
 
    // Register the sequencer's command handlers
-   rpc::server().add_handler<seq::SetTrainSpeed>();
+   rpc::server().add_deferred<seq::SetTrainSpeed, Defer_SetTrainSpeed>();
    rpc::server().add_deferred<seq::CoroNotify, Defer_CoroNotify>();
    rpc::server().add_deferred<seq::WaitForSensor, Defer_WaitForSensor>();
 

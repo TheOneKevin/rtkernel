@@ -27,24 +27,19 @@ namespace user::rpc {
    class client;
    internal::_server_impl& server();
 
-   class client_error : public std::exception {
+   class client_error final : public std::runtime_error {
    public:
-      client_error(const char* msg) : msg_{msg} {}
-      const char* what() const noexcept override { return msg_; }
-      ~client_error() = default;
-
-   private:
-      const char* const msg_;
+      client_error(const char* msg) : std::runtime_error{msg} {}
    };
 
-   class server_error : public std::exception {
+   class client_syscall_error final : public std::runtime_error {
    public:
-      server_error(const char* msg) : msg_{msg} {}
-      const char* what() const noexcept override { return msg_; }
-      ~server_error() = default;
+      client_syscall_error(const char* msg) : std::runtime_error{msg} {}
+   };
 
-   private:
-      const char* const msg_;
+   class server_error final : public std::runtime_error {
+   public:
+      server_error(const char* msg) : std::runtime_error{msg} {}
    };
 
    /**
@@ -158,7 +153,7 @@ public:
          const auto reply_error = unpack<error_type_t>(*resp_s);
          if (syscall_status <= 0 && log_errors_) {
             user::log("%s call failed\r\n", std::string{func_name}.c_str());
-            throw client_error{"Negative syscall return"};
+            throw client_syscall_error{"Negative syscall return"};
          }
          if (reply_error != error_type_t::OK) {
             throw client_error{"Message buffer error flag set"};

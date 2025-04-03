@@ -85,7 +85,12 @@ public:
     */
    void pop_segment(uint8_t train);
 
-   // DEBUG ONLY
+   /**
+    * @brief
+    * Release all the segments of a train.
+    * 
+    * @param train 
+    */
    void pop_all_segments(uint8_t train);
 
 private:

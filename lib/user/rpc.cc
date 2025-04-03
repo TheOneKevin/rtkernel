@@ -121,3 +121,13 @@ _server_impl& user::rpc::server() {
    static _server_impl global_server{};
    return global_server;
 }
+
+void user::rpc::reply_error(tid_t tid) {
+   using namespace user::internal;
+   MessageStream reply{pack_size<error_type_t>()};
+   reply.resize(0);
+   reply.seek_to(0);
+   pack<error_type_t>(reply, error_type_t{1});
+   // Ignore syscall errors
+   (void) user::syscalls::Reply(tid, reply.data(), reply.size());
+}

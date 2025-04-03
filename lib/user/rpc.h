@@ -49,6 +49,14 @@ namespace user::rpc {
    }
 
    /**
+    * @brief Send an error packet to the caller
+    * 
+    * @param tid 
+    * @return auto 
+    */
+   void reply_error(tid_t tid);
+
+   /**
     * @brief Grab the global instance of the RPC server
     */
    internal::_server_impl& server();
