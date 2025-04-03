@@ -26,11 +26,6 @@ public: // Constructors, destructors and operators here
 
 public: // Public API functions here
    /**
-    * @brief
-    */
-   int on_location_changed(NodeId);
-
-   /**
     * @brief Gets the associated sequencer's TID
     */
    tid_t sequencer() const { return sequencer_.get_tid(); }
@@ -43,17 +38,16 @@ public: // Public API functions here
    void set_train_speed(unsigned speed);
 
    /**
-    * @brief Coroutine call to upload a sequence. Will block the caller coro
-    * until the sequencer runs a terminal instruction (i.e., `CO_*` opcodes).
-    */
-   EventAwaitable upload(Sequencer&);
-
-   /**
     * @brief Dumps the current internal state of the train into the terminal
     */
    void dump() const;
 
 public: // Train event handlers here
+   /**
+    * @brief
+    */
+   int on_location_changed(NodeId);
+
    /**
     * @brief Called when the train triggers the next sensor.
     */
@@ -107,7 +101,6 @@ private: // Data structures here
 
    struct ReservationInfo {
       bool success;
-      bool is_terminal;
       Segment seg;
    };
 
@@ -126,38 +119,47 @@ private: // Data structures here
       /// @brief Current route of the train starting from `k_state_.last_sensor`
       TrackIt cur_route{};
       /// @brief Current terminal
-      std::optional<TrackIt> terminal = std::nullopt;
+      std::optional<NormPos> terminal = std::nullopt;
+      /// @brief Populated iff the train has a request to stop (i.e., terminal)
       std::optional<StopInfo> stop = std::nullopt;
+      /// @brief
+      std::queue<TrackIt> future_routes{};
+
+      void reset() {
+         stop = std::nullopt;
+         terminal = std::nullopt;
+         target_speed_level = 0;
+         while(!future_routes.empty()) future_routes.pop();
+      }
    };
 
-private: // Train kinematic modelling here
-   /**
-    * @brief Given the train's speed `v0` at the time the train issues the
-    * `speed = 0` command, returns the distance the train will continue to
-    * move until it's real velocity is zero.
-    */
+private: // Train private helper fnctions here
+   /// @brief Coroutine call to upload a sequence. Will block the caller task
+   /// until sequencer yields control back.
+   EventAwaitable upload(Sequencer&);
+
+   /// @brief Given the train's speed `v0` at the time the train issues the
+   /// `speed = 0` command, returns the train's stop distance.
    mm_t compute_stop_distance(double v0) const;
 
-   /**
-    * @brief Given a segment and a (persumed) constant velocity of the train, return
-    * the earliest point the train must issue `speed = 0` such that the train stops
-    * before the end of given segment. See also `compute_stop_distance`.
-    *
-    * If the point cannot be normalized (expressed as sensor + positive offset),
-    * or if the point is after `stop`, then `std::nullopt` is returned.
-    */
-   std::optional<NormPos> compute_stop_point(mm_t dX) const;
+   /// @brief Returns a point at least dX distance from the end of the segment.
+   /// Returns the start of segment if dX > length of segment.
+   std::optional<NormPos> compute_stop_point(Segment, mm_t dX) const;
 
-   void move_one_segment();
+   /// @brief Internal event triggered when the train exits the current segment.
+   void on_next_segment();
 
-   cxx::generator<ReservationInfo> reserve_next_segments(mm_t);
+   double get_alpha_estimate(double v0) const;
+   double get_speed_estimate(int SL) const;
 
-private: // Coroutines go here
+private: // Coroutines (`coro_`) and helpers (`coh_`) go here
    TrainTask coro_wait_for_sequence();
    TrainTask coro_run_user_sequence();
    TrainTask coro_move_one_segment();
-   TrainTask coro_startup_sequence();
+   TrainTask coro_resume_sequence();
    TrainTask coro_stop_sequence();
+   cxx::generator<ReservationInfo> coh_reserve_next(double, mm_t);
+   EventAwaitable coh_resume_sequence();
 
 private: // Train's current internal state
    const uint8_t id_;
@@ -167,7 +169,7 @@ private: // Train's current internal state
    KinematicState k_state_;
    RouteInfo cur_state_;
    TaskRegistry tasks_;
-   TrackGraph::Segment cur_segment_;
+   Segment cur_segment_;
    Sequencer seq_{};
 
 private: // User's next requested states/commands are placed here

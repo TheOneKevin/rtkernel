@@ -1,6 +1,7 @@
 #include "elf/elf.h"
 
 #include <cxx/string.h>
+#include "elf/sysv_elf_abi.h"
 
 using elf::Parser;
 
@@ -21,6 +22,21 @@ char const* Parser::get_symbol_name(elf64_addr_t addr) {
    if (!sym) return nullptr;
    char* sh_str = (char*)(strtab->sh_offset + (uintptr_t)img);
    return &sh_str[sym->st_name];
+}
+
+elf64_addr_t Parser::get_func_addr(char const* name) {
+   auto* tab = (elf64_sym_t*)(symtab->sh_offset + (uintptr_t)img);
+   char* sh_str = (char*)(strtab->sh_offset + (uintptr_t)img);
+   for (unsigned long i = 0; i < symtab->sh_size / sizeof(elf64_sym_t); i++) {
+      auto type = tab[i].st_info & 0xf;
+      if(type != 2 /* STT_FUNC */) {
+         continue;
+      }
+      if(cxx::strcmp(name, &sh_str[tab[i].st_name]) == 0) {
+         return tab[i].st_value;
+      }
+   }
+   return 0;
 }
 
 elf64_addr_t Parser::get_symbol_addr(elf64_addr_t addr) {

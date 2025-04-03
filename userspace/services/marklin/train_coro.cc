@@ -3,6 +3,7 @@
 #include <experimental/coroutine>
 #include <optional>
 
+#include "corolib.h"
 #include "marklin.h"
 #include "rpc_wrapper/interface.h"
 #include "track_graph.h"
@@ -11,11 +12,25 @@
 namespace rpc_pub = rpc_wrapper::marklin;
 using namespace rpc_wrapper::marklin::_;
 using Segment = TrackGraph::Segment;
-using TrackItType = TrackGraph::iterator::Type;
+using NormPos = TrackGraph::NormPos;
+using TrackIt = TrackGraph::iterator;
+using TrackItType = TrackIt::Type;
 
-cxx::generator<Train::ReservationInfo> Train::reserve_next_segments(mm_t dX) {
+//===----------------------------------------------------------------------===//
+// Coroutine helpers, involved with building sequences etc.
+//===----------------------------------------------------------------------===//
+
+static bool operator==(std::optional<NormPos> const& a, TrackIt const& b) {
+   return a.has_value() && (a->it() == b);
+}
+
+cxx::generator<Train::ReservationInfo> Train::coh_reserve_next(double v0, mm_t dX) {
    auto it = cur_segment_.second;
    auto& tg = TrackGraph::inst();
+   bool is_terminal = false;
+
+   if (cur_state_.stop) co_return;
+
    do {
       // Construct the next segment
       auto st = it;
@@ -29,8 +44,7 @@ cxx::generator<Train::ReservationInfo> Train::reserve_next_segments(mm_t dX) {
 
       // Let the user know if we've reserved it, and which segment
       bool success = tg.push_segment(id_, seg);
-      bool is_terminal = (fn == cur_state_.terminal) || (fn.type() == TrackItType::EXIT);
-      co_yield {success, is_terminal, seg};
+      co_yield {success, seg};
       cur_segment_.second = it;
 
       // It is up to the user to ensure the segment is reserved here
@@ -38,11 +52,62 @@ cxx::generator<Train::ReservationInfo> Train::reserve_next_segments(mm_t dX) {
       update_switches(new_sw, false);
 
       // Check if the segment's end is the terminus
-      if (is_terminal) {
+      if (fn == cur_state_.terminal || fn.type() == TrackItType::EXIT) {
+         is_terminal = true;
          break;
       }
    } while (cur_segment_.first.distance_to(it) < dX && it != cur_state_.terminal);
+
+   // If we haven't reached the terminal, check if we're within dX of the terminal
+   if (!is_terminal) {
+      // TODO: Secondary check
+   }
+
+   // If we've reached the final segment reservation, then let's compute stopping
+   if (is_terminal) {
+      auto pt = compute_stop_point(cur_segment_, dX);
+      if (pt) {
+         // Sensor + maybe delay
+         auto sensor = pt->it().to_sensor();
+         tick_t delay = 0_ticks;
+         if (v0 > 0) {
+            delay = tick_t{uint64_t(std::round(std::abs(double(pt->offset()) / v0)))};
+         }
+         user::log("Approaching final segment: %s + %ld ticks (%ld mm)\r\n", pt->it().name(), delay,
+                   pt->offset());
+         cur_state_.stop = StopInfo{sensor, delay};
+      } else {
+         // No sensor or delay, stop immediately
+         cur_state_.stop = StopInfo{std::nullopt, 0_ticks};
+         user::log("Approaching final segment: null + 0 ticks\r\n");
+      }
+   }
 }
+
+EventAwaitable Train::coh_resume_sequence() {
+   bool should_stop = false;
+   // We have a stop request, but no sensor, so this segment is the stop segment
+   should_stop |= cur_state_.stop && !cur_state_.stop->sensor;
+   // We have a stop request, and we've hit the sensor node
+   should_stop |= cur_state_.stop && cur_state_.stop->sensor == cur_segment_.first.to_sensor();
+   // Either stop the train, or wait for the next sensor in the segment
+   seq_.reset();
+   seq_.add(SequenceCommand::SET_SPEED(cur_state_.target_speed_level));
+   if (should_stop) {
+      seq_.add(SequenceCommand::CO_CALL(CoFunc::StopSequence));
+   } else {
+      auto it = cur_segment_.first;
+      auto s = (++it).to_sensor();
+      ensure_value(s, "Next segment node is not a sensor.");
+      seq_.add(SequenceCommand::WAIT_FOR_SENSOR(s.value(), tick_t{20_s}, 1));
+      seq_.add(SequenceCommand::CO_CALL(CoFunc::MoveOneSegment));
+   }
+   return upload(seq_);
+}
+
+//===----------------------------------------------------------------------===//
+// Train coroutines
+//===----------------------------------------------------------------------===//
 
 TrainTask Train::coro_wait_for_sequence() {
    user::log("Wait for sequence called\r\n");
@@ -54,10 +119,44 @@ TrainTask Train::coro_wait_for_sequence() {
 TrainTask Train::coro_run_user_sequence() {
    if (!user_seq_.present) co_return;
    // Wait for the sequence to be uploaded before resuming
+   user_seq_.present = false;
    co_await upload(user_seq_.seq);
    if (user_seq_.blocking) {
       user::rpc::defer_reply<rpc_pub::ReplaceSequenceAndWait>(user_seq_.caller);
    }
+   co_return;
+}
+
+/**
+ * @brief 
+ * 
+ * Precondition:
+ * 
+ * - Train's cur_state_.stop StopInfo is populated such that train does not
+ *   cross the segment boundary, and it reaches the terminal.
+ * 
+ * - Last segment is reserved, no more segments.
+ * 
+ * Postcondition:
+ * 
+ * - Train does not cross the final segment boundary.
+ * 
+ * - Train is at SL 0
+ * 
+ * - Train's cur_state_ RoutInfo is reset
+ * 
+ */
+TrainTask Train::coro_stop_sequence() {
+   seq_.reset();
+   if (cur_state_.stop) {
+      if (!(cur_state_.stop->delay < 0_ticks)) {
+         seq_.add(SequenceCommand::DELAY(cur_state_.stop->delay));
+      }
+   }
+   seq_.add(SequenceCommand::SET_SPEED(0));
+   seq_.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
+   co_await upload(seq_);
+   cur_state_.reset();
    co_return;
 }
 
@@ -78,7 +177,7 @@ TrainTask Train::coro_run_user_sequence() {
  * - Train has reserved the next segment(s). The number of segments will depend
  *   on the stop distance, calculated from the estimated target velocity.
  */
-TrainTask Train::coro_startup_sequence() {
+TrainTask Train::coro_resume_sequence() {
    // If we don't command the train to move, then just bail out and await
    // further commands.
    if (cur_state_.target_speed_level == 0) {
@@ -89,46 +188,26 @@ TrainTask Train::coro_startup_sequence() {
       co_return;
    }
 
-   // If the last dX estimate is zero, then try to have a better estimate
-   // based off the estimated target velocity.
-   mm_t last_dX = k_state_.last_stop_dist_estimate;
-   // FIXME(kevin): Use calibration data here.
-   if (last_dX == 0) {
-      double est_v0 = (cur_state_.target_speed_level / 14.0) * 5.5 /* mm/tick */;
-      last_dX = compute_stop_distance(est_v0);
-      k_state_.last_stop_dist_estimate = last_dX;
-   }
+   // Since the train is at speed 0, we estimate the starting speed
+   double v0 = get_speed_estimate(cur_state_.target_speed_level);
+   mm_t dX = compute_stop_distance(v0);
+   k_state_.last_stop_dist_estimate = dX;
 
    // Finally, we wait to reserve all the segments
-   {
-      mm_t dX = compute_stop_distance(k_state_.average_last_velocity);
-      k_state_.last_stop_dist_estimate = dX;
-      for (auto [success, terminal, seg] : reserve_next_segments(dX)) {
-         if (success) continue;
-         while (!TrackGraph::inst().push_segment(id_, seg)) {
-            seq_.reset();
-            seq_.add(SequenceCommand::DELAY(tick_t{1_s}));
-            seq_.add(SequenceCommand::CO_RESUME());
-            co_await upload(seq_);
-         }
+   for (auto [success, seg] : coh_reserve_next(v0, dX)) {
+      if (success) continue;
+      while (!TrackGraph::inst().push_segment(id_, seg)) {
+         seq_.reset();
+         seq_.add(SequenceCommand::DELAY(tick_t{1_s}));
+         seq_.add(SequenceCommand::CO_RESUME());
+         co_await upload(seq_);
       }
    }
 
    // Now, we let the train continue
-   {
-      auto it = cur_segment_.first;
-      auto s = (++it).to_sensor();
-      ensure_value(s, "Next segment node is not a sensor.");
-      seq_.reset();
-      seq_.add(SequenceCommand::SET_SPEED(cur_state_.target_speed_level));
-      seq_.add(SequenceCommand::WAIT_FOR_SENSOR(s.value(), tick_t{20_s}, 1));
-      seq_.add(SequenceCommand::CO_CALL(CoFunc::MoveOneSegment));
-      co_await upload(seq_);
-   }
+   co_await coh_resume_sequence();
    co_return;
 }
-
-TrainTask Train::coro_stop_sequence() { co_return; }
 
 /**
  * @brief
@@ -154,19 +233,18 @@ TrainTask Train::coro_stop_sequence() { co_return; }
  *
  */
 TrainTask Train::coro_move_one_segment() {
-   bool did_reserve_final_segment = false;
-   mm_t dX = compute_stop_distance(k_state_.average_last_velocity);
+   double v0 = k_state_.average_last_velocity;
+   mm_t dX = compute_stop_distance(v0);
    k_state_.last_stop_dist_estimate = dX;
 
-   // Try to reserve the next segment
+   /**
+    * Reserve next segments. The `cur_segment_` is updated automatically.
+    * If the reservation fails, stop the train. Then, `ResumeSequence`
+    * will reserve all remaining the segments whilst the train is stopped.
+    */
    if (!cur_state_.stop) {
-      // Reserve next segments. Note that if we fail, the cur segment is still
-      // updated with the newly reserved segments.
-      for (auto [success, terminal, seg] : reserve_next_segments(dX)) {
-         did_reserve_final_segment = terminal;
+      for (auto [success, seg] : coh_reserve_next(v0, dX)) {
          if (success) continue;
-         // If the reservation fails, stop the train and call the startup sequence
-         // which will continue to try and reserve the segments.
          user::log("Train %d is waiting to reserve segments\r\n", id_);
          seq_.reset();
          seq_.add(SequenceCommand::SET_SPEED(0));
@@ -176,56 +254,13 @@ TrainTask Train::coro_move_one_segment() {
             if (!s) break;
             seq_.add(SequenceCommand::WAIT_FOR_SENSOR(s.value(), tick_t{2_s}, 0));
          }
-         seq_.add(SequenceCommand::CO_CALL(CoFunc::StartupSequence));
+         seq_.add(SequenceCommand::CO_CALL(CoFunc::ResumeSequence));
          co_await upload(seq_);
          co_return;
       }
    }
 
-   // If we've reached the final segment reservation, then let's compute stopping
-   if (did_reserve_final_segment) {
-      auto pt = compute_stop_point(dX);
-      if (pt) {
-         // Sensor + maybe delay
-         auto sensor = pt->it().to_sensor();
-         tick_t delay = 0_ticks;
-         double v0 = k_state_.average_last_velocity;
-         if (v0 > 0) {
-            delay = tick_t{uint64_t(std::round(std::abs(double(pt->offset()) / v0)))};
-         }
-         user::log("Approaching final segment: %s + %d ticks\r\n", pt->it().name(), delay);
-         cur_state_.stop = StopInfo{sensor, delay};
-      } else {
-         // No sensor or delay, stop immediately
-         cur_state_.stop = StopInfo{std::nullopt, 0_ticks};
-         user::log("Approaching final segment: null + 0 ticks\r\n");
-      }
-   }
-
-   bool should_stop = false;
-   // We have a stop request, but no sensor, so this segment is the stop segment
-   should_stop |= cur_state_.stop && !cur_state_.stop->sensor;
-   // We have a stop request, and we've hit the sensor node
-   should_stop |= cur_state_.stop && cur_state_.stop->sensor == cur_segment_.first.to_sensor();
-
-   // Either stop the train, or wait for the next sensor in the segment
-   if (should_stop) {
-      seq_.reset();
-      if (!(cur_state_.stop->delay < 0_ticks)) {
-         seq_.add(SequenceCommand::DELAY(cur_state_.stop->delay));
-      }
-      seq_.add(SequenceCommand::SET_SPEED(0));
-      seq_.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
-      co_await upload(seq_);
-   } else {
-      auto it = cur_segment_.first;
-      auto s = (++it).to_sensor();
-      ensure_value(s, "Next segment node is not a sensor.");
-      seq_.reset();
-      seq_.add(SequenceCommand::SET_SPEED(cur_state_.target_speed_level));
-      seq_.add(SequenceCommand::WAIT_FOR_SENSOR(s.value(), tick_t{20_s}, 1));
-      seq_.add(SequenceCommand::CO_CALL(CoFunc::MoveOneSegment));
-      co_await upload(seq_);
-   }
+   // Now, we let the train continue
+   co_await coh_resume_sequence();
    co_return;
 }

@@ -1,34 +1,37 @@
+from typing import Literal
+from dataclasses import dataclass, field
+
+@dataclass
 class TrackNode:
-    def __init__(self, name, node_type, sensor_id=None):
-        self.name = name
-        self.node_type = node_type  # 'normal', 'branch', 'merge', 'enter', 'exit'
-        self.sensor_id = sensor_id  # None if not a sensor node
-        self.connections = {}  # 'reverse', 'ahead', 'straight', 'curved'
+    name: str
+    node_type: Literal['normal', 'branch', 'merge', 'enter', 'exit']
+    sensor_id: int | None = None # None if not a sensor node
+    connections: dict[Literal['reverse', 'ahead', 'straight', 'curved'], str] = field(default_factory=dict)
 
-class Train:
-    def __init__(self, train_id, current_node_name, speed=0, direction=1):
-        self.train_id = train_id
-        self.current_node_name = current_node_name
-        self.speed = speed  # 0-14, where 0 is stopped
-        self.direction = direction  # 1 is forward, -1 is reverse
-        self.distance_travelled = 0.0  # Distance traveled into current edge
-        self.current_edge = None  # The edge the train is currently on
-        self.next_node_name = None  # The name of the next node
-
+@dataclass
 class Edge:
-    def __init__(self, start_node, end_node, distance):
-        self.start_node = start_node
-        self.end_node = end_node
-        self.distance = distance
+    start_node: str
+    end_node: str
+    distance: int # in mm
 
     def __str__(self):
         return f"{self.start_node}->{self.end_node}: {self.distance}mm"
 
+@dataclass
+class Train:
+    train_id: int
+    current_node_name: str
+    speed: int = 0  # 0-14, where 0 is stopped
+    direction: Literal[1, -1] = 1  # 1 is forward, -1 is reverse
+    distance_travelled: float = 0.0  # Distance traveled into current edge
+    current_edge: Edge | None = None  # The edge the train is currently on
+    next_node_name: str | None = None  # The name of the next node
+
 class MarklinTrackSimulator:
     def __init__(self):
-        self.nodes = {}
-        self.edges = {}
-        self.trains = {}
+        self.nodes: dict[str, TrackNode] = {}
+        self.edges: dict[str, Edge] = {}
+        self.trains: dict[int, Train] = {}
         self.switches = {}  # switch_id -> position ('straight' or 'curved')
         self.sensors = [0] * 80  # 80 sensors, 0-indexed
         self.speed_table = {
@@ -53,10 +56,11 @@ class MarklinTrackSimulator:
         self.last_active_sensors = []
         self.command_buffer: list[int] = []
         
-    def load_track_layout(self, layout_text):
+    def load_track_layout(self, layout_text: str):
         """Parse the track layout from the provided text."""
         lines = layout_text.strip().split('\n')
-        current_node = None
+        current_node: TrackNode = TrackNode('', 'normal')
+        start_node, end_node = '', ''
         for line in lines:
             line = line.strip()
             if not line:
@@ -109,18 +113,22 @@ class MarklinTrackSimulator:
                 distance = int(line.split()[1])
                 edge_key = f"{start_node}_{end_node}"
                 self.edges[edge_key] = Edge(start_node, end_node, distance)
-        # Second pass: Create implicit edges from node connections with zero distance
+        # Second pass: Create all the edge nodes with implicit distances
         for node_name, node in self.nodes.items():
+            reverse_node = self.nodes[node_name].connections["reverse"]
             for connection_type, connected_node_name in node.connections.items():
-                edge_key = f"{node_name}_{connected_node_name}"
-                reverse_edge_key = f"{connected_node_name}_{node_name}"
-                # Skip if the edge or its reverse is already defined with a distance
-                if edge_key in self.edges or reverse_edge_key in self.edges:
+                # Skip reverse edges as those are not physical
+                if connection_type == "reverse":
                     continue
-                # For connections that aren't reverse (which would create bidirectional edges),
-                # create a zero-distance edge
-                if connection_type != "reverse":
-                    self.edges[edge_key] = Edge(node_name, connected_node_name, 50)
+                # Grab the reverse edge. Only add the implicit edge if the reverse
+                # exists, but the forward does not.
+                edge_key = f"{node_name}_{connected_node_name}"
+                reverse_connect = self.nodes[connected_node_name].connections["reverse"]
+                reverse_edge_key = f"{reverse_connect}_{reverse_node}"
+                if not reverse_edge_key in self.edges or edge_key in self.edges:
+                    continue
+                reverse = self.edges[reverse_edge_key]
+                self.edges[edge_key] = Edge(node_name, connected_node_name, reverse.distance)
     
     def on_recv_byte(self, b: int):
         """Process a received byte."""
@@ -169,9 +177,9 @@ class MarklinTrackSimulator:
         """Reverse the direction of a train."""
         if train_id in self.trains:
             train = self.trains[train_id]
-            train.direction *= -1
+            train.direction = 1 if train.direction == -1 else -1
             # Swap current node and next node
-            if train.next_node_name:
+            if train.next_node_name and train.current_edge:
                 train.current_node_name, train.next_node_name = train.next_node_name, train.current_node_name
                 train.distance_travelled = train.current_edge.distance - train.distance_travelled
         else:
@@ -249,7 +257,7 @@ class MarklinTrackSimulator:
                 # We're still on the same edge
                 train.distance_travelled += distance_to_move
                 distance_to_move = 0
-            else:
+            elif train.next_node_name:
                 # We're moving to the next edge
                 distance_to_move -= remaining_on_edge
                 # Check for sensor at the next node

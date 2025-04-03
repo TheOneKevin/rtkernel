@@ -60,21 +60,13 @@ static mm_t dist_between(track_node const* src, track_node const* dest, SwitchSt
    int64_t distance = 0;
    track_node const* curr_node = src;
    track_edge const* curr_edge = nullptr;
-   std::array<bool, 22> visited_switches{}; // 22 switches
-   visited_switches.fill(false);
+   std::unordered_set<track_node const*> visited{};
 
    while (curr_node != dest) {
-      if (curr_node->type == NODE_BRANCH || curr_node->type == NODE_MERGE) {
-         int idx = curr_node->num - 1;
-         if (curr_node->num > 18) idx = curr_node->num - 0x99 + 18;
-         if (visited_switches[idx]) {
-            return mm_t(-2);
-         }
-         visited_switches[idx] = true;
-      } else if (curr_node->type == NODE_EXIT) {
-         return mm_t(-1);
-      }
+      if (curr_node->type == NODE_EXIT) return mm_t(-1);
+      if (visited.contains(curr_node)) return mm_t(-2);
 
+      visited.emplace(curr_node);
       curr_edge = get_edge(curr_node, sw_state);
       assert(curr_edge->src && curr_edge->dest && "invalid edge in a non-exit node");
 
@@ -89,7 +81,8 @@ static mm_t dist_between(track_node const* src, track_node const* dest, SwitchSt
 // TrackGraph methods
 //===----------------------------------------------------------------------===//
 
-TrackGraph::TrackGraph(Type type) : track_{nullptr}, sw_state_{} {
+TrackGraph::TrackGraph(Type type)
+      : track_{nullptr}, sw_state_{}, train_seg_queue_{}, train_seg_edges_{} {
    track_node* track = new track_node[TRACK_MAX];
    switch (type) {
       case Type::TrackA:
@@ -486,6 +479,7 @@ mm_t TrackGraph::iterator::distance_to(iterator const& other) const {
    if (distance == -1) {
       throw std::runtime_error{"unreachable dest iterator (dead end)"};
    } else if (distance == -2) {
+      user::log("%s to %s\r\n", name(), other.name());
       throw std::runtime_error{"unreachable dest iterator (looping)"};
    }
 

@@ -62,10 +62,18 @@ namespace elf {
       /**
        * @brief Get the symbol name from the PC
        * 
-       * @param addr 
-       * @return char const* 
+       * @param addr The address of the symbol
+       * @return char const* The name, or nullptr if not found
        */
       char const* get_symbol_name(elf64_addr_t addr);
+
+      /**
+       * @brief Get the function address from its name
+       * 
+       * @param name The name of the function
+       * @return elf64_addr_t The address, or 0 if not found
+       */
+      elf64_addr_t get_func_addr(char const* name);
 
    private:
       Parser() {}
