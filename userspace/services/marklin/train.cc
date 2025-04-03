@@ -122,17 +122,16 @@ void Train::on_coro_command(SequenceCommand::Op op, CoFunc fn_id) {
                task = coro_resume_sequence();
                break;
             case CoFunc::StopSequence:
-            task = coro_stop_sequence();
-            break;
+               task = coro_stop_sequence();
+               break;
             default: // Unknown function
                throw std::runtime_error{"Unknown coroutine called"};
          }
          tasks_.add(task);
          break;
       }
-      case SequenceCommand::Op::CO_RESUME: {
+      case SequenceCommand::Op::CO_RESUME: // Handled by notify(...)
          break;
-      }
       default: // Not a coroutine op, just ignore it
          return;
    }
@@ -261,7 +260,7 @@ void Train::on_next_segment() {
       cur_segment_.first = cur_state_.future_routes.front();
       if (is_log_enabled(LogType::TrainDetails)) {
          user::log("Reached iterator swap point %s - (SW 0x%X)\r\n", cur_segment_.first.name(),
-         cur_state_.future_routes.front().sw_state().value());
+                   cur_state_.future_routes.front().sw_state().value());
       }
       cur_state_.future_routes.pop();
    }

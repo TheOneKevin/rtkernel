@@ -23,8 +23,12 @@ static const char* welcomeText =
       " {|_|_|_|__|:-:|_|  |_\\__,_|_| |_\\_\\_|_|_||_|___/\\___\\__, |\r\n"
       "//oo---OO=OO                                            |_|\r\n";
 
-static const char* promptText1 = "---[ Enter your sequence. Press ^D to submit. ]---\r\n>>> ";
-static const char* promptText2 = "-----------------[ Script output ]----------------\r\n";
+static const char* promptText1 =
+      "---[           Enter your LUA script. Keyboard shortcuts below.            ]---\r\n"
+      "---[       \e[7m^D\e[0m submit, \e[7m^X\e[0m cancel entry, \e[7mEnter\e[0m new line, "
+      "\e[7m^K\e[0m clear line       ]---\r\n"
+      ">>> ";
+static const char* promptText2 = "Sumbitted!\r\n";
 static user::rpc::client* marklin = nullptr;
 static int train_id = -1;
 static Sequencer seq{};
@@ -33,7 +37,7 @@ static Sequencer seq{};
 // Lua function definitions
 //===----------------------------------------------------------------------===//
 
-static int l_train_init(lua_State* L) {
+static int l_tc_bind(lua_State* L) {
    // Extract and sanity check the arguments
    if (!lua_isinteger(L, 1)) {
       return luaL_error(L, "Expected integer (train id) as 1st argument");
@@ -43,10 +47,11 @@ static int l_train_init(lua_State* L) {
    // Store the ID as that will be the global context we use
    int id = lua_tointeger(L, 1);
    train_id = id;
+   seq.reset();
    return LUA_OK;
 }
 
-static int l_train_locate(lua_State* L) {
+static int l_tc_locate(lua_State* L) {
    // Extract and sanity check the arguments
    if (train_id == -1) {
       return luaL_error(L, "Train must be initialized");
@@ -90,7 +95,7 @@ static int l_train_locate(lua_State* L) {
    return LUA_OK;
 }
 
-static int l_train_set_switch(lua_State* L) {
+static int l_tc_set_switch(lua_State* L) {
    using SwitchType = rpc_wrapper::marklin::SwitchState::Type;
 
    // Extract and sanity check the arguments
@@ -120,14 +125,7 @@ static int l_train_set_switch(lua_State* L) {
    return LUA_OK;
 }
 
-static int l_train_start_sequence(lua_State* L) {
-   seq.reset();
-   // Return a nil value
-   lua_pushnil(L);
-   return LUA_OK;
-}
-
-static int l_train_end_sequence(lua_State* L) {
+static int l_tc_submit(lua_State* L) {
    rpc_wrapper::marklin::_::SerializedSequenceT buf{};
    bool should_block = false;
    if (lua_isboolean(L, 1)) {
@@ -168,59 +166,72 @@ static int l_train_dump_sensors(lua_State* L) {
    return LUA_OK;
 }
 
-static int l_train_set_dest(lua_State* L) {
+static int l_tc_ctl(lua_State* L) {
+   using rpc_wrapper::marklin::TrainControl;
    // Extract and sanity check the arguments
    if (train_id == -1) {
       return luaL_error(L, "Train must be initialized");
+   } else if (!lua_isstring(L, 1)) {
+      return luaL_error(L, "Expected string (op name) as 1st argument");
    }
-   if (!lua_isstring(L, 1)) {
-      return luaL_error(L, "Expected string (sensor name) as 1st argument");
-   }
-   if (!lua_isinteger(L, 2)) {
-      return luaL_error(L, "Expected integer (offset) as 2nd argument");
-   }
-   if (!lua_isinteger(L, 3)) {
-      return luaL_error(L, "Expected integer (speed) as 3rd argument");
-   }
-   // Now parse it
-   const char* sensor = lua_tostring(L, 1);
-   int offset = lua_tointeger(L, 2);
-   int speed = lua_tointeger(L, 3);
-   if (!(sensor[0] >= 'A' && sensor[1] <= 'E')) {
-      return luaL_error(L, "Invalid sensor name provided");
-   }
-   if(speed < 0 || speed > 14) {
-      return luaL_error(L, "Invalid speed level provided");
-   }
-   SensorId id{.bank = sensor[0], .index = 0};
-   {
-      auto result = std::from_chars(&sensor[1], sensor + strlen(sensor), id.index);
-      if (result.ec == std::errc::invalid_argument) {
+   const char* ctl = lua_tostring(L, 1);
+   if (!strcmp(ctl, "speed")) {
+      if (!lua_isinteger(L, 2)) {
+         return luaL_error(L, "Expected integer (speed) as 2nd argument");
+      }
+      int speed = lua_tointeger(L, 2);
+      if (speed < 0 || speed > 14) {
+         return luaL_error(L, "Invalid speed level provided");
+      }
+      marklin->invoke<rpc_wrapper::marklin::ControlTrain>(TrainControl{
+            .cmd{
+                  .set_speed_level = 1,
+                  .train_id = (uint8_t)train_id,
+            },
+            .new_speed_level = (uint8_t)speed,
+      });
+   } else if (!strcmp(ctl, "route")) {
+      if (!lua_isstring(L, 2)) {
+         return luaL_error(L, "Expected string (sensor name) as 2nd argument");
+      } else if (!lua_isinteger(L, 3)) {
+         return luaL_error(L, "Expected integer (offset) as 3rd argument");
+      }
+      const char* sensor = lua_tostring(L, 2);
+      int offset = lua_tointeger(L, 3);
+      if (!(sensor[0] >= 'A' && sensor[1] <= 'E')) {
          return luaL_error(L, "Invalid sensor name provided");
       }
-   }
-   marklin->invoke<rpc_wrapper::marklin::ControlTrain>(rpc_wrapper::marklin::TrainControl{
-         .cmd{
-               .set_destination = 1,
-               .train_id = (uint8_t)train_id,
-         },
-         .new_destination{
-               .where = id,
-               .offset_mm = (int16_t)offset,
-         },
-   });
-   marklin->invoke<rpc_wrapper::marklin::ControlTrain>(rpc_wrapper::marklin::TrainControl{
-      .cmd{
-            .set_speed_level = 1,
+      SensorId id{.bank = sensor[0], .index = 0};
+      {
+         auto result = std::from_chars(&sensor[1], sensor + strlen(sensor), id.index);
+         if (result.ec == std::errc::invalid_argument) {
+            return luaL_error(L, "Invalid sensor name provided");
+         }
+      }
+      marklin->invoke<rpc_wrapper::marklin::ControlTrain>(TrainControl{
+            .cmd{
+                  .set_destination = 1,
+                  .train_id = (uint8_t)train_id,
+            },
+            .new_destination{
+                  .where = id,
+                  .offset_mm = (int16_t)offset,
+            },
+      });
+      std::printf("Routing the train to %s%+d\r\n", sensor, offset);
+   } else if (!strcmp(ctl, "remove")) {
+      marklin->invoke<rpc_wrapper::marklin::ControlTrain>(TrainControl{.cmd{
+            .remove = 1,
             .train_id = (uint8_t)train_id,
-      },
-      .new_speed_level = (uint8_t) speed,
-});
-   std::printf("Routing the train to %s%+d\r\n", sensor, offset);
+      }});
+      std::printf("Unregistering train %d\r\n", train_id);
+   } else {
+      return luaL_error(L, "Unknown train control command");
+   }
    return LUA_OK;
 }
 
-static int l_train_sequence(lua_State* L) {
+static int l_tc_seq(lua_State* L) {
    using Op = SequenceCommand::Op;
    using CoFunc = SequenceCommand::CoFunc;
    // Extract and sanity check the arguments
@@ -327,21 +338,20 @@ static void print_lua_error(lua_State* L) {
       lua_setfield(L, -2, name);     \
    } while (0);
 
-static void run_script(std::string& buf) {
+static void run_script(const char* buf, size_t length) {
    // Create the Lua interpreter state
    lua_State* L = luaL_newstate();
    luaL_openlibs(L);
 
    // Initialize the `train` object
    lua_newtable(L);
-   ADD_TABLE_METHOD("init", l_train_init);
-   ADD_TABLE_METHOD("set_switch", l_train_set_switch);
-   ADD_TABLE_METHOD("start_sequence", l_train_start_sequence);
-   ADD_TABLE_METHOD("end_sequence", l_train_end_sequence);
-   ADD_TABLE_METHOD("sequence", l_train_sequence);
-   ADD_TABLE_METHOD("locate", l_train_locate);
-   ADD_TABLE_METHOD("set_dest", l_train_set_dest);
-   lua_setglobal(L, "train");
+   ADD_TABLE_METHOD("bind", l_tc_bind);
+   ADD_TABLE_METHOD("set_switch", l_tc_set_switch);
+   ADD_TABLE_METHOD("submit", l_tc_submit);
+   ADD_TABLE_METHOD("seq", l_tc_seq);
+   ADD_TABLE_METHOD("locate", l_tc_locate);
+   ADD_TABLE_METHOD("ctl", l_tc_ctl);
+   lua_setglobal(L, "tc");
    lua_pushcfunction(L, l_exit);
    lua_setglobal(L, "exit");
 
@@ -363,8 +373,8 @@ static void run_script(std::string& buf) {
    train_id = -1;
 
    // Load (parse) the string
-   if (luaL_loadbuffer(L, buf.c_str(), buf.length(), "User Input") != LUA_OK) {
-      std::printf("Failed to load LUA script. Reason:\r\n");
+   if (luaL_loadbuffer(L, buf, length, "User Input") != LUA_OK) {
+      std::printf("\e[1;37;41mFailed to load LUA script.\e[0m Reason:\r\n");
       print_lua_error(L);
       lua_close(L);
       return;
@@ -372,7 +382,7 @@ static void run_script(std::string& buf) {
 
    // Run the string
    if (lua_pcall(L, 0, 0, 0) != LUA_OK) {
-      std::printf("Failed to run LUA script. Reason:\r\n");
+      std::printf("\e[1;37;41mFailed to run LUA script.\e[0m Reason:\r\n");
       print_lua_error(L);
       lua_close(L);
       return;
@@ -391,7 +401,12 @@ void main() {
    std::printf("%s\r\n", welcomeText);
    std::printf("%s", promptText1);
    std::fflush(stdout);
-   std::string buffer;
+
+   // Allocate a buffer and set the cursor location in this buffer
+   static constexpr int BufferSize = 1024;
+   int bufpos = 0, linepos = 0;
+   auto buffer = new char[BufferSize + 1];
+
    while (true) {
       int ch = std::getc(stdin);
       if (ch == 0x3 /* ^C */) {
@@ -400,38 +415,36 @@ void main() {
       } else if (ch == 0x4 /* ^D */) {
          std::printf("\r\n%s", promptText2);
          std::fflush(stdout);
-         run_script(buffer);
-         buffer.clear();
+         buffer[bufpos + 1] = 0;
+         run_script(buffer, bufpos);
+         bufpos = 0;
+         linepos = 0;
          std::printf("%s", promptText1);
          std::fflush(stdout);
-      } else if (ch == '\r' || ch == '\n') {
+      } else if ((ch == '\r' || ch == '\n') && bufpos < BufferSize) {
+         buffer[bufpos++] = '\n';
+         linepos = bufpos;
          std::printf("\r\n>>> ");
-         buffer.append({'\n'});
          std::fflush(stdout);
       } else if (ch == 0x18 /* ^X */) {
          std::printf("\r\nCancelled\r\n");
          std::printf("%s", promptText1);
          std::fflush(stdout);
-         buffer.clear();
-      } else if (std::isprint(ch)) {
+         bufpos = 0;
+         linepos = 0;
+         bufpos = 0;
+      } else if (ch == 0x0B /* ^K */) {
+         bufpos = linepos;
+         std::printf("\e[2K\r%s>>> ");
+         std::fflush(stdout);
+      } else if ((ch == 127 || ch == 8 /* Backspace or DEL */) && (bufpos - linepos) > 0) {
+         bufpos--;
+         std::printf("\b \b");
+         std::fflush(stdout);
+      } else if (std::isprint(ch) && bufpos < BufferSize) {
+         buffer[bufpos++] = ch;
          std::putchar(ch);
-         buffer.append({(char)ch});
          std::fflush(stdout);
       }
    }
 }
-
-/*
-
--- Sample sequencer code --
-train.init(55)
-train.set_switch(1, "C")
-train.set_switch(2, "S")
-train.start_sequence()
-train.sequence(SET_SPEED, 10)
-train.sequence(WAIT_FOR_SENSOR, "A15")
-train.sequence(DELAY, 10)
-train.sequence(SET_SPEED, 0)
-train.end_sequence(true) -- true for "block until finish"
-
-*/

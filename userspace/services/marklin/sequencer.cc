@@ -5,6 +5,7 @@
 #include "core/constants.h"
 #include "marklin.h"
 #include "rpc_wrapper/marklin.h"
+#include "user/rpc.h"
 #include "user/thread.h"
 
 using namespace rpc_wrapper::marklin::_;
@@ -106,8 +107,14 @@ bool Sequencer::run() {
             user::log("Running %s\r\n", buf);
          }
       }
-      if (cmd.run(user::thread::get_parent_tid(), *this)) {
-         return true;
+      try {
+         if (cmd.run(user::thread::get_parent_tid(), *this)) {
+            return true;
+         }
+      } catch (user::rpc::client_error&) {
+         // Parent died, that is OK, just exit
+         user::log("Sequencer is exiting\r\n");
+         user::thread::exit(0);
       }
    }
    return false;
