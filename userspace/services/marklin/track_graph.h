@@ -55,7 +55,14 @@ public:
    class NormPos;
 
    enum class Type { TrackA, TrackB };
+   enum class RouteOpt { NO_CONSTRAIN, NO_REVERSE, FORCE_REVERSE };
    using Segment = std::pair<iterator, iterator>;
+
+   /**
+    * @brief 
+    * Return type for dijkstra routing
+    */
+   struct RouteResult;
 
 public:
    static TrackGraph& inst();
@@ -67,7 +74,7 @@ public:
 
    iterator get_sensor(SensorId id);
    iterator get_boundary(int id, bool is_exit);
-   iterator dijkstra(iterator src, iterator dest);
+   RouteResult dijkstra(iterator src, iterator dest, RouteOpt option = RouteOpt::NO_REVERSE);
 
    /**
     * @brief
@@ -160,4 +167,9 @@ private:
    track_node const* node_;
    mm_t offset_;
    std::optional<SwitchState> sw_state_;
+};
+
+struct TrackGraph::RouteResult {
+   bool reverse;
+   iterator route_it;
 };
