@@ -208,8 +208,8 @@ int Train::on_location_changed(NodeId node) {
    cur_state_.cur_route = it;
    cur_segment_.first = it;
    cur_segment_.second = ++it;
-   bool valid = TrackGraph::inst().push_segment(id_, cur_segment_);
-   if (!valid) {
+   auto seg_leader = TrackGraph::inst().push_segment(id_, cur_segment_);
+   if (!seg_leader) {
       throw std::runtime_error{"Locate failed: Start segment is occupied!"};
    }
    return 0;
@@ -269,8 +269,8 @@ void Train::on_next_segment() {
       user::log("Train %d has overstepped its reserved segments\r\n", id_);
       if (cur_state_.target_speed_level > 0) {
          Segment next_seg{cur_segment_.first, ++cur_segment_.second};
-         bool ok = TrackGraph::inst().push_segment(id_, next_seg);
-         if (!ok) {
+         auto seg_leader = TrackGraph::inst().push_segment(id_, next_seg);
+         if (!seg_leader) {
             set_train_speed(0);
             throw std::runtime_error("Train overstepped its segments!\r\n");
          }

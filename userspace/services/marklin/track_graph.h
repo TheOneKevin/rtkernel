@@ -81,13 +81,18 @@ public:
     * Try to push the segment into the train's queue and push the train to the
     * segment's queue
     *
-    * @return Return the leader of the segment (could be the train itself) if success
+    * @return
+    * Return the leader of the segment (could be the train itself) if succeed.
+    * 
+    * If allow_group is false, the return train should be always the same as
+    * the input train if succeed
     */
-   std::optional<uint8_t> push_segment(uint8_t train, Segment segment);
+   std::optional<uint8_t> push_segment(uint8_t train, Segment segment, bool allow_group = false);
 
    /**
     * @brief
-    *
+    * Pop the segment from the train's queue and remove the train from the segment's
+    * queue. Each train will remain at least one segment.
     */
    void pop_segment(uint8_t train);
 

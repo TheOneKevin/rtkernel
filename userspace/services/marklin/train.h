@@ -100,7 +100,7 @@ private: // Data structures here
    };
 
    struct ReservationInfo {
-      bool success;
+      std::optional<uint8_t> leader;
       Segment seg;
    };
 

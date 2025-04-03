@@ -323,7 +323,7 @@ TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
    return {src.cur_, result_sw_state};
 }
 
-std::optional<uint8_t> TrackGraph::push_segment(uint8_t train, Segment segment) {
+std::optional<uint8_t> TrackGraph::push_segment(uint8_t train, Segment segment, bool allow_group) {
    if (is_log_enabled(LogType::TrackReservation)) {
       user::log("Train %d try reserving [%s:%s]\r\n", train, segment.first.name(),
                 segment.second.name());
@@ -336,18 +336,22 @@ std::optional<uint8_t> TrackGraph::push_segment(uint8_t train, Segment segment) 
 
    for (auto& queue : seg_train_queue_) {
       if (segment == queue.segment || segment.first == queue.segment.first) {
-         // In these two cases, our current train enters from the same entrance as
-         // the train who reserves this segment before, so our current train can
-         // safely line up in the queue and we return the one in front of us.
-         result = queue.train_queue.back();
-         queue.train_queue.emplace(train);
+         // In these two cases, our current train enters from the same entrance
+         // as the train who reserves this segment before, so our current train
+         // can safely line up in the queue and we return the one in front of us.
          find_reserve = true;
+         // Only try to share this segment if allow_group is true
+         if (allow_group) {
+            result = queue.train_queue.back();
+            queue.train_queue.emplace(train);
+         }
          break;
       } else if (segment.second == queue.segment.second) {
          // In this case, we are at a merge and our current train enters from a
          // different entrance. It is possible to have collision. So we cannot
-         // enter this segment
+         // enter this segment.
          find_reserve = true;
+         // This is a fail case for both allow_group being true or false.
          break;
       }
 
@@ -356,21 +360,26 @@ std::optional<uint8_t> TrackGraph::push_segment(uint8_t train, Segment segment) 
       SegEdges curr_edges{};
       get_segment_edges(curr_edges, queue.segment);
       for (auto edge : seg_edges) {
-         if (curr_edges.contains(edge)) {
-            find_reserve = true;
-            break;
-         }
+         if (!curr_edges.contains(edge)) continue;
+         find_reserve = true;
+         // This is also a fail case for both allow_group being true or false.
+         break;
       }
    }
 
    // No one is on this segment right now and we are the leader
    if (!find_reserve) {
+      SegTrains new_seg_train{segment, std::queue<uint8_t>{}};
+      new_seg_train.train_queue.emplace(train);
+      seg_train_queue_.emplace_back(new_seg_train);
       result = train;
    }
 
    // Remember to update train_seg_queue_
    if (result) {
       train_seg_queue_[train].emplace(segment);
+      // Safety assertion check
+      assert(!allow_group && result.value() == train);
    }
 
    if (is_log_enabled(LogType::TrackReservation)) {
@@ -387,9 +396,17 @@ std::optional<uint8_t> TrackGraph::push_segment(uint8_t train, Segment segment) 
 }
 
 void TrackGraph::pop_segment(uint8_t train) {
-   Segment segment = train_seg_queue_[train].front();
-   train_seg_queue_[train].pop();
+   // Check if the train is in the queue
+   auto it = train_seg_queue_.find(train);
+   if (it == train_seg_queue_.end()) return;
 
+   // Leave at least 1 segment in the queue
+   SegQueue& queue = it->second;
+   if (queue.size() == 1) return;
+   Segment segment = queue.front();
+   queue.pop();
+
+   // Now remove the segment from seg_train_queue_
    for (auto it = seg_train_queue_.begin(); it != seg_train_queue_.end(); ++it) {
       // Same first or second are also considered as same segment
       if (segment != it->segment) continue;

@@ -43,8 +43,8 @@ cxx::generator<Train::ReservationInfo> Train::coh_reserve_next(double v0, mm_t d
       }
 
       // Let the user know if we've reserved it, and which segment
-      bool success = tg.push_segment(id_, seg);
-      co_yield {success, seg};
+      auto seg_leader = tg.push_segment(id_, seg);
+      co_yield {seg_leader, seg};
       cur_segment_.second = it;
 
       // It is up to the user to ensure the segment is reserved here
@@ -194,8 +194,8 @@ TrainTask Train::coro_resume_sequence() {
    k_state_.last_stop_dist_estimate = dX;
 
    // Finally, we wait to reserve all the segments
-   for (auto [success, seg] : coh_reserve_next(v0, dX)) {
-      if (success) continue;
+   for (auto [seg_leader, seg] : coh_reserve_next(v0, dX)) {
+      if (seg_leader) continue;
       while (!TrackGraph::inst().push_segment(id_, seg)) {
          seq_.reset();
          seq_.add(SequenceCommand::DELAY(tick_t{1_s}));
@@ -243,8 +243,8 @@ TrainTask Train::coro_move_one_segment() {
     * will reserve all remaining the segments whilst the train is stopped.
     */
    if (!cur_state_.stop) {
-      for (auto [success, seg] : coh_reserve_next(v0, dX)) {
-         if (success) continue;
+      for (auto [seg_leader, seg] : coh_reserve_next(v0, dX)) {
+         if (seg_leader) continue;
          user::log("Train %d is waiting to reserve segments\r\n", id_);
          seq_.reset();
          seq_.add(SequenceCommand::SET_SPEED(0));
