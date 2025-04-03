@@ -66,4 +66,5 @@
       "build/**"
    ],
    "search.quickOpen.includeHistory": false,
+   "python.analysis.typeCheckingMode": "standard",
 }

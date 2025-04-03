@@ -50,7 +50,6 @@ namespace platform::exception {
     * @param frame The exception frame.
     * @param kind The exception "kind" code.
     */
-   [[noreturn]]
    void handle_error(Frame* frame, uint64_t kind);
 
 } // namespace platform::exception

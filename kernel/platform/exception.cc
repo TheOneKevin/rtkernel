@@ -210,7 +210,15 @@ void platform::exception::handle_error(Frame* frame, uint64_t kind) {
 
    // Dump the exception register frame now
    dump_frame(frame);
-   platform::arch::halt();
+
+   // Either go to the _Exit() handler or halt
+   if(cur_thread && cur_thread->exit_address != 0 && !cur_thread->thread_error) {
+      frame->x[0] = 0xDEAD;
+      frame->elr_elx = cur_thread->exit_address;
+      core::thread::cur_thread()->set_error_state();
+   } else {
+      platform::arch::halt();
+   }
 }
 
 static bool handle_user_mem_fault(uint64_t iss) {
@@ -323,4 +331,5 @@ extern "C" void cpp_lower_sync_exc_handler(Frame* frame) {
 extern "C" [[noreturn]]
 void cpp_illegal_exc_handler(Frame* frame, uint64_t kind) {
    handle_error(frame, kind);
+   platform::arch::halt();
 }

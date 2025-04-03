@@ -1,7 +1,6 @@
 #include <user/rpc.h>
 #include <user/services.h>
 
-#include <queue>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -45,6 +44,10 @@ static SensorRecording sensor_data{};
 static bool enable_sensor_recording = false;
 static bool switches_managed = true;
 
+//===----------------------------------------------------------------------===//
+// General public API functions
+//===----------------------------------------------------------------------===//
+
 void update_switches(SwitchState new_state, bool force) {
    auto& track = TrackGraph::inst();
    // Perform a diff of the switch states
@@ -68,11 +71,7 @@ void update_switches(SwitchState new_state, bool force) {
    }
 }
 
-//===----------------------------------------------------------------------===//
-// Private helper functions
-//===----------------------------------------------------------------------===//
-
-static Train& get_train_by_id(uint8_t id) {
+Train& get_train_by_id(uint8_t id) {
    auto it = map_id2train.find(id);
    if (it == map_id2train.end()) {
       throw std::runtime_error{"Tried to grab non-existent train"};

@@ -68,6 +68,8 @@ static void finalize_thread_create(Thread* thread) {
       cxx::memset(v_start, 0, ph.p_memsz);
       cxx::memcpy(v_start, p_start, ph.p_filesz);
    }
+   // 4. Find out where the _Exit() symbol is
+   thread->exit_address = thread->image.get_func_addr("_Exit");
 }
 
 //===----------------------------------------------------------------------===//

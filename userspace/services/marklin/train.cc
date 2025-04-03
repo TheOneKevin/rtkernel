@@ -10,6 +10,7 @@
 
 #include "corolib.h"
 #include "marklin.h"
+#include "measure_data.inc"
 #include "rpc_wrapper/marklin.h"
 #include "track_graph.h"
 
@@ -57,27 +58,11 @@ void Train::set_train_speed(unsigned speed) {
    k_state_.speed_level = speed;
 }
 
-EventAwaitable Train::upload(Sequencer& seq) {
-   static SerializedSequenceT buf{};
-   if (!seq.validate()) {
-      throw std::runtime_error{"Tried to upload invalid sequence :("};
-   }
-   if (!is_sequencer_deferred_) {
-      throw std::runtime_error{"Called upload() when sequencer is not deferred"};
-   }
-   buf.resize(0);
-   seq.serialize(id_, buf);
-   seq.reset();
-   is_sequencer_deferred_ = false;
-   user::rpc::defer_reply<seq::CoroNotify>(sequencer_.get_tid(), buf);
-   return tasks_.await(TrainEvent::CORO_COMMAND);
-}
-
 void Train::dump() const {
-   user::log("id=%d sl=%d avg_v=%fmm/tick est_t=%lldus err=%lldus @ %s\r\n", //
+   user::log("id=%d sl=%d avg_v=%fmm/tick est_t=%lldus err=%lldus @ %s, Xstop=%ld\r\n", //
              (int)id_, k_state_.speed_level, k_state_.average_last_velocity,
              k_state_.estimated_next_arrival, k_state_.last_arrival_time_error,
-             k_state_.last_sensor.name());
+             k_state_.last_sensor.name(), k_state_.last_stop_dist_estimate);
 }
 
 //===----------------------------------------------------------------------===//
@@ -116,7 +101,7 @@ void Train::on_next_sensor_hit(tick_t when, uint8_t) {
       user::log("dX = %lldmm dT = %lldticks\r\n", int64_t(deltaX), int64_t{deltaT});
       dump();
    }
-   move_one_segment();
+   on_next_segment();
 }
 
 void Train::on_coro_command(SequenceCommand::Op op, CoFunc fn_id) {
@@ -133,14 +118,14 @@ void Train::on_coro_command(SequenceCommand::Op op, CoFunc fn_id) {
             case CoFunc::WaitForSequence:
                task = coro_wait_for_sequence();
                break;
-            case CoFunc::StartupSequence:
-               task = coro_startup_sequence();
+            case CoFunc::ResumeSequence:
+               task = coro_resume_sequence();
                break;
             case CoFunc::StopSequence:
-               task = coro_stop_sequence();
-               return;
-            default: // Unknown function, just ignore it
-               return;
+            task = coro_stop_sequence();
+            break;
+            default: // Unknown function
+               throw std::runtime_error{"Unknown coroutine called"};
          }
          tasks_.add(task);
          break;
@@ -176,20 +161,29 @@ int Train::on_user_train_control(TrainControl ctl) {
       cur_state_.target_speed_level = ctl.new_speed_level;
    }
    if (ctl.cmd.set_destination) {
+      // Route to the sensor that the offset is from, this is bound to be
+      // unambiguous unless the user gave us garbage (then it is not normalizable)
       auto [sensor, offset_mm] = ctl.new_destination;
       auto dest_it = track.get_sensor(sensor);
       auto dest_pos = dest_it.to_norm_pos(mm_t{offset_mm});
-      // Did the user give us garbage?
-      if (!dest_pos) {
-         return -1;
+      if (!dest_pos) return -1;
+      auto route = track.dijkstra(cur_segment_.second, dest_it);
+      if (!route) return -1;
+      cur_state_.cur_route = route;
+      cur_state_.terminal = dest_pos;
+      // Push the new iterator so we know to swap the switch states when the
+      // segment's first iterator reaches to the point
+      cur_segment_.second = TrackIt(cur_segment_.second, route.sw_state());
+      if (!cur_state_.future_routes.empty() &&
+          cur_state_.future_routes.back() == cur_segment_.second) {
+         cur_state_.future_routes.back() = cur_segment_.second;
+      } else {
+         cur_state_.future_routes.push(cur_segment_.second);
+         if (is_log_enabled(LogType::TrainDetails)) {
+            user::log("Added iterator swap point %s (SW 0x%X)\r\n", cur_segment_.second.name(),
+                      cur_segment_.second.sw_state().value());
+         }
       }
-      cur_state_.cur_route = track.dijkstra(cur_segment_.second, dest_it);
-      cur_state_.terminal = dest_it;
-      // FIXME(kevin): Offset from destination
-      const auto sw = cur_state_.cur_route.sw_state();
-      // FIXME(): Think about this
-      cur_segment_.first = TrackGraph::iterator(cur_segment_.first, sw);
-      cur_segment_.second = TrackGraph::iterator(cur_segment_.second, sw);
    }
    return 0;
 }
@@ -199,6 +193,7 @@ int Train::on_location_changed(NodeId node) {
    char name[3]{node.str_id[0], node.str_id[1], 0};
    user::log("Request locate train %d at %s%d\r\n", (int)id_, name, id);
 
+   // Figure out where the train should be located
    TrackIt it;
    if (name[0] == 'E' && name[1] == 'N') {
       it = TrackGraph::inst().get_boundary(id, false);
@@ -206,7 +201,6 @@ int Train::on_location_changed(NodeId node) {
       SensorId sensor_id{.bank = name[0], .index = (unsigned char)id};
       it = TrackGraph::inst().get_sensor(sensor_id);
    } else {
-      user::log("Warning: Unknown location node\r\n");
       return -1;
    }
 
@@ -233,7 +227,7 @@ void Train::on_sensor_miss(SensorId id, uint8_t payload) {
    user::log("Train %d missed sensor: %c%d, Payload = %d\r\n", (int)id_, id.bank, (int)id.index,
              (int)payload);
    if (enable_bullet_phys) {
-      move_one_segment();
+      on_next_segment();
    }
 }
 
@@ -241,37 +235,92 @@ void Train::on_sensor_miss(SensorId id, uint8_t payload) {
 // Train helper functions
 //===----------------------------------------------------------------------===//
 
-void Train::move_one_segment() {
+EventAwaitable Train::upload(Sequencer& seq) {
+   static SerializedSequenceT buf{};
+   if (!seq.validate()) {
+      throw std::runtime_error{"Tried to upload invalid sequence :("};
+   }
+   if (!is_sequencer_deferred_) {
+      throw std::runtime_error{"Called upload() when sequencer is not deferred"};
+   }
+   buf.resize(0);
+   seq.serialize(id_, buf);
+   seq.reset();
+   is_sequencer_deferred_ = false;
+   user::rpc::defer_reply<seq::CoroNotify>(sequencer_.get_tid(), buf);
+   return tasks_.await(TrainEvent::CORO_COMMAND);
+}
+
+void Train::on_next_segment() {
    // Release the last segment
    TrackGraph::inst().pop_segment(id_);
    ++cur_segment_.first;
+   // Is it time to replace the iterator?
+   if (!cur_state_.future_routes.empty() &&
+       cur_segment_.first == cur_state_.future_routes.front()) {
+      cur_segment_.first = cur_state_.future_routes.front();
+      if (is_log_enabled(LogType::TrainDetails)) {
+         user::log("Reached iterator swap point %s - (SW 0x%X)\r\n", cur_segment_.first.name(),
+         cur_state_.future_routes.front().sw_state().value());
+      }
+      cur_state_.future_routes.pop();
+   }
+   // If we overstep our boundary, try to reserve the next one. Otherwise, stop.
    if (cur_segment_.first == cur_segment_.second) {
-      throw std::runtime_error{"Train has overstepped its reserved segments"};
+      user::log("Train %d has overstepped its reserved segments\r\n", id_);
+      if (cur_state_.target_speed_level > 0) {
+         Segment next_seg{cur_segment_.first, ++cur_segment_.second};
+         bool ok = TrackGraph::inst().push_segment(id_, next_seg);
+         if (!ok) {
+            set_train_speed(0);
+            throw std::runtime_error("Train overstepped its segments!\r\n");
+         }
+      }
    }
    user::log("id=%d [%s - %s]\r\n", (int)id_, cur_segment_.first.name(),
              cur_segment_.second.name());
 }
 
 //===----------------------------------------------------------------------===//
-// Train kinematic modelling
+// Train kinematics
 //===----------------------------------------------------------------------===//
 
 mm_t Train::compute_stop_distance(double v0) const {
-   // TODO(kevin): Adjust this alpha value here
-   const double alpha = 0.03;
+   const double alpha = get_alpha_estimate(v0);
+   if (is_log_enabled(LogType::TrainDetails)) {
+      user::log("alpha = %f\r\n", alpha);
+   }
    const double dX = v0 * v0 * alpha;
    return mm_t{int64_t(dX)};
 }
 
-std::optional<NormPos> Train::compute_stop_point(mm_t dX) const {
-   const auto [seg_st, seg_fn] = cur_segment_;
+std::optional<NormPos> Train::compute_stop_point(Segment seg, mm_t dX) const {
+   const auto [seg_st, seg_fn] = seg;
    // Grab the segment before the last one that is at least dX away
-   TrackGraph::iterator last;
-   for(auto it = seg_st; it != seg_fn && it.distance_to(seg_fn) < dX; ++it) last = it;
-   if(!last) {
-      return seg_fn.to_norm_pos(mm_t{0});
-   }
-   // Calclate the difference
-   const mm_t offset = last.distance_to(seg_fn) - dX;
+   TrackIt last = seg_st;
+   for (auto it = seg_st; it != seg_fn && it.distance_to(seg_fn) > dX; ++it) last = it;
+   // Calculate the difference
+   const mm_t offset = std::max(mm_t{0}, last.distance_to(seg_fn) - dX);
    return last.to_norm_pos(offset);
+}
+
+double Train::get_alpha_estimate(double v0) const {
+   auto& train_alpha = alpha_table.at(id_);
+   if (v0 <= train_alpha.begin()->first) return train_alpha.begin()->first;
+   if (v0 >= train_alpha.rbegin()->first) return train_alpha.rbegin()->first;
+
+   auto upper = train_alpha.upper_bound(v0);
+   auto lower = std::prev(upper);
+
+   double x1 = lower->first;
+   double y1 = lower->second;
+   double x2 = upper->first;
+   double y2 = upper->second;
+
+   return y1 + (y2 - y1) * (v0 - x1) / (x2 - x1);
+}
+
+double Train::get_speed_estimate(int SL) const {
+   // FIXME(kevin): Use calibration data here.
+   return (cur_state_.target_speed_level / 14.0) * 5.5 /* mm/tick */;
 }

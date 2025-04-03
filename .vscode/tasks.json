@@ -13,6 +13,7 @@
             "command": [
                "cmake . -B build",
                "-DENABLE_QEMU=OFF",
+               "-DENABLE_VAR_LOG=OFF",
                "-DENABLE_USER_LOGS=ON",
                "-DENABLE_KERNEL_O3=ON",
                "-DENABLE_DEBUG=ON",

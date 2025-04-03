@@ -47,7 +47,7 @@ namespace rpc_wrapper::marklin::_ {
 #define CO_CALL_LIST_MACRO(F) \
    F(MoveOneSegment)          \
    F(WaitForSequence)         \
-   F(StartupSequence)         \
+   F(ResumeSequence)          \
    F(StopSequence)
 #define SEQUENCE_COMMAND_LIST_MACRO(F) \
    F(NOP)                              \

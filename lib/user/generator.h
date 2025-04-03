@@ -16,6 +16,7 @@ namespace cxx {
          generator<T> get_return_object() { return generator{Handle::from_promise(*this)}; }
          static std::suspend_always initial_suspend() noexcept { return {}; }
          static std::suspend_always final_suspend() noexcept { return {}; }
+         void return_void() noexcept {}
          std::suspend_always yield_value(T value) noexcept {
             current_value = std::move(value);
             return {};

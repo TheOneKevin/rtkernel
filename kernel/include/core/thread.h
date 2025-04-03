@@ -95,6 +95,8 @@ namespace core::thread {
 
       /// @brief Thread's entry address, here for ease of access
       uint64_t entry_address;
+      /// @brief Thread's _Exit() function address, here for exceptions
+      uint64_t exit_address;
       /// @brief Address for thread's fake TLS section, 0 if there is no TLS
       uint64_t tls_address;
       /// @brief Saved thread state
@@ -108,6 +110,8 @@ namespace core::thread {
       Ipc ipc;
       /// @brief Threads waiting to send IPC to this thread
       cxx::IntrusiveList<Thread> mailbox;
+      /// @brief Error flag (this should really be a state)
+      bool thread_error;
 
    public:
       Thread(mem::Page* l0, uint64_t priority, elf::Parser&);
@@ -151,6 +155,11 @@ namespace core::thread {
        * @brief Dump the thread name and state as a printable string.
        */
       char const* dump(bool print_state = false) const;
+
+      /**
+       * @brief Mark the current thread as in an error state
+       */
+      void set_error_state() { thread_error = true; }
 
    public:
       libkernel::PerfMonitor& get_event_block_perf() const;

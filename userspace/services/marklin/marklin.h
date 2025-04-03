@@ -5,6 +5,8 @@
 #include "core/constants.h"
 #include "rpc_wrapper/marklin.h"
 
+struct Train;
+
 /**
  * @brief Struct of all the sensors reported and the time they're reported.
  * No processing (i.e, edge detection/filtering) is performed.
@@ -85,6 +87,8 @@ enum class LogType : uint32_t {
    TrainKinematics = (1 << 4),
    /// @brief For whatever logs enabled, enable extra details
    TrackGraphDetails = (1 << 5),
+   /// @brief For more verbose train logs
+   TrainDetails = (1 << 6)
 };
 
 /**
@@ -99,6 +103,14 @@ bool is_log_enabled(LogType ty);
  * if they changed or not.
  */
 void update_switches(seq::SwitchState new_state, bool force);
+
+/**
+ * @brief Get the train by its ID. Will throw if the train doesn't exist.
+ * 
+ * @param id The ID of the train to get
+ * @return Train& The train object returned
+ */
+Train& get_train_by_id(uint8_t id);
 
 void s88_main();
 void sequencer_main();
