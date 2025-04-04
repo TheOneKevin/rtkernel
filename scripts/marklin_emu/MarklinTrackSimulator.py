@@ -36,20 +36,20 @@ class MarklinTrackSimulator:
         self.sensors = [0] * 80  # 80 sensors, 0-indexed
         self.speed_table = {
             0: 0,      # Stopped
-            1: 30,     # Example speed values in mm/s
-            2: 45,
-            3: 60,
-            4: 80,
-            5: 100,
-            6: 120,
-            7: 140,
-            8: 160,
-            9: 180,
-            10: 200,
-            11: 220,
-            12: 240,
-            13: 260,
-            14: 280,
+            1: 40,     # Example speed values in mm/s
+            2: 80,
+            3: 120,
+            4: 160,
+            5: 200,
+            6: 240,
+            7: 280,
+            8: 320,
+            9: 360,
+            10: 400,
+            11: 440,
+            12: 480,
+            13: 520,
+            14: 550,
         }
         self.time = 0  # Simulation time in milliseconds
         self.reset_sensors = False # True to reset sensors after 0x85

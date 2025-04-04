@@ -180,7 +180,7 @@ int Train::on_user_train_control(TrainControl ctl) {
          cur_state_.future_routes.back() = cur_segment_.second;
       } else {
          cur_state_.future_routes.push(cur_segment_.second);
-         if (is_log_enabled(LogType::TrainDetails)) {
+         if (is_log_enabled(LogType::TrainDebug)) {
             user::log("Added iterator swap point %s (SW 0x%X)\r\n", cur_segment_.second.name(),
                       cur_segment_.second.sw_state().value());
          }
@@ -192,7 +192,9 @@ int Train::on_user_train_control(TrainControl ctl) {
 int Train::on_location_changed(NodeId node) {
    int id = node.num_id;
    char name[3]{node.str_id[0], node.str_id[1], 0};
-   user::log("Request locate train %d at %s%d\r\n", (int)id_, name, id);
+   if (is_log_enabled(LogType::TrainDetails)) {
+      user::log("Request locate train %d at %s%d\r\n", (int)id_, name, id);
+   }
 
    // Figure out where the train should be located
    TrackIt it;
@@ -260,7 +262,7 @@ void Train::on_next_segment() {
    if (!cur_state_.future_routes.empty() &&
        cur_segment_.first == cur_state_.future_routes.front()) {
       cur_segment_.first = cur_state_.future_routes.front();
-      if (is_log_enabled(LogType::TrainDetails)) {
+      if (is_log_enabled(LogType::TrainDebug)) {
          user::log("Reached iterator swap point %s - (SW 0x%X)\r\n", cur_segment_.first.name(),
                    cur_state_.future_routes.front().sw_state().value());
       }
@@ -278,8 +280,10 @@ void Train::on_next_segment() {
          }
       }
    }
-   user::log("id=%d [%s - %s]\r\n", (int)id_, cur_segment_.first.name(),
-             cur_segment_.second.name());
+   if (is_log_enabled(LogType::TrainDetails)) {
+      user::log("id=%d [%s - %s]\r\n", (int)id_, cur_segment_.first.name(),
+                cur_segment_.second.name());
+   }
 }
 
 //===----------------------------------------------------------------------===//
@@ -288,7 +292,7 @@ void Train::on_next_segment() {
 
 mm_t Train::compute_stop_distance(double v0) const {
    const double alpha = get_alpha_estimate(v0);
-   if (is_log_enabled(LogType::TrainDetails)) {
+   if (is_log_enabled(LogType::TrainDebug)) {
       user::log("alpha = %f\r\n", alpha);
    }
    const double dX = v0 * v0 * alpha;
