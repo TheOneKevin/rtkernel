@@ -35,6 +35,7 @@ constexpr bool operator<(mm_t a, int64_t b) { return int64_t(a) < b; }
 class TrackGraph {
 public:
    enum class Type { TrackA, TrackB };
+   enum class RouteOpt { NO_CONSTRAIN, NO_REVERSE, FORCE_REVERSE };
 
    /**
     * @brief
@@ -59,7 +60,7 @@ public:
 
    /**
     * @brief
-    * Construct with two consecutive iterators or empty, otherwise throw exception
+    * Pair of two iterators, representing a segment of the track graph.
     */
    struct Segment;
 
@@ -79,7 +80,7 @@ public:
 
    iterator get_sensor(SensorId id);
    iterator get_boundary(int id, bool is_exit);
-   RouteResult dijkstra(iterator src, iterator dest, bool allow_reverse = false);
+   RouteResult dijkstra(iterator src, iterator dest, RouteOpt option = RouteOpt::NO_REVERSE);
 
    /**
     * @brief
@@ -104,8 +105,8 @@ public:
    /**
     * @brief
     * Release all the segments of a train.
-    * 
-    * @param train 
+    *
+    * @param train
     */
    void pop_all_segments(uint8_t train);
 

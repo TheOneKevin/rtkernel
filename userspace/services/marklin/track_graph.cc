@@ -245,7 +245,13 @@ TrackGraph::iterator TrackGraph::get_boundary(int id, bool is_exit) {
    return iterator{&track_[idx], std::nullopt};
 }
 
-TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest, bool allow_reverse) {
+TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest, RouteOpt option) {
+   if (!src) {
+      throw std::invalid_argument{"nullptr src iterator"};
+   } else if (!dest) {
+      throw std::invalid_argument{"nullptr dest iterator"};
+   }
+
    struct State {
       int cost;
       bool reverse;
@@ -256,12 +262,6 @@ TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest, bool a
    struct StateComparator {
       bool operator()(const State& a, const State& b) const { return a.cost > b.cost; }
    };
-
-   if (!src) {
-      throw std::invalid_argument{"nullptr src iterator"};
-   } else if (!dest) {
-      throw std::invalid_argument{"nullptr dest iterator"};
-   }
 
    track_node const* start_node = src.cur_;
    track_node const* end_node = dest.cur_;
@@ -274,11 +274,17 @@ TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest, bool a
 
    // Initialization
    dist.fill(INT32_MAX);
-   pqueue.emplace(State{0, false, start_node, src.sw_state()});
-
-   if (allow_reverse) {
-      // Only try the reverse route from beginning, not in the middle of the path
-      pqueue.emplace(State{0, true, start_node->reverse, src.sw_state()});
+   switch (option) {
+      case RouteOpt::NO_CONSTRAIN:
+         pqueue.emplace(State{0, false, start_node, src.sw_state()});
+         pqueue.emplace(State{0, true, start_node->reverse, src.sw_state()});
+         break;
+      case RouteOpt::NO_REVERSE:
+         pqueue.emplace(State{0, false, start_node, src.sw_state()});
+         break;
+      case RouteOpt::FORCE_REVERSE:
+         pqueue.emplace(State{0, true, start_node->reverse, src.sw_state()});
+         break;
    }
 
    // main algorithm
