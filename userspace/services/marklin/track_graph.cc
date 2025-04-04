@@ -94,7 +94,8 @@ static mm_t dist_between(track_node const* src, track_node const* dest, SwitchSt
 // TrackGraph methods
 //===----------------------------------------------------------------------===//
 
-TrackGraph::TrackGraph(Type type) : track_{nullptr}, sw_state_{}, seg_train_queue_{} {
+TrackGraph::TrackGraph(Type type)
+      : track_{nullptr}, sw_state_{}, seg_train_queue_{}, train_seg_queue_{} {
    track_node* track = new track_node[TRACK_MAX];
    switch (type) {
       case Type::TrackA:
@@ -244,7 +245,7 @@ TrackGraph::iterator TrackGraph::get_boundary(int id, bool is_exit) {
    return iterator{&track_[idx], std::nullopt};
 }
 
-TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest) {
+TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest, bool allow_reverse) {
    struct State {
       int cost;
       bool reverse;
@@ -274,8 +275,11 @@ TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest) {
    // Initialization
    dist.fill(INT32_MAX);
    pqueue.emplace(State{0, false, start_node, src.sw_state()});
-   // Also try the reverse route, but only from beginning, not in the middle
-   pqueue.emplace(State{0, true, start_node->reverse, src.sw_state()});
+
+   if (allow_reverse) {
+      // Only try the reverse route from beginning, not in the middle of the path
+      pqueue.emplace(State{0, true, start_node->reverse, src.sw_state()});
+   }
 
    // main algorithm
    while (!pqueue.empty()) {
@@ -398,28 +402,28 @@ std::optional<uint8_t> TrackGraph::push_segment(uint8_t train, Segment segment, 
 
 void TrackGraph::pop_segment(uint8_t train) {
    // Check if the train is in the queue
-   auto it = train_seg_queue_.find(train);
-   if (it == train_seg_queue_.end()) return;
+   auto train_it = train_seg_queue_.find(train);
+   if (train_it == train_seg_queue_.end()) return;
 
    // Leave at least 1 segment in the queue
-   SegQueue& queue = it->second;
+   SegQueue& queue = train_it->second;
    if (queue.size() == 1) return;
    Segment segment = queue.front();
    queue.pop();
 
    // Now remove the segment from seg_train_queue_
-   for (auto it = seg_train_queue_.begin(); it != seg_train_queue_.end(); ++it) {
-      if (segment != it->segment) continue;
+   for (auto seg_it = seg_train_queue_.begin(); seg_it != seg_train_queue_.end(); ++seg_it) {
+      if (segment != seg_it->segment) continue;
       // The first segment for a train should also has this train to be its first train
-      if (it->train_queue.front() != train) {
+      if (seg_it->train_queue.front() != train) {
          char buf[64];
          snprintf(buf, sizeof(buf), "train %u try to pop segment [%s:%s] when it is not the leader",
                   train, segment.first.name(), segment.second.name());
          throw std::runtime_error{buf};
       }
-      it->train_queue.pop();
-      if (it->train_queue.empty()) {
-         seg_train_queue_.erase(it);
+      seg_it->train_queue.pop();
+      if (seg_it->train_queue.empty()) {
+         seg_train_queue_.erase(seg_it);
       }
       break;
    }
@@ -435,6 +439,24 @@ void TrackGraph::pop_segment(uint8_t train) {
          }
       }
    }
+}
+
+void TrackGraph::pop_all_segments(uint8_t train) {
+   auto train_it = train_seg_queue_.find(train);
+   if (train_it == train_seg_queue_.end()) return;
+
+   SegQueue& queue = train_it->second;
+   std::queue<uint8_t> new_train_queue{};
+
+   while (!queue.empty()) {
+      auto segment = queue.front();
+      // If we remove a train from a segment, this entire segment should be empty
+      // out, otherwise we cannot guarantee the safety of segment grouping.
+      std::erase_if(seg_train_queue_,
+                    [segment](const SegTrains& item) { return item.segment == segment; });
+      queue.pop();
+   }
+   train_seg_queue_.erase(train_it);
 }
 
 //===----------------------------------------------------------------------===//

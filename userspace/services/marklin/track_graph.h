@@ -79,7 +79,7 @@ public:
 
    iterator get_sensor(SensorId id);
    iterator get_boundary(int id, bool is_exit);
-   RouteResult dijkstra(iterator src, iterator dest);
+   RouteResult dijkstra(iterator src, iterator dest, bool allow_reverse = false);
 
    /**
     * @brief
@@ -125,8 +125,8 @@ private:
    track_node const* track_;
    SwitchState sw_state_;
 
-   std::unordered_map<uint8_t, SegQueue> train_seg_queue_;
    std::vector<SegTrains> seg_train_queue_;
+   std::unordered_map<uint8_t, SegQueue> train_seg_queue_;
 };
 
 class TrackGraph::iterator {
