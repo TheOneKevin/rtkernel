@@ -4,6 +4,7 @@
 #include <user/services.h>
 
 #include <cassert>
+#include <cstdio>
 #include <experimental/coroutine>
 #include <optional>
 #include <stdexcept>
@@ -150,6 +151,50 @@ void Train::on_user_new_sequence(tid_t caller, SerializedSequenceT buf, bool blo
    tasks_.notify(TrainEvent::USER_NEW_SEQUENCE);
 }
 
+bool Train::try_route_from_stopped(TrackGraph::RouteOpt opt, TrackIt dest_it) {
+   auto [st, fn] = cur_segment_;
+   auto& tg = TrackGraph::inst();
+   // Since the train is stopped, must route from start
+   Segment route_seg;
+   auto result = tg.dijkstra(st, dest_it, opt);
+   {
+      auto route_st = result.route_it;
+      if (!route_st) return -1;
+      auto route_fn = route_st;
+      ++route_fn;
+      route_seg = Segment{route_st, route_fn};
+   }
+   // If the train route is reversed, try to reserve the backwards segment
+   // Otherwise, update both the segments and update switches
+   bool reserved = true;
+   if (result.reverse) {
+      reserved = tg.push_segment(id_, route_seg);
+   } else {
+      cur_segment_ = route_seg;
+      cur_state_.cur_route = route_seg.first;
+      user::log("Routing gives segment [%s - %s]\r\n", cur_segment_.first.name(),
+                cur_segment_.second.name());
+      return true;
+   }
+   // If we succeed in reserving the segment, reverse the train and update
+   // the current segment iterator
+   if (result.reverse && reserved) {
+      putc(0x0F, marklin_);
+      putc(id_ & 0xFF, marklin_);
+      fflush(marklin_);
+      tg.pop_all_segments(id_);
+      tg.push_segment(id_, route_seg);
+      cur_segment_ = route_seg;
+      cur_state_.cur_route = route_seg.first;
+      user::log("Routing gives segment [%s - %s]\r\n", cur_segment_.first.name(),
+                cur_segment_.second.name());
+      return true;
+   }
+   // Otherwise, we failed (reserve & unable to reserve). Try to route
+   // in the forward direction...
+   return try_route_from_stopped(TrackGraph::RouteOpt::NO_REVERSE, dest_it);
+}
+
 int Train::on_user_train_control(TrainControl ctl) {
    auto& track = TrackGraph::inst();
    if (ctl.cmd.set_speed_level) {
@@ -166,23 +211,32 @@ int Train::on_user_train_control(TrainControl ctl) {
       auto dest_it = track.get_sensor(sensor);
       auto dest_pos = dest_it.to_norm_pos(mm_t{offset_mm});
       if (!dest_pos) return -1;
-      // FIXME: Now allow to reverse at the beginning
-      auto result = track.dijkstra(cur_segment_.second, dest_it);
-      auto route = result.route_it;
-      if (!route) return -1;
-      cur_state_.cur_route = route;
-      cur_state_.terminal = dest_pos;
-      // Push the new iterator so we know to swap the switch states when the
-      // segment's first iterator reaches to the point
-      cur_segment_.second = TrackIt(cur_segment_.second, route.sw_state());
-      if (!cur_state_.future_routes.empty() &&
-          cur_state_.future_routes.back() == cur_segment_.second) {
-         cur_state_.future_routes.back() = cur_segment_.second;
+      // Handle train stopped differently than train moving
+      if (k_state_.speed_level == 0) {
+         if (!try_route_from_stopped(TrackGraph::RouteOpt::NO_REVERSE, dest_it)) {
+            return -1;
+         }
+         auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), cur_segment_);
+         update_switches(new_sw, false);
+         cur_state_.terminal = dest_pos;
       } else {
-         cur_state_.future_routes.push(cur_segment_.second);
-         if (is_log_enabled(LogType::TrainDebug)) {
-            user::log("Added iterator swap point %s (SW 0x%X)\r\n", cur_segment_.second.name(),
-                      cur_segment_.second.sw_state().value());
+         auto result = track.dijkstra(cur_segment_.second, dest_it);
+         auto route = result.route_it;
+         if (!route) return -1;
+         cur_state_.cur_route = route;
+         cur_state_.terminal = dest_pos;
+         // Push the new iterator so we know to swap the switch states when the
+         // segment's first iterator reaches to the point
+         cur_segment_.second = TrackIt(cur_segment_.second, route.sw_state());
+         if (!cur_state_.future_routes.empty() &&
+             cur_state_.future_routes.back() == cur_segment_.second) {
+            cur_state_.future_routes.back() = cur_segment_.second;
+         } else {
+            cur_state_.future_routes.push(cur_segment_.second);
+            if (is_log_enabled(LogType::TrainDebug)) {
+               user::log("Added iterator swap point %s (SW 0x%X)\r\n", cur_segment_.second.name(),
+                         cur_segment_.second.sw_state().value());
+            }
          }
       }
    }

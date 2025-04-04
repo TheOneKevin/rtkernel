@@ -151,6 +151,7 @@ private: // Train private helper fnctions here
 
    double get_alpha_estimate(double v0) const;
    double get_speed_estimate(int SL) const;
+   bool try_route_from_stopped(TrackGraph::RouteOpt, TrackIt);
 
 private: // Coroutines (`coro_`) and helpers (`coh_`) go here
    TrainTask coro_wait_for_sequence();

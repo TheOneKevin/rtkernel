@@ -130,6 +130,9 @@ add_custom_target(
    COMMAND ${CMAKE_COMMAND} -E copy_if_different
            ${INIT_SCRIPT_PATH}
            ${SYSROOT_PATH}/etc/init.lua
+   COMMAND ${CMAKE_COMMAND} -E copy_directory
+           ${CMAKE_CURRENT_SOURCE_DIR}/userspace/demo
+           ${SYSROOT_PATH}/demo
    COMMAND ${CMAKE_COMMAND} -E copy_if_different
            ${CMAKE_CURRENT_BINARY_DIR}/rtkernel.elf
            ${SYSROOT_PATH}/boot/rtkernel.elf
