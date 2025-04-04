@@ -73,13 +73,17 @@ cxx::generator<Train::ReservationInfo> Train::coh_reserve_next(double v0, mm_t d
          if (v0 > 0) {
             delay = tick_t{uint64_t(std::round(std::abs(double(pt->offset()) / v0)))};
          }
-         user::log("Approaching final segment: %s + %ld ticks (%ld mm)\r\n", pt->it().name(), delay,
-                   pt->offset());
+         if (is_log_enabled(LogType::TrainDetails)) {
+            user::log("Approaching final segment: %s + %ld ticks (%ld mm)\r\n", pt->it().name(),
+                      delay, pt->offset());
+         }
          cur_state_.stop = StopInfo{sensor, delay};
       } else {
          // No sensor or delay, stop immediately
          cur_state_.stop = StopInfo{std::nullopt, 0_ticks};
-         user::log("Approaching final segment: null + 0 ticks\r\n");
+         if (is_log_enabled(LogType::TrainDetails)) {
+            user::log("Approaching final segment: null + 0 ticks\r\n");
+         }
       }
    }
 }
@@ -110,7 +114,9 @@ EventAwaitable Train::coh_resume_sequence() {
 //===----------------------------------------------------------------------===//
 
 TrainTask Train::coro_wait_for_sequence() {
-   user::log("Wait for sequence called\r\n");
+   if (is_log_enabled(LogType::TrainDetails)) {
+      user::log("Wait for sequence called\r\n");
+   }
    // Wait for the coro_run_user_sequence() to be called
    co_await tasks_.await(TrainEvent::USER_NEW_SEQUENCE);
    co_return;
@@ -128,23 +134,23 @@ TrainTask Train::coro_run_user_sequence() {
 }
 
 /**
- * @brief 
- * 
+ * @brief
+ *
  * Precondition:
- * 
+ *
  * - Train's cur_state_.stop StopInfo is populated such that train does not
  *   cross the segment boundary, and it reaches the terminal.
- * 
+ *
  * - Last segment is reserved, no more segments.
- * 
+ *
  * Postcondition:
- * 
+ *
  * - Train does not cross the final segment boundary.
- * 
+ *
  * - Train is at SL 0
- * 
+ *
  * - Train's cur_state_ RoutInfo is reset
- * 
+ *
  */
 TrainTask Train::coro_stop_sequence() {
    seq_.reset();
@@ -155,8 +161,12 @@ TrainTask Train::coro_stop_sequence() {
    }
    seq_.add(SequenceCommand::SET_SPEED(0));
    seq_.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
-   co_await upload(seq_);
+
    cur_state_.reset();
+   auto it = cur_segment_.first;
+   while (++it != cur_segment_.second) on_next_segment();
+
+   co_await upload(seq_);
    co_return;
 }
 
