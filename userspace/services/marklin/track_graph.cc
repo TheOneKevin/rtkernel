@@ -225,7 +225,7 @@ TrackGraph::iterator TrackGraph::get_boundary(int id, bool is_exit) {
    int idx = 124;
    if (is_exit) idx += 1;
 
-   if (track_type() == Type::TrackA) {
+   if (track_type() == Type::TrackB) {
       if (id == 6 || id == 8) {
          throw std::invalid_argument{"invalid boundary id"};
       }
