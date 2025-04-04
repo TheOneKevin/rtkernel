@@ -331,12 +331,36 @@ static int l_load(lua_State* L) {
          break;
       }
    }
-   if(!image) {
+   if (!image) {
       return luaL_error(L, "Cannot find the file");
    }
    // Copy the contents into our address space and run it
-   std::string buf{(const char*) image->file};
+   std::string buf{(const char*)image->file};
    luaL_dostring(L, buf.c_str());
+   return LUA_OK;
+}
+
+static std::vector<std::string> global_imports;
+
+static int l_import(lua_State* L) {
+   if (!lua_isstring(L, 1)) {
+      return luaL_error(L, "Expected string (file name) as 1st argument");
+   }
+   auto filename = std::string_view{lua_tostring(L, 1)};
+   tar::File const* image = nullptr;
+   void* rd = reinterpret_cast<void*>(core::UserInitrdAddress);
+   for (auto& file : tar::Parser{rd}) {
+      if (!filename.compare(file.header->name)) {
+         image = &file;
+         break;
+      }
+   }
+   if (!image) {
+      return luaL_error(L, "Cannot find the file");
+   }
+   // Copy the contents into our address space and run it
+   std::printf("Importing %s into the global context\r\n", filename.data());
+   global_imports.emplace_back((const char*)image->file);
    return LUA_OK;
 }
 
@@ -380,6 +404,12 @@ static void run_script(const char* buf, size_t length) {
    lua_setglobal(L, "exit");
    lua_pushcfunction(L, l_load);
    lua_setglobal(L, "load");
+   lua_pushcfunction(L, l_import);
+   lua_setglobal(L, "import");
+
+   for (auto buf : global_imports) {
+      luaL_dostring(L, buf.c_str());
+   }
 
    // Add the enum values to the global scope
    {
