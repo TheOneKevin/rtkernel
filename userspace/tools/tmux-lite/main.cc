@@ -46,18 +46,19 @@ static PtsStatus GetActivePts() {
 }
 static void EnterCmdMode() { tmux::Tmux::inst().on_enter_cmd_mode(); }
 static void Cmd(char c) { tmux::Tmux::inst().notify_raw_char(c); }
-
+static void Render() { tmux::Tmux::inst().render(); }
 static void panel_notifier_main(int panel, tid_t pts, int channel) {
    rpc::client client{pts};
    rpc::client server{thread::get_parent_tid()};
    while (true) {
       auto pkt = client.invoke<rpc_wrapper::io::Read>(0, channel, 0_us);
       if (pkt.size() == 0) {
-         user::services::delay(5_ticks);
+         user::services::delay(4_ticks);
       } else {
          pkt.metadata().channel = panel;
          server.invoke<RelayPacket>(std::move(pkt));
       }
+      user::services::delay(1_ticks);
    }
 }
 
@@ -82,6 +83,14 @@ static void input_notifier_main() {
    }
 }
 
+static void render_notifier_main() {
+   rpc::client server{thread::get_parent_tid()};
+   while (true) {
+      server.invoke<Render>();
+      user::services::delay(5_ticks);
+   }
+}
+
 void main() {
    if (thread::argc() == 1) {
       std::setvbuf(stdout, nullptr, _IOFBF, 0);
@@ -89,16 +98,19 @@ void main() {
       rpc::server().add_handler<GetActivePts>();
       rpc::server().add_handler<EnterCmdMode>();
       rpc::server().add_handler<Cmd>();
+      rpc::server().add_handler<Render>();
       {
          thread::args args{};
          args.putarg("__input_notifier");
          thread::create(9, thread::current_name(), args);
       }
-      tmux::Tmux::inst();
-      while (true) {
-         rpc::server().listen_once();
-         tmux::Tmux::inst().render();
+      {
+         thread::args args{};
+         args.putarg("__render_notifier");
+         thread::create(9, thread::current_name(), args);
       }
+      tmux::Tmux::inst();
+      while (true) rpc::server().listen_once();
    } else if (thread::argc() >= 2) {
       auto op = thread::argv(1);
       if (op == "__panel_notifier") {
@@ -110,6 +122,8 @@ void main() {
          panel_notifier_main(panel_id, tid_t{tid}, channel);
       } else if (op == "__input_notifier") {
          input_notifier_main();
+      } else if (op == "__render_notifier") {
+         render_notifier_main();
       }
    }
 }

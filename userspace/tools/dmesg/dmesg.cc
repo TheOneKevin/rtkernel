@@ -13,7 +13,7 @@ void main() {
          int c = user::services::getc(stdin, 1_us);
          if (c < 0) {
             // FIXME(kevin): The timeout for PTMX is actually not implemented
-            user::services::delay(5_ticks);
+            user::services::delay(10_ticks);
          } else if (c == 0x3 /* ^C */) {
             user::thread::exit();
          }
