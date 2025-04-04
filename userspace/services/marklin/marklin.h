@@ -88,7 +88,11 @@ enum class LogType : uint32_t {
    /// @brief For whatever logs enabled, enable extra details
    TrackGraphDetails = (1 << 5),
    /// @brief For more verbose train logs
-   TrainDetails = (1 << 6)
+   TrainDetails = (1 << 6),
+   /// @brief Whenever the train's follower changes
+   TrainFollowers = (1 << 7),
+   /// @brief For very verbose train logs that are not too important
+   TrainDebug = (1 << 8)
 };
 
 /**

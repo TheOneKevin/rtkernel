@@ -7,6 +7,7 @@
 #include <user/thread.h>
 
 #include <experimental/coroutine>
+
 #include "marklin.h"
 
 DECLARE_STRING_TABLE(TrainEvent, co_func_names, TRAIN_EVENT_LIST_MACRO);
@@ -34,7 +35,8 @@ void TrainTask::promise_type::unhandled_exception() {
    user::thread::print_stack_trace();
 }
 
-void EventAwaitable::await_suspend(std::coroutine_handle<> h) {
+void EventAwaitable::await_suspend(std::coroutine_handle<TrainTask::promise_type> h) {
+   handle_ = h;
    uintptr_t key = (uintptr_t)h.address();
    auto it = reg_.tasks_.find(key);
    if (it == reg_.tasks_.end()) return;
@@ -45,7 +47,7 @@ void EventAwaitable::await_suspend(std::coroutine_handle<> h) {
    reg_.tasks_[key].event_ = event_;
 }
 
-void TaskRegistry::notify(TrainEvent event_id) {
+void TaskRegistry::notify(TrainEvent event_id, TrainTask::promise_type::data_type data) {
    for (auto& [_, task] : tasks_) {
       if (task.event_ != event_id) continue;
       std::coroutine_handle<> h{task};
@@ -53,6 +55,7 @@ void TaskRegistry::notify(TrainEvent event_id) {
          user::log("Resuming [%p] by event %s\r\n", h.address(),
                    TrainEvent_to_string(event_id, "UNKNOWN"));
       }
+      task.set_data(data);
       task.event_ = std::nullopt;
       h.resume();
    }

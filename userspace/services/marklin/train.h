@@ -5,6 +5,7 @@
 #include <experimental/coroutine>
 #include <optional>
 
+#include "core/constants.h"
 #include "corolib.h"
 #include "rpc_wrapper/interface.h"
 #include "rpc_wrapper/marklin.h"
@@ -100,13 +101,13 @@ private: // Data structures here
    };
 
    struct ReservationInfo {
-      std::optional<uint8_t> leader;
+      bool success;
       Segment seg;
    };
 
    struct StopInfo {
-      std::optional<SensorId> sensor;
-      tick_t delay;
+      std::optional<SensorId> sensor = std::nullopt;
+      tick_t delay = 0_ticks;
    };
 
    /**
@@ -129,7 +130,7 @@ private: // Data structures here
          stop = std::nullopt;
          terminal = std::nullopt;
          target_speed_level = 0;
-         while(!future_routes.empty()) future_routes.pop();
+         while (!future_routes.empty()) future_routes.pop();
       }
    };
 
@@ -137,19 +138,24 @@ private: // Train private helper fnctions here
    /// @brief Coroutine call to upload a sequence. Will block the caller task
    /// until sequencer yields control back.
    EventAwaitable upload(Sequencer&);
-
    /// @brief Given the train's speed `v0` at the time the train issues the
    /// `speed = 0` command, returns the train's stop distance.
    mm_t compute_stop_distance(double v0) const;
-
    /// @brief Returns a point at least dX distance from the end of the segment.
    /// Returns the start of segment if dX > length of segment.
    std::optional<NormPos> compute_stop_point(Segment, mm_t dX) const;
-
    /// @brief Internal event triggered when the train exits the current segment.
    void on_next_segment();
-
+   /// @brief Internal event triggered when the train has a new follower
+   void on_train_follow(Train* follower);
+   /// @brief Internal event triggered when the train's sole follower has left
+   void on_train_unfollow();
+   /// @brief Internal event triggered when the train's leader notifies its stop info
+   void on_leader_stop_info(std::optional<StopInfo>);
+   /// @brief Get the alpha estimate for a train at speed `v0` where the stop
+   /// distance will be given by dX = alpha * v0^2
    double get_alpha_estimate(double v0) const;
+   /// @brief Get the estimate of the constant speed given the speed level
    double get_speed_estimate(int SL) const;
 
 private: // Coroutines (`coro_`) and helpers (`coh_`) go here
@@ -160,6 +166,10 @@ private: // Coroutines (`coro_`) and helpers (`coh_`) go here
    TrainTask coro_stop_sequence();
    cxx::generator<ReservationInfo> coh_reserve_next(double, mm_t);
    EventAwaitable coh_resume_sequence();
+   bool coh_push_segment(Segment);
+   EventAwaitable coh_stop_sequence(StopInfo, CoFunc);
+   EventAwaitable coh_is_leader_stopping();
+   EventAwaitable coh_wait_leader_resume();
 
 private: // Train's current internal state
    const uint8_t id_;
@@ -171,6 +181,11 @@ private: // Train's current internal state
    TaskRegistry tasks_;
    Segment cur_segment_;
    Sequencer seq_{};
+
+private: // Train's leader/follower state
+   Train* follower_;
+   Train* leader_;
+   std::optional<StopInfo> leader_stop_info_;
 
 private: // User's next requested states/commands are placed here
    struct {

@@ -24,6 +24,24 @@ static bool operator==(std::optional<NormPos> const& a, TrackIt const& b) {
    return a.has_value() && (a->it() == b);
 }
 
+bool Train::coh_push_segment(Segment seg) {
+   // Try to reserve the segment
+   auto& tg = TrackGraph::inst();
+   auto seg_leader = tg.push_segment(id_, seg);
+   if (!seg_leader.has_value()) return false;
+   // If we've successfully reserved the segment, then we should update the
+   // leader of the train
+   if (seg_leader.value() != id_) {
+      auto& leader = get_train_by_id(seg_leader.value());
+      leader.on_train_follow(this);
+      leader_ = &leader;
+      if (is_log_enabled(LogType::TrainFollowers)) {
+         user::log("Train %d is following %d\r\n", id_, leader.id_);
+      }
+   }
+   return true;
+}
+
 cxx::generator<Train::ReservationInfo> Train::coh_reserve_next(double v0, mm_t dX) {
    auto it = cur_segment_.second;
    auto& tg = TrackGraph::inst();
@@ -43,8 +61,8 @@ cxx::generator<Train::ReservationInfo> Train::coh_reserve_next(double v0, mm_t d
       }
 
       // Let the user know if we've reserved it, and which segment
-      auto seg_leader = tg.push_segment(id_, seg);
-      co_yield {seg_leader, seg};
+      auto success = coh_push_segment(seg);
+      co_yield {success, seg};
       cur_segment_.second = it;
 
       // It is up to the user to ensure the segment is reserved here
@@ -73,13 +91,17 @@ cxx::generator<Train::ReservationInfo> Train::coh_reserve_next(double v0, mm_t d
          if (v0 > 0) {
             delay = tick_t{uint64_t(std::round(std::abs(double(pt->offset()) / v0)))};
          }
-         user::log("Approaching final segment: %s + %ld ticks (%ld mm)\r\n", pt->it().name(), delay,
-                   pt->offset());
+         if (is_log_enabled(LogType::TrainDetails)) {
+            user::log("Approaching final segment: %s + %ld ticks (%ld mm)\r\n", pt->it().name(),
+                      delay, pt->offset());
+         }
          cur_state_.stop = StopInfo{sensor, delay};
       } else {
          // No sensor or delay, stop immediately
          cur_state_.stop = StopInfo{std::nullopt, 0_ticks};
-         user::log("Approaching final segment: null + 0 ticks\r\n");
+         if (is_log_enabled(LogType::TrainDetails)) {
+            user::log("Approaching final segment: null + 0 ticks\r\n");
+         }
       }
    }
 }
@@ -94,8 +116,12 @@ EventAwaitable Train::coh_resume_sequence() {
    seq_.reset();
    seq_.add(SequenceCommand::SET_SPEED(cur_state_.target_speed_level));
    if (should_stop) {
+      // Defer handling to the StopSeqence routine, which contains cleanup
       seq_.add(SequenceCommand::CO_CALL(CoFunc::StopSequence));
    } else {
+      // Tell the follower we will not be stopping
+      if (follower_) follower_->on_leader_stop_info(std::nullopt);
+      // Build the resume sequence and wait for upload
       auto it = cur_segment_.first;
       auto s = (++it).to_sensor();
       ensure_value(s, "Next segment node is not a sensor.");
@@ -105,12 +131,44 @@ EventAwaitable Train::coh_resume_sequence() {
    return upload(seq_);
 }
 
+EventAwaitable Train::coh_stop_sequence(StopInfo stop, CoFunc next) {
+   // Tell the follower we are stopping
+   if (follower_) follower_->on_leader_stop_info(stop);
+   // Build the stop sequence and wait for the upload
+   seq_.reset();
+   if (!(stop.delay < 0_ticks)) {
+      seq_.add(SequenceCommand::DELAY(stop.delay));
+   }
+   seq_.add(SequenceCommand::SET_SPEED(0));
+   auto it = cur_segment_.first;
+   for (++it; it != cur_segment_.second; ++it) {
+      auto s = it.to_sensor();
+      if (!s) break;
+      seq_.add(SequenceCommand::WAIT_FOR_SENSOR(s.value(), tick_t{2_s}, 0));
+   }
+   seq_.add(SequenceCommand::CO_CALL(next));
+   return upload(seq_);
+}
+
+EventAwaitable Train::coh_is_leader_stopping() {
+   return tasks_.await(TrainEvent::GET_LEADER_STATUS);
+}
+
+EventAwaitable Train::coh_wait_leader_resume() {
+   if(follower_) {
+      follower_->tasks_.notify(TrainEvent::GET_LEADER_STATUS, false);
+   }
+   return tasks_.await(TrainEvent::WAIT_LEADER_RESUME);
+}
+
 //===----------------------------------------------------------------------===//
 // Train coroutines
 //===----------------------------------------------------------------------===//
 
 TrainTask Train::coro_wait_for_sequence() {
-   user::log("Wait for sequence called\r\n");
+   if (is_log_enabled(LogType::TrainDetails)) {
+      user::log("Wait for sequence called\r\n");
+   }
    // Wait for the coro_run_user_sequence() to be called
    co_await tasks_.await(TrainEvent::USER_NEW_SEQUENCE);
    co_return;
@@ -128,34 +186,28 @@ TrainTask Train::coro_run_user_sequence() {
 }
 
 /**
- * @brief 
- * 
+ * @brief
+ *
  * Precondition:
- * 
+ *
  * - Train's cur_state_.stop StopInfo is populated such that train does not
  *   cross the segment boundary, and it reaches the terminal.
- * 
+ *
  * - Last segment is reserved, no more segments.
- * 
+ *
  * Postcondition:
- * 
+ *
  * - Train does not cross the final segment boundary.
- * 
+ *
  * - Train is at SL 0
- * 
+ *
  * - Train's cur_state_ RoutInfo is reset
- * 
+ *
  */
 TrainTask Train::coro_stop_sequence() {
-   seq_.reset();
-   if (cur_state_.stop) {
-      if (!(cur_state_.stop->delay < 0_ticks)) {
-         seq_.add(SequenceCommand::DELAY(cur_state_.stop->delay));
-      }
-   }
-   seq_.add(SequenceCommand::SET_SPEED(0));
-   seq_.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
-   co_await upload(seq_);
+   StopInfo stop{};
+   if (cur_state_.stop) stop = cur_state_.stop.value();
+   co_await coh_stop_sequence(stop, CoFunc::WaitForSequence);
    cur_state_.reset();
    co_return;
 }
@@ -182,28 +234,28 @@ TrainTask Train::coro_resume_sequence() {
    // further commands.
    if (cur_state_.target_speed_level == 0) {
       seq_.reset();
-      seq_.add(SequenceCommand::SET_SPEED(0));
       seq_.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
       co_await upload(seq_);
       co_return;
    }
-
    // Since the train is at speed 0, we estimate the starting speed
    double v0 = get_speed_estimate(cur_state_.target_speed_level);
    mm_t dX = compute_stop_distance(v0);
    k_state_.last_stop_dist_estimate = dX;
-
    // Finally, we wait to reserve all the segments
-   for (auto [seg_leader, seg] : coh_reserve_next(v0, dX)) {
-      if (seg_leader) continue;
-      while (!TrackGraph::inst().push_segment(id_, seg)) {
+   for (auto [success, seg] : coh_reserve_next(v0, dX)) {
+      if (success) continue;
+      while (!coh_push_segment(seg)) {
          seq_.reset();
          seq_.add(SequenceCommand::DELAY(tick_t{1_s}));
          seq_.add(SequenceCommand::CO_RESUME());
          co_await upload(seq_);
       }
    }
-
+   // Before we resume, check if the leader is stopping
+   if (leader_ && co_await coh_is_leader_stopping()) {
+      co_await coh_wait_leader_resume();
+   }
    // Now, we let the train continue
    co_await coh_resume_sequence();
    co_return;
@@ -236,30 +288,25 @@ TrainTask Train::coro_move_one_segment() {
    double v0 = k_state_.average_last_velocity;
    mm_t dX = compute_stop_distance(v0);
    k_state_.last_stop_dist_estimate = dX;
-
    /**
     * Reserve next segments. The `cur_segment_` is updated automatically.
     * If the reservation fails, stop the train. Then, `ResumeSequence`
     * will reserve all remaining the segments whilst the train is stopped.
     */
    if (!cur_state_.stop) {
-      for (auto [seg_leader, seg] : coh_reserve_next(v0, dX)) {
-         if (seg_leader) continue;
-         user::log("Train %d is waiting to reserve segments\r\n", id_);
-         seq_.reset();
-         seq_.add(SequenceCommand::SET_SPEED(0));
-         auto it = cur_segment_.first;
-         for (++it; it != cur_segment_.second; ++it) {
-            auto s = it.to_sensor();
-            if (!s) break;
-            seq_.add(SequenceCommand::WAIT_FOR_SENSOR(s.value(), tick_t{2_s}, 0));
+      for (auto [success, seg] : coh_reserve_next(v0, dX)) {
+         if (success) continue;
+         if (is_log_enabled(LogType::TrainDetails)) {
+            user::log("Train %d is waiting to reserve segments\r\n", id_);
          }
-         seq_.add(SequenceCommand::CO_CALL(CoFunc::ResumeSequence));
-         co_await upload(seq_);
+         co_await coh_stop_sequence(StopInfo{}, CoFunc::ResumeSequence);
          co_return;
       }
    }
-
+   // Before we resume, check if the leader is stopping
+   if (leader_ && co_await coh_is_leader_stopping()) {
+      co_await coh_wait_leader_resume();
+   }
    // Now, we let the train continue
    co_await coh_resume_sequence();
    co_return;
