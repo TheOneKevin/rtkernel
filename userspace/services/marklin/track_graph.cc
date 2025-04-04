@@ -577,6 +577,13 @@ mm_t TrackGraph::iterator::distance_to(iterator const& other) const {
    return distance;
 }
 
+TrackGraph::iterator TrackGraph::iterator::get_reverse() const {
+   if (!cur_) {
+      throw std::invalid_argument{"nullptr iterator"};
+   }
+   return iterator{cur_->reverse, sw_state_};
+}
+
 std::optional<SensorId> TrackGraph::iterator::to_sensor() const {
    if (!cur_ || cur_->type != NODE_SENSOR) {
       return std::nullopt;
