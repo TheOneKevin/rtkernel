@@ -5,6 +5,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <unordered_map>
+#include <unordered_set>
+#include <variant>
 
 #include "data/track_data.inc"
 #include "marklin.h"
@@ -94,98 +97,42 @@ static mm_t dist_between(track_node const* src, track_node const* dest, SwitchSt
 // TrackGraph methods
 //===----------------------------------------------------------------------===//
 
-TrackGraph::TrackGraph(Type type) : track_{nullptr}, sw_state_{}, seg_train_queue_{} {
+TrackGraph::TrackGraph(Type type) : track_{nullptr}, sw_state_{} {
+   // Set up the track structures
    track_node* track = new track_node[TRACK_MAX];
    switch (type) {
       case Type::TrackA:
+         user::log("Track A\r\n");
          init_tracka(track);
          break;
       case Type::TrackB:
+         user::log("Track B\r\n");
          init_trackb(track);
          break;
       default:
          throw std::invalid_argument{"invalid track type"};
    }
    track_ = track;
-}
-
-void TrackGraph::get_segment_edges(SegEdges& edges, Segment segment) const {
-   const auto [src, dest] = segment;
-   if (!src) {
-      throw std::invalid_argument{"nullptr src iterator"};
-   } else if (!dest) {
-      throw std::invalid_argument{"nullptr dest iterator"};
+   // Set up the track segmentation
+   int seq_id = 0;
+   for(int i = 0; i < TRACK_MAX; i++) {
+      auto& node = track_[i];
+      if(node.type != NODE_SENSOR) continue;
+      int this_seq_id = seq_id++;
+      for(auto e : get_segment_edges(&node)) {
+         map_edge2segid[e] = this_seq_id;
+      }
    }
-
-   track_node const* curr_node = *src;
-   track_edge const* curr_edge = nullptr;
-   std::queue<track_edge const*> branch_queue{};
-   SwitchState sw_state = src.sw_state();
-   edges.clear();
-
-   // Go from src to dest directly with the switch state in the iterator to check
-   // if dest is reachable and take in all edges in the path.
-   // For any switch node in the path, we push the branch edge that is not in the
-   // path to the queue and process it later.
-
-   while (curr_node != *dest) {
-      if (curr_node->type == NODE_EXIT) {
-         edges.clear();
-         throw std::runtime_error{"unreachable dest iterator (dead end)"};
-      }
-
-      curr_edge = get_edge(curr_node, sw_state);
-      assert(curr_edge->src && curr_edge->dest && "invalid edge in a non-exit node");
-
-      if (edges.contains(curr_edge) || edges.contains(curr_edge->reverse)) {
-         edges.clear();
-         throw std::runtime_error{"unreachable dest iterator (looping)"};
-      }
-
-      // For switch nodes, record the branch edge that is not follow the switch
-      // state to process later
-      if (curr_node->type == NODE_BRANCH || curr_node->type == NODE_MERGE) {
-         assert(curr_node->reverse && "nullptr reverse node");
-         track_edge const* branch_edge = nullptr;
-         track_node const* process_node =
-               (curr_node->type == NODE_BRANCH) ? curr_node : curr_node->reverse;
-         SwitchState::Type sw_type = sw_state.get_switch_type(process_node->num);
-
-         if (sw_type == SwitchState::Type::CURVED) {
-            branch_edge = &process_node->edge[DIR_STRAIGHT];
-         } else {
-            branch_edge = &process_node->edge[DIR_CURVED];
-         }
-         assert(branch_edge->src && branch_edge->dest && "invalid edge in a non-exit node");
-         branch_queue.push(branch_edge);
-      }
-
-      edges.insert(curr_edge);
-      edges.insert(curr_edge->reverse);
-      curr_node = curr_edge->dest;
+   // Print out the segments
+   std::unordered_map<int, std::unordered_set<track_node const*>> x;
+   for(auto [e, id] : map_edge2segid) {
+      x[id].insert(e->src);
+      x[id].insert(e->dest);
    }
-
-   // We have gone through from src to dest, it's time to process the branch edges
-   while (!branch_queue.empty()) {
-      curr_edge = branch_queue.front();
-      assert(curr_edge->src && curr_edge->dest && "invalid edge in a non-exit node");
-      branch_queue.pop();
-
-      edges.insert(curr_edge);
-      // Do not reserve the reverse edge if the dest node is a merge node, otherwise
-      // we will block this switch node even if it is not route to us.
-      // If it does route to us, its reservation will fail because our previous
-      // edge is already reserved.
-      if (curr_edge->dest->type != NODE_MERGE) {
-         edges.insert(curr_edge->reverse);
-      }
-
-      // Only keep trying to reserve more edges if next node is also a branch node
-      if (curr_edge->dest->type != NODE_BRANCH) continue;
-      for (int i = 0; i < 2; ++i) {
-         track_edge const* next_edge = &curr_edge->dest->edge[i];
-         assert(next_edge->src && next_edge->dest && "invalid edge in a non-exit node");
-         branch_queue.push(next_edge);
+   for(auto [id, ns] : x) {
+      user::log("Segment %d\r\n", id);
+      for(auto n : ns) {
+         user::log("\t%s\r\n", n->name);
       }
    }
 }
@@ -324,117 +271,62 @@ TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest) {
    return result;
 }
 
+//===----------------------------------------------------------------------===//
+// TrackGraph segment reservation logic
+//===----------------------------------------------------------------------===//
+
+cxx::generator<track_edge const*> TrackGraph::get_segment_edges(
+      std::variant<Segment, track_node const*> from) const {
+   std::queue<track_node const*> bfs_queue;
+   std::unordered_set<track_node const*> visited;
+
+   // Populate the BFS queue initially
+   if (std::holds_alternative<Segment>(from)) {
+      const auto [src, dst] = std::get<Segment>(from);
+      if (!src) {
+         throw std::invalid_argument{"nullptr src iterator"};
+      } else if (!dst) {
+         throw std::invalid_argument{"nullptr dest iterator"};
+      }
+      for (auto it = src; it != dst; ++it) bfs_queue.push(it.cur_);
+   } else {
+      bfs_queue.push(std::get<track_node const*>(from));
+   }
+
+   // BFS until we hit another sensor or an exit node
+   while (!bfs_queue.empty()) {
+      // Grab the current node
+      auto n = bfs_queue.front();
+      bfs_queue.pop();
+      if (visited.contains(n)) continue;
+      visited.insert(n);
+      // Visit the reverse branch as well
+      bfs_queue.push(n->reverse);
+      // Add the child nodes connect to this one
+      if (n->type != NODE_EXIT /* 1 edge */) {
+         auto e1 = &n->edge[0];
+         if (e1->dest->type != NODE_SENSOR) bfs_queue.push(e1->dest);
+         co_yield e1;
+      }
+      if (n->type == NODE_BRANCH /* 2 edges */) {
+         auto e2 = &n->edge[1];
+         if (e2->dest->type != NODE_SENSOR) bfs_queue.push(e2->dest);
+         co_yield e2;
+      }
+   }
+}
+
 std::optional<uint8_t> TrackGraph::push_segment(uint8_t train, Segment segment, bool allow_group) {
-   if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("Train %d try reserving [%s:%s]\r\n", train, segment.first.name(),
-                segment.second.name());
-   }
-
-   SegEdges seg_edges{};
-   get_segment_edges(seg_edges, segment);
-   std::optional<uint8_t> result = std::nullopt;
-   bool find_reserve = false;
-
-   for (auto& queue : seg_train_queue_) {
-      if (segment == queue.segment || segment.first == queue.segment.first) {
-         // In these two cases, our current train enters from the same entrance
-         // as the train who reserves this segment before, so our current train
-         // can safely line up in the queue and we return the one in front of us.
-         find_reserve = true;
-         // Only try to share this segment if allow_group is true
-         if (allow_group) {
-            result = queue.train_queue.back();
-            queue.train_queue.emplace(train);
-         }
-         break;
-      } else if (segment.second == queue.segment.second) {
-         // In this case, we are at a merge and our current train enters from a
-         // different entrance. It is possible to have collision. So we cannot
-         // enter this segment.
-         find_reserve = true;
-         // This is a fail case for both allow_group being true or false.
-         break;
-      }
-
-      // Otherwise we need to check if the segment we are trying to reserve has
-      // edges that are already reserved in other segments to avoid collisions.
-      SegEdges curr_edges{};
-      get_segment_edges(curr_edges, queue.segment);
-      for (auto edge : seg_edges) {
-         if (!curr_edges.contains(edge)) continue;
-         find_reserve = true;
-         // This is also a fail case for both allow_group being true or false.
-         break;
-      }
-   }
-
-   // No one is on this segment right now and we are the leader
-   if (!find_reserve) {
-      SegTrains new_seg_train{segment, std::queue<uint8_t>{}};
-      new_seg_train.train_queue.emplace(train);
-      seg_train_queue_.emplace_back(new_seg_train);
-      result = train;
-   }
-
-   // Remember to update train_seg_queue_
-   if (result) {
-      train_seg_queue_[train].emplace(segment);
-      // Safety assertion check
-      assert(!allow_group && result.value() == train);
-   }
-
-   if (is_log_enabled(LogType::TrackReservation)) {
-      const char* status = result ? "success" : "fail";
-      user::log("Train %d reservation %s\r\n", (int)train, status);
-      if (is_log_enabled(LogType::TrackGraphDetails)) {
-         for (auto edge : seg_edges) {
-            user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
-         }
-      }
-   }
-
-   return result;
+   // ...
+   return std::nullopt;
 }
 
 void TrackGraph::pop_segment(uint8_t train) {
-   // Check if the train is in the queue
-   auto it = train_seg_queue_.find(train);
-   if (it == train_seg_queue_.end()) return;
+   // ...
+}
 
-   // Leave at least 1 segment in the queue
-   SegQueue& queue = it->second;
-   if (queue.size() == 1) return;
-   Segment segment = queue.front();
-   queue.pop();
-
-   // Now remove the segment from seg_train_queue_
-   for (auto it = seg_train_queue_.begin(); it != seg_train_queue_.end(); ++it) {
-      if (segment != it->segment) continue;
-      // The first segment for a train should also has this train to be its first train
-      if (it->train_queue.front() != train) {
-         char buf[64];
-         snprintf(buf, sizeof(buf), "train %u try to pop segment [%s:%s] when it is not the leader",
-                  train, segment.first.name(), segment.second.name());
-         throw std::runtime_error{buf};
-      }
-      it->train_queue.pop();
-      if (it->train_queue.empty()) {
-         seg_train_queue_.erase(it);
-      }
-      break;
-   }
-
-   if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("Train %d released [%s:%s] \r\n", train, segment.first.name(),
-                segment.second.name());
-      if (is_log_enabled(LogType::TrackGraphDetails)) {
-         SegEdges seg_edges{};
-         get_segment_edges(seg_edges, segment);
-         for (auto edge : seg_edges) {
-            user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
-         }
-      }
-   }
+void TrackGraph::pop_all_segments(uint8_t train) {
+   // ...
 }
 
 //===----------------------------------------------------------------------===//

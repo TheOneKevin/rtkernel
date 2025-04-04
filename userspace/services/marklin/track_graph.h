@@ -1,14 +1,15 @@
 #pragma once
 
 #include <stdint.h>
+#include <user/generator.h>
 
 #include <cstdint>
 #include <optional>
 #include <queue>
 #include <unordered_map>
-#include <unordered_set>
-#include <vector>
+#include <variant>
 
+#include "cxx/utility.h"
 #include "rpc_wrapper/marklin.h"
 
 struct track_node;
@@ -83,50 +84,43 @@ public:
 
    /**
     * @brief
-    * Try to push the segment into the train's queue and push the train to the
-    * segment's queue
-    *
-    * @return
-    * Return the leader of the segment (could be the train itself) if succeed.
-    *
-    * If allow_group is false, the return train should be always the same as
-    * the input train if succeed
+    * ...
     */
-   std::optional<uint8_t> push_segment(uint8_t train, Segment segment, bool allow_group = false);
+   std::optional<uint8_t> push_segment(uint8_t train, Segment, bool allow_group = false);
 
    /**
     * @brief
-    * Pop the segment from the train's queue and remove the train from the segment's
-    * queue. Each train will remain at least one segment.
+    * ...
     */
    void pop_segment(uint8_t train);
 
    /**
     * @brief
-    * Release all the segments of a train.
-    * 
-    * @param train 
+    * ...
     */
    void pop_all_segments(uint8_t train);
 
-private:
-   struct SegTrains;
-   using SegQueue = std::queue<Segment>;
-   using SegEdges = std::unordered_set<track_edge const*>;
+   /**
+    * @brief 
+    * Given `[st, fn]`, assuming `fn` is reachable from `st`, return the front
+    * of the first sub-segment queue that is not equal to `train`. Otherwise,
+    * reteurn `train`.
+    */
+   uint8_t query_segment_leader(uint8_t train, Segment);
 
+private:
    TrackGraph(Type type);
-   ~TrackGraph();
-   TrackGraph(const TrackGraph&) = delete;
-   TrackGraph& operator=(const TrackGraph&) = delete;
-   void get_segment_edges(SegEdges& edges, Segment segment) const;
+   DELETE_COPY(TrackGraph);
+   DELETE_MOVE(TrackGraph);
+   cxx::generator<track_edge const*> get_segment_edges(
+         std::variant<Segment, track_node const*>) const;
 
 private:
    static Type track_type_;
    track_node const* track_;
    SwitchState sw_state_;
-
-   std::unordered_map<uint8_t, SegQueue> train_seg_queue_;
-   std::vector<SegTrains> seg_train_queue_;
+   std::unordered_map<track_edge const*, int> map_edge2segid;
+   std::unordered_map<int, std::queue<uint8_t>> map_segid2trainq;
 };
 
 class TrackGraph::iterator {
@@ -202,11 +196,6 @@ struct TrackGraph::Segment {
       // Same first or second are also considered as same segment
       return first != other.first && second != other.second;
    }
-};
-
-struct TrackGraph::SegTrains {
-   Segment segment;
-   std::queue<uint8_t> train_queue;
 };
 
 struct TrackGraph::RouteResult {
