@@ -2,27 +2,14 @@
 
 #include <array>
 #include <cassert>
-#include <cstddef>
-#include <cstdint>
 #include <optional>
-#include <unordered_map>
+#include <map>
+#include <queue>
+#include <stdexcept>
 #include <unordered_set>
-#include <variant>
 
 #include "data/track_data.inc"
-#include "marklin.h"
 #include "rpc_wrapper/marklin.h"
-
-namespace std {
-   template <>
-   struct hash<TrackGraph::Segment> {
-      size_t operator()(const TrackGraph::Segment& p) const {
-         auto src = std::hash<track_node const*>{}(p.first.cur_);
-         auto dest = std::hash<track_node const*>{}(p.second.cur_);
-         return src ^ (dest << 1);
-      }
-   };
-} // namespace std
 
 TrackGraph::Type TrackGraph::track_type_{Type::TrackA};
 
@@ -97,7 +84,8 @@ static mm_t dist_between(track_node const* src, track_node const* dest, SwitchSt
 // TrackGraph methods
 //===----------------------------------------------------------------------===//
 
-TrackGraph::TrackGraph(Type type) : track_{nullptr}, sw_state_{} {
+TrackGraph::TrackGraph(Type type)
+      : track_{nullptr}, sw_state_{}, map_node2segid_{}, map_segid2trainq_{} {
    // Set up the track structures
    track_node* track = new track_node[TRACK_MAX];
    switch (type) {
@@ -113,28 +101,79 @@ TrackGraph::TrackGraph(Type type) : track_{nullptr}, sw_state_{} {
          throw std::invalid_argument{"invalid track type"};
    }
    track_ = track;
+
    // Set up the track segmentation
-   int seq_id = 0;
-   for(int i = 0; i < TRACK_MAX; i++) {
-      auto& node = track_[i];
-      if(node.type != NODE_SENSOR) continue;
-      int this_seq_id = seq_id++;
-      for(auto e : get_segment_edges(&node)) {
-         map_edge2segid[e] = this_seq_id;
-      }
+   int segment_id = 0;
+   for (int i = 0; i < TRACK_MAX; i++) {
+      track_node const* node = &track_[i];
+      if (!node->name) continue;
+      if (node->type != NODE_SENSOR && node->type != NODE_ENTER) continue;
+      if (try_assign_segment(node, segment_id)) segment_id++;
    }
+
    // Print out the segments
-   std::unordered_map<int, std::unordered_set<track_node const*>> x;
-   for(auto [e, id] : map_edge2segid) {
-      x[id].insert(e->src);
-      x[id].insert(e->dest);
-   }
-   for(auto [id, ns] : x) {
+   using NodeSet = std::unordered_set<track_node const*>;
+   std::map<int, NodeSet> print_map{};
+   for (auto [node, id] : map_node2segid_) print_map[id].insert(node);
+   for (auto [id, nodes] : print_map) {
       user::log("Segment %d\r\n", id);
-      for(auto n : ns) {
-         user::log("\t%s\r\n", n->name);
+      for (auto node : nodes) {
+         user::log("\t%s\r\n", node->name);
       }
    }
+}
+
+bool TrackGraph::try_assign_segment(track_node const* node, int seg_id) {
+   throw std::runtime_error{"UNIMPLEMENTED :)))))"};
+
+   if (!node || (node->type != NODE_SENSOR && node->type != NODE_ENTER)) {
+      throw std::invalid_argument{"only sensor/enter node can be assigned to a segment"};
+   }
+
+   // user::log("Processing %s\r\n", node->name);
+   // Current node has already been assigned to a segment
+   if (map_node2segid_.contains(node)) {
+      return false;
+   }
+
+   std::queue<track_node const*> bfs_queue{};
+   bfs_queue.emplace(node->edge[DIR_AHEAD].dest);
+   map_node2segid_[node] = seg_id;
+
+   while (!bfs_queue.empty()) {
+      track_node const* curr = bfs_queue.front();
+      bfs_queue.pop();
+      // user::log("curr = %s\r\n", curr->name);
+
+      if (map_node2segid_.contains(curr)) {
+         continue;
+      }
+
+      if (curr->type == NODE_SENSOR) {
+         map_node2segid_[curr->reverse] = seg_id;
+         bfs_queue.emplace(curr->reverse->edge[DIR_AHEAD].dest);
+
+      } else if (curr->type == NODE_ENTER) {
+         map_node2segid_[curr] = seg_id;  
+         bfs_queue.emplace(curr->edge[DIR_AHEAD].dest);
+
+      } else if (curr->type == NODE_EXIT) {
+         map_node2segid_[curr] = seg_id;
+
+      } else if (curr->type == NODE_BRANCH) {
+         for (int i = 0; i < 2; ++i) {
+            track_node const* next = curr->edge[i].dest;
+            // e.g. BR6 -> MR18, they should be in two different segments
+            if (next->type == NODE_MERGE) continue;
+            bfs_queue.emplace(next);
+         }
+
+      } else {
+         bfs_queue.emplace(curr->edge[DIR_AHEAD].dest);
+      }
+   }
+
+   return true;
 }
 
 TrackGraph& TrackGraph::inst() {
@@ -275,49 +314,8 @@ TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest) {
 // TrackGraph segment reservation logic
 //===----------------------------------------------------------------------===//
 
-cxx::generator<track_edge const*> TrackGraph::get_segment_edges(
-      std::variant<Segment, track_node const*> from) const {
-   std::queue<track_node const*> bfs_queue;
-   std::unordered_set<track_node const*> visited;
-
-   // Populate the BFS queue initially
-   if (std::holds_alternative<Segment>(from)) {
-      const auto [src, dst] = std::get<Segment>(from);
-      if (!src) {
-         throw std::invalid_argument{"nullptr src iterator"};
-      } else if (!dst) {
-         throw std::invalid_argument{"nullptr dest iterator"};
-      }
-      for (auto it = src; it != dst; ++it) bfs_queue.push(it.cur_);
-   } else {
-      bfs_queue.push(std::get<track_node const*>(from));
-   }
-
-   // BFS until we hit another sensor or an exit node
-   while (!bfs_queue.empty()) {
-      // Grab the current node
-      auto n = bfs_queue.front();
-      bfs_queue.pop();
-      if (visited.contains(n)) continue;
-      visited.insert(n);
-      // Visit the reverse branch as well
-      bfs_queue.push(n->reverse);
-      // Add the child nodes connect to this one
-      if (n->type != NODE_EXIT /* 1 edge */) {
-         auto e1 = &n->edge[0];
-         if (e1->dest->type != NODE_SENSOR) bfs_queue.push(e1->dest);
-         co_yield e1;
-      }
-      if (n->type == NODE_BRANCH /* 2 edges */) {
-         auto e2 = &n->edge[1];
-         if (e2->dest->type != NODE_SENSOR) bfs_queue.push(e2->dest);
-         co_yield e2;
-      }
-   }
-}
-
 std::optional<uint8_t> TrackGraph::push_segment(uint8_t train, Segment segment, bool allow_group) {
-   // ...
+   auto [st, fn] = segment;
    return std::nullopt;
 }
 

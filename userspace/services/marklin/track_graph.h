@@ -1,15 +1,10 @@
 #pragma once
 
-#include <stdint.h>
-#include <user/generator.h>
-
 #include <cstdint>
 #include <optional>
 #include <queue>
 #include <unordered_map>
-#include <variant>
 
-#include "cxx/utility.h"
 #include "rpc_wrapper/marklin.h"
 
 struct track_node;
@@ -101,7 +96,7 @@ public:
    void pop_all_segments(uint8_t train);
 
    /**
-    * @brief 
+    * @brief
     * Given `[st, fn]`, assuming `fn` is reachable from `st`, return the front
     * of the first sub-segment queue that is not equal to `train`. Otherwise,
     * reteurn `train`.
@@ -112,15 +107,19 @@ private:
    TrackGraph(Type type);
    DELETE_COPY(TrackGraph);
    DELETE_MOVE(TrackGraph);
-   cxx::generator<track_edge const*> get_segment_edges(
-         std::variant<Segment, track_node const*>) const;
+   bool try_assign_segment(track_node const* node, int seg_id);
 
 private:
+   struct SegInfo {
+      track_node const* associate;
+      std::queue<uint8_t> train_queue;
+   };
+
    static Type track_type_;
    track_node const* track_;
    SwitchState sw_state_;
-   std::unordered_map<track_edge const*, int> map_edge2segid;
-   std::unordered_map<int, std::queue<uint8_t>> map_segid2trainq;
+   std::unordered_map<track_node const*, int> map_node2segid_;
+   std::unordered_map<int, SegInfo> map_segid2trainq_;
 };
 
 class TrackGraph::iterator {
