@@ -182,7 +182,7 @@ class MarklinTrackSimulator:
             if train.next_node_name and train.current_edge:
                 rev_cur_node = self.nodes[train.current_node_name].connections["reverse"]
                 rev_nxt_node = self.nodes[train.next_node_name].connections["reverse"]
-                rev_edge = self.edges[f"{rev_cur_node}_{rev_nxt_node}"]
+                rev_edge = self.edges[f"{rev_nxt_node}_{rev_cur_node}"]
                 train.current_node_name, train.next_node_name = rev_nxt_node, rev_cur_node
                 train.current_edge = rev_edge
                 train.distance_travelled = rev_edge.distance - train.distance_travelled
