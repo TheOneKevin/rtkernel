@@ -2,11 +2,24 @@
 
 #include <array>
 #include <cassert>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 
 #include "data/track_data.inc"
 #include "marklin.h"
 #include "rpc_wrapper/marklin.h"
+
+namespace std {
+   template <>
+   struct hash<TrackGraph::Segment> {
+      size_t operator()(const TrackGraph::Segment& p) const {
+         auto src = std::hash<track_node const*>{}(p.first.cur_);
+         auto dest = std::hash<track_node const*>{}(p.second.cur_);
+         return src ^ (dest << 1);
+      }
+   };
+} // namespace std
 
 TrackGraph::Type TrackGraph::track_type_{Type::TrackA};
 
@@ -82,7 +95,7 @@ static mm_t dist_between(track_node const* src, track_node const* dest, SwitchSt
 //===----------------------------------------------------------------------===//
 
 TrackGraph::TrackGraph(Type type)
-      : track_{nullptr}, sw_state_{}, train_seg_queue_{}, train_seg_edges_{} {
+      : track_{nullptr}, sw_state_{}, seg_train_queue_{}, train_seg_queue_{} {
    track_node* track = new track_node[TRACK_MAX];
    switch (type) {
       case Type::TrackA:
@@ -109,6 +122,7 @@ void TrackGraph::get_segment_edges(SegEdges& edges, Segment segment) const {
    track_edge const* curr_edge = nullptr;
    std::queue<track_edge const*> branch_queue{};
    SwitchState sw_state = src.sw_state();
+   edges.clear();
 
    // Go from src to dest directly with the switch state in the iterator to check
    // if dest is reachable and take in all edges in the path.
@@ -211,7 +225,7 @@ TrackGraph::iterator TrackGraph::get_boundary(int id, bool is_exit) {
    int idx = 124;
    if (is_exit) idx += 1;
 
-   if (track_type() == Type::TrackA) {
+   if (track_type() == Type::TrackB) {
       if (id == 6 || id == 8) {
          throw std::invalid_argument{"invalid boundary id"};
       }
@@ -231,9 +245,16 @@ TrackGraph::iterator TrackGraph::get_boundary(int id, bool is_exit) {
    return iterator{&track_[idx], std::nullopt};
 }
 
-TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
+TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest, RouteOpt option) {
+   if (!src) {
+      throw std::invalid_argument{"nullptr src iterator"};
+   } else if (!dest) {
+      throw std::invalid_argument{"nullptr dest iterator"};
+   }
+
    struct State {
       int cost;
+      bool reverse;
       track_node const* node;
       SwitchState sw_state;
    };
@@ -242,24 +263,29 @@ TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
       bool operator()(const State& a, const State& b) const { return a.cost > b.cost; }
    };
 
-   if (!src) {
-      throw std::invalid_argument{"nullptr src iterator"};
-   } else if (!dest) {
-      throw std::invalid_argument{"nullptr dest iterator"};
-   }
-
    track_node const* start_node = src.cur_;
    track_node const* end_node = dest.cur_;
-   std::optional<SwitchState> result_sw_state = std::nullopt;
-
    // Shortest distance from src to dest
    std::array<int, TRACK_MAX> dist{};
    // Unvisited nodes
    std::priority_queue<State, std::vector<State>, StateComparator> pqueue;
+   // Default result is unreachable destination
+   RouteResult result{.reverse = false, .route_it{nullptr, std::nullopt}};
 
    // Initialization
    dist.fill(INT32_MAX);
-   pqueue.emplace(State{0, start_node, src.sw_state()});
+   switch (option) {
+      case RouteOpt::NO_CONSTRAIN:
+         pqueue.emplace(State{0, false, start_node, src.sw_state()});
+         pqueue.emplace(State{0, true, start_node->reverse, src.sw_state()});
+         break;
+      case RouteOpt::NO_REVERSE:
+         pqueue.emplace(State{0, false, start_node, src.sw_state()});
+         break;
+      case RouteOpt::FORCE_REVERSE:
+         pqueue.emplace(State{0, true, start_node->reverse, src.sw_state()});
+         break;
+   }
 
    // main algorithm
    while (!pqueue.empty()) {
@@ -274,7 +300,12 @@ TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
 
       // Reach the destination
       if (curr.node == end_node) {
-         result_sw_state = curr.sw_state;
+         result.reverse = curr.reverse;
+         if (!curr.reverse) {
+            result.route_it = iterator{start_node, curr.sw_state};
+         } else {
+            result.route_it = iterator{start_node->reverse, curr.sw_state};
+         }
          break;
       }
 
@@ -295,83 +326,143 @@ TrackGraph::iterator TrackGraph::dijkstra(iterator src, iterator dest) {
                      (i == 0) ? SwitchState::Type::STRAIGHT : SwitchState::Type::CURVED;
                new_sw_state.set_switch(curr.node->num, curr_type);
             }
-            pqueue.emplace(State{new_cost, edge->dest, new_sw_state});
+            pqueue.emplace(State{new_cost, curr.reverse, edge->dest, new_sw_state});
          }
       }
-
-      // FIXME(frank): reverse edge is not considered
    }
 
-   // Unreachable destination
-   if (!result_sw_state) {
-      return iterator{nullptr, std::nullopt};
-   }
-
-   return {src.cur_, result_sw_state};
+   return result;
 }
 
-bool TrackGraph::push_segment(uint8_t train, Segment segment) {
-   SegEdges result_edges{};
-
+std::optional<uint8_t> TrackGraph::push_segment(uint8_t train, Segment segment, bool allow_group) {
    if (is_log_enabled(LogType::TrackReservation)) {
       user::log("Train %d try reserving [%s:%s]\r\n", train, segment.first.name(),
                 segment.second.name());
    }
 
-   get_segment_edges(result_edges, segment);
-   for (auto curr_edge : result_edges) {
-      for (auto [owner, edges] : train_seg_edges_) {
-         if (owner == train) continue;
-         if (edges.contains(curr_edge)) return false;
+   SegEdges seg_edges{};
+   get_segment_edges(seg_edges, segment);
+   std::optional<uint8_t> result = std::nullopt;
+   bool find_reserve = false;
+
+   for (auto& queue : seg_train_queue_) {
+      if (segment == queue.segment || segment.first == queue.segment.first) {
+         // In these two cases, our current train enters from the same entrance
+         // as the train who reserves this segment before, so our current train
+         // can safely line up in the queue and we return the one in front of us.
+         find_reserve = true;
+         // Only try to share this segment if allow_group is true
+         if (allow_group) {
+            result = queue.train_queue.back();
+            queue.train_queue.emplace(train);
+         }
+         break;
+      } else if (segment.second == queue.segment.second) {
+         // In this case, we are at a merge and our current train enters from a
+         // different entrance. It is possible to have collision. So we cannot
+         // enter this segment.
+         find_reserve = true;
+         // This is a fail case for both allow_group being true or false.
+         break;
+      }
+
+      // Otherwise we need to check if the segment we are trying to reserve has
+      // edges that are already reserved in other segments to avoid collisions.
+      SegEdges curr_edges{};
+      get_segment_edges(curr_edges, queue.segment);
+      for (auto edge : seg_edges) {
+         if (!curr_edges.contains(edge)) continue;
+         find_reserve = true;
+         // This is also a fail case for both allow_group being true or false.
+         break;
       }
    }
 
-   train_seg_edges_[train].insert(result_edges.begin(), result_edges.end());
-   train_seg_queue_[train].push(segment);
+   // No one is on this segment right now and we are the leader
+   if (!find_reserve) {
+      SegTrains new_seg_train{segment, std::queue<uint8_t>{}};
+      new_seg_train.train_queue.emplace(train);
+      seg_train_queue_.emplace_back(new_seg_train);
+      result = train;
+   }
+
+   // Remember to update train_seg_queue_
+   if (result) {
+      train_seg_queue_[train].emplace(segment);
+      // Safety assertion check
+      assert(!allow_group && result.value() == train);
+   }
 
    if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("Train %d reservation success\r\n", (int)train);
+      const char* status = result ? "success" : "fail";
+      user::log("Train %d reservation %s\r\n", (int)train, status);
       if (is_log_enabled(LogType::TrackGraphDetails)) {
-         for (auto edge : result_edges) {
+         for (auto edge : seg_edges) {
             user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
          }
       }
    }
 
-   return true;
+   return result;
 }
 
 void TrackGraph::pop_segment(uint8_t train) {
-   auto it = train_seg_queue_.find(train);
-   if (it == train_seg_queue_.end()) return;
+   // Check if the train is in the queue
+   auto train_it = train_seg_queue_.find(train);
+   if (train_it == train_seg_queue_.end()) return;
 
    // Leave at least 1 segment in the queue
-   SegQueue& queue = it->second;
+   SegQueue& queue = train_it->second;
    if (queue.size() == 1) return;
    Segment segment = queue.front();
-   SegEdges edges{};
-   get_segment_edges(edges, segment);
+   queue.pop();
+
+   // Now remove the segment from seg_train_queue_
+   for (auto seg_it = seg_train_queue_.begin(); seg_it != seg_train_queue_.end(); ++seg_it) {
+      if (segment != seg_it->segment) continue;
+      // The first segment for a train should also has this train to be its first train
+      if (seg_it->train_queue.front() != train) {
+         char buf[64];
+         snprintf(buf, sizeof(buf), "train %u try to pop segment [%s:%s] when it is not the leader",
+                  train, segment.first.name(), segment.second.name());
+         throw std::runtime_error{buf};
+      }
+      seg_it->train_queue.pop();
+      if (seg_it->train_queue.empty()) {
+         seg_train_queue_.erase(seg_it);
+      }
+      break;
+   }
 
    if (is_log_enabled(LogType::TrackReservation)) {
       user::log("Train %d released [%s:%s] \r\n", train, segment.first.name(),
                 segment.second.name());
-   }
-
-   for (auto edge : edges) {
-      train_seg_edges_[train].erase(edge);
-      if (is_log_enabled(LogType::TrackReservation) && is_log_enabled(LogType::TrackGraphDetails)) {
-         user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
+      if (is_log_enabled(LogType::TrackGraphDetails)) {
+         SegEdges seg_edges{};
+         get_segment_edges(seg_edges, segment);
+         for (auto edge : seg_edges) {
+            user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
+         }
       }
    }
-
-   queue.pop();
 }
 
 void TrackGraph::pop_all_segments(uint8_t train) {
-   auto it = train_seg_queue_.find(train);
-   if (it == train_seg_queue_.end()) return;
-   train_seg_queue_[train] = SegQueue{};
-   train_seg_edges_[train] = SegEdges{};
+   auto train_it = train_seg_queue_.find(train);
+   if (train_it == train_seg_queue_.end()) return;
+
+   SegQueue& queue = train_it->second;
+   std::queue<uint8_t> new_train_queue{};
+
+   while (!queue.empty()) {
+      auto segment = queue.front();
+      // If we remove a train from a segment, this entire segment should be empty
+      // out, otherwise we cannot guarantee the safety of segment grouping.
+      std::erase_if(seg_train_queue_,
+                    [segment](const SegTrains& item) { return item.segment == segment; });
+      queue.pop();
+   }
+   train_seg_queue_.erase(train_it);
 }
 
 //===----------------------------------------------------------------------===//
@@ -380,7 +471,7 @@ void TrackGraph::pop_all_segments(uint8_t train) {
 
 TrackGraph::iterator::iterator(track_node const* node, std::optional<SwitchState> sw_state)
       : cur_{node}, sw_state_{sw_state} {
-   if (node->type != NODE_SENSOR && node->type != NODE_ENTER && node->type != NODE_EXIT) {
+   if (node && node->type != NODE_SENSOR && node->type != NODE_ENTER && node->type != NODE_EXIT) {
       throw std::invalid_argument{"try to build an iterator from an invalid node type"};
    }
 }
@@ -484,6 +575,13 @@ mm_t TrackGraph::iterator::distance_to(iterator const& other) const {
    }
 
    return distance;
+}
+
+TrackGraph::iterator TrackGraph::iterator::get_reverse() const {
+   if (!cur_) {
+      throw std::invalid_argument{"nullptr iterator"};
+   }
+   return iterator{cur_->reverse, sw_state_};
 }
 
 std::optional<SensorId> TrackGraph::iterator::to_sensor() const {

@@ -36,20 +36,20 @@ class MarklinTrackSimulator:
         self.sensors = [0] * 80  # 80 sensors, 0-indexed
         self.speed_table = {
             0: 0,      # Stopped
-            1: 30,     # Example speed values in mm/s
-            2: 45,
-            3: 60,
-            4: 80,
-            5: 100,
-            6: 120,
-            7: 140,
-            8: 160,
-            9: 180,
-            10: 200,
-            11: 220,
-            12: 240,
-            13: 260,
-            14: 280,
+            1: 40,     # Example speed values in mm/s
+            2: 80,
+            3: 120,
+            4: 160,
+            5: 200,
+            6: 240,
+            7: 280,
+            8: 320,
+            9: 360,
+            10: 400,
+            11: 440,
+            12: 480,
+            13: 520,
+            14: 550,
         }
         self.time = 0  # Simulation time in milliseconds
         self.reset_sensors = False # True to reset sensors after 0x85
@@ -180,8 +180,12 @@ class MarklinTrackSimulator:
             train.direction = 1 if train.direction == -1 else -1
             # Swap current node and next node
             if train.next_node_name and train.current_edge:
-                train.current_node_name, train.next_node_name = train.next_node_name, train.current_node_name
-                train.distance_travelled = train.current_edge.distance - train.distance_travelled
+                rev_cur_node = self.nodes[train.current_node_name].connections["reverse"]
+                rev_nxt_node = self.nodes[train.next_node_name].connections["reverse"]
+                rev_edge = self.edges[f"{rev_nxt_node}_{rev_cur_node}"]
+                train.current_node_name, train.next_node_name = rev_nxt_node, rev_cur_node
+                train.current_edge = rev_edge
+                train.distance_travelled = rev_edge.distance - train.distance_travelled
         else:
             raise Exception(f"Cannot find train {train_id} to reverse")
     
@@ -205,7 +209,7 @@ class MarklinTrackSimulator:
     def get_next_node(self, node_name, train):
         """Determine the next node for a train based on its current position and switch states."""
         node = self.nodes[node_name]
-        if train.direction == 1:  # Forward
+        if True:  # Forward
             if node.node_type == "normal" or node.node_type == "enter" or node.node_type == "exit":
                 return node.connections.get("ahead")
             elif node.node_type == "branch":

@@ -100,7 +100,7 @@ private: // Data structures here
    };
 
    struct ReservationInfo {
-      bool success;
+      std::optional<uint8_t> leader;
       Segment seg;
    };
 
@@ -151,6 +151,7 @@ private: // Train private helper fnctions here
 
    double get_alpha_estimate(double v0) const;
    double get_speed_estimate(int SL) const;
+   bool try_route_from_stopped(TrackGraph::RouteOpt, TrackIt);
 
 private: // Coroutines (`coro_`) and helpers (`coh_`) go here
    TrainTask coro_wait_for_sequence();
@@ -160,6 +161,7 @@ private: // Coroutines (`coro_`) and helpers (`coh_`) go here
    TrainTask coro_stop_sequence();
    cxx::generator<ReservationInfo> coh_reserve_next(double, mm_t);
    EventAwaitable coh_resume_sequence();
+   EventAwaitable coh_stop_sequence(StopInfo, CoFunc);
 
 private: // Train's current internal state
    const uint8_t id_;

@@ -7,6 +7,7 @@
 #include <queue>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include "rpc_wrapper/marklin.h"
 
@@ -33,6 +34,9 @@ constexpr bool operator<(mm_t a, int64_t b) { return int64_t(a) < b; }
  */
 class TrackGraph {
 public:
+   enum class Type { TrackA, TrackB };
+   enum class RouteOpt { NO_CONSTRAIN, NO_REVERSE, FORCE_REVERSE };
+
    /**
     * @brief
     * Bidirectional iterator, only iterates over sensor, entry, or exit nodes on
@@ -54,8 +58,17 @@ public:
     */
    class NormPos;
 
-   enum class Type { TrackA, TrackB };
-   using Segment = std::pair<iterator, iterator>;
+   /**
+    * @brief
+    * Pair of two iterators, representing a segment of the track graph.
+    */
+   struct Segment;
+
+   /**
+    * @brief
+    * Return type for dijkstra routing
+    */
+   struct RouteResult;
 
 public:
    static TrackGraph& inst();
@@ -67,33 +80,38 @@ public:
 
    iterator get_sensor(SensorId id);
    iterator get_boundary(int id, bool is_exit);
-   iterator dijkstra(iterator src, iterator dest);
+   RouteResult dijkstra(iterator src, iterator dest, RouteOpt option = RouteOpt::NO_REVERSE);
 
    /**
     * @brief
-    * Try to push the given segment to the trian's reservation queue.
+    * Try to push the segment into the train's queue and push the train to the
+    * segment's queue
     *
-    * @return false if any edges in the segment is already reserved by another train
+    * @return
+    * Return the leader of the segment (could be the train itself) if succeed.
+    *
+    * If allow_group is false, the return train should be always the same as
+    * the input train if succeed
     */
-   bool push_segment(uint8_t train, Segment segment);
+   std::optional<uint8_t> push_segment(uint8_t train, Segment segment, bool allow_group = false);
 
    /**
     * @brief
-    * Pop one segment from the train's reservation queue.
-    *
-    * @note Will leave at least 1 segment in the queue for the train
+    * Pop the segment from the train's queue and remove the train from the segment's
+    * queue. Each train will remain at least one segment.
     */
    void pop_segment(uint8_t train);
 
    /**
     * @brief
     * Release all the segments of a train.
-    * 
-    * @param train 
+    *
+    * @param train
     */
    void pop_all_segments(uint8_t train);
 
 private:
+   struct SegTrains;
    using SegQueue = std::queue<Segment>;
    using SegEdges = std::unordered_set<track_edge const*>;
 
@@ -107,12 +125,14 @@ private:
    static Type track_type_;
    track_node const* track_;
    SwitchState sw_state_;
+
+   std::vector<SegTrains> seg_train_queue_;
    std::unordered_map<uint8_t, SegQueue> train_seg_queue_;
-   std::unordered_map<uint8_t, SegEdges> train_seg_edges_;
 };
 
 class TrackGraph::iterator {
    friend class TrackGraph;
+   friend class std::hash<TrackGraph::Segment>;
 
 public:
    enum class Type { ENTER, EXIT, SENSOR };
@@ -131,6 +151,7 @@ public:
    SwitchState sw_state() const;
    SwitchState seg_sw_state(SwitchState old, Segment segment) const;
    mm_t distance_to(iterator const& other) const;
+   iterator get_reverse() const;
 
    std::optional<SensorId> to_sensor() const;
    std::optional<NormPos> to_norm_pos(mm_t offset) const;
@@ -160,4 +181,37 @@ private:
    track_node const* node_;
    mm_t offset_;
    std::optional<SwitchState> sw_state_;
+};
+
+struct TrackGraph::Segment {
+   iterator first;
+   iterator second;
+
+   Segment() : first{}, second{} {}
+   Segment(iterator start, iterator end) : first{start}, second{end} {
+      if (!start) {
+         throw std::invalid_argument{"nullptr start iterator"};
+      } else if (!end) {
+         throw std::invalid_argument{"nullptr end iterator"};
+      } else if (++start != end) {
+         throw std::invalid_argument{"start and end are not consecutive"};
+      }
+   }
+   bool operator==(const Segment& other) const {
+      return first == other.first && second == other.second;
+   }
+   bool operator!=(const Segment& other) const {
+      // Same first or second are also considered as same segment
+      return first != other.first && second != other.second;
+   }
+};
+
+struct TrackGraph::SegTrains {
+   Segment segment;
+   std::queue<uint8_t> train_queue;
+};
+
+struct TrackGraph::RouteResult {
+   bool reverse;
+   iterator route_it;
 };

@@ -88,7 +88,9 @@ enum class LogType : uint32_t {
    /// @brief For whatever logs enabled, enable extra details
    TrackGraphDetails = (1 << 5),
    /// @brief For more verbose train logs
-   TrainDetails = (1 << 6)
+   TrainDetails = (1 << 6),
+   /// @brief For maximally verbose train logs
+   TrainDebug = (1 << 7),
 };
 
 /**
@@ -106,7 +108,7 @@ void update_switches(seq::SwitchState new_state, bool force);
 
 /**
  * @brief Get the train by its ID. Will throw if the train doesn't exist.
- * 
+ *
  * @param id The ID of the train to get
  * @return Train& The train object returned
  */
