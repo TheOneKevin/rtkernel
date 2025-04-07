@@ -93,6 +93,8 @@ private: // Data structures here
       tick_t last_arrival_time_error = 0_ticks;
       /// @brief Last sensor that was hit
       TrackIt last_sensor{};
+      /// @brief Offset to the last sensor
+      mm_t last_sensor_offset{0};
       /// @brief Time the last sensor was hit
       tick_t last_sensor_time = 0_ticks;
       /// @brief Last estimate of stop distance
@@ -151,7 +153,7 @@ private: // Train private helper fnctions here
 
    double get_alpha_estimate(double v0) const;
    double get_speed_estimate(int SL) const;
-   bool try_route_from_stopped(TrackGraph::RouteOpt, TrackIt);
+   bool try_route_from_stopped(TrackIt, bool);
 
 private: // Coroutines (`coro_`) and helpers (`coh_`) go here
    TrainTask coro_wait_for_sequence();
@@ -173,6 +175,7 @@ private: // Train's current internal state
    TaskRegistry tasks_;
    Segment cur_segment_;
    Sequencer seq_{};
+   bool overwrite = false;
 
 private: // User's next requested states/commands are placed here
    struct {

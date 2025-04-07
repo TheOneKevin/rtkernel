@@ -8,7 +8,7 @@
 #include "marklin.h"
 #include "rpc_wrapper/marklin.h"
 
-TrackGraph::Type TrackGraph::track_type_{Type::TrackA};
+TrackGraph::Type TrackGraph::track_type_{Type::TrackB};
 
 //===----------------------------------------------------------------------===//
 // Static helper functions
@@ -231,8 +231,8 @@ TrackGraph::iterator TrackGraph::get_boundary(int id, bool is_exit) {
    return iterator{&track_[idx], std::nullopt};
 }
 
-TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest, RouteOpt option) {
-   if (!src) {
+TrackGraph::RouteResult TrackGraph::dijkstra(RouteStart src, iterator dest) {
+   if ((!src.forward) && (!src.reverse)) {
       throw std::invalid_argument{"nullptr src iterator"};
    } else if (!dest) {
       throw std::invalid_argument{"nullptr dest iterator"};
@@ -249,8 +249,6 @@ TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest, RouteO
       bool operator()(const State& a, const State& b) const { return a.cost > b.cost; }
    };
 
-   track_node const* start_node = src.cur_;
-   track_node const* end_node = dest.cur_;
    // Shortest distance from src to dest
    std::array<int, TRACK_MAX> dist{};
    // Unvisited nodes
@@ -260,17 +258,11 @@ TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest, RouteO
 
    // Initialization
    dist.fill(INT32_MAX);
-   switch (option) {
-      case RouteOpt::NO_CONSTRAIN:
-         pqueue.emplace(State{0, false, start_node, src.sw_state()});
-         pqueue.emplace(State{0, true, start_node->reverse, src.sw_state()});
-         break;
-      case RouteOpt::NO_REVERSE:
-         pqueue.emplace(State{0, false, start_node, src.sw_state()});
-         break;
-      case RouteOpt::FORCE_REVERSE:
-         pqueue.emplace(State{0, true, start_node->reverse, src.sw_state()});
-         break;
+   if (src.forward) {
+      pqueue.emplace(State{0, false, src.forward.cur_, sw_state_});
+   }
+   if (src.reverse) {
+      pqueue.emplace(State{0, true, src.reverse.cur_, sw_state_});
    }
 
    // main algorithm
@@ -285,12 +277,12 @@ TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest, RouteO
       if (curr.cost > dist[curr.node - track_]) continue;
 
       // Reach the destination
-      if (curr.node == end_node) {
+      if (curr.node == dest.cur_) {
          result.reverse = curr.reverse;
          if (!curr.reverse) {
-            result.route_it = iterator{start_node, curr.sw_state};
+            result.route_it = iterator{src.forward.cur_, curr.sw_state};
          } else {
-            result.route_it = iterator{start_node->reverse, curr.sw_state};
+            result.route_it = iterator{src.reverse.cur_, curr.sw_state};
          }
          break;
       }
@@ -320,6 +312,28 @@ TrackGraph::RouteResult TrackGraph::dijkstra(iterator src, iterator dest, RouteO
    return result;
 }
 
+TrackGraph::iterator TrackGraph::pass_next_merge(iterator it) {
+   if (!it) {
+      throw std::invalid_argument{"nullptr iterator"};
+   }
+
+   track_node const* curr_node = it.cur_;
+   SwitchState curr_sw_state = it.sw_state();
+
+   while (curr_node->type != NODE_MERGE) {
+      if (curr_node->type == NODE_EXIT) return iterator{nullptr, std::nullopt};
+      curr_node = get_next_node(curr_node, curr_sw_state);
+   }
+
+   // Find merge node, go to the next sensor node
+   while (curr_node->type != NODE_SENSOR) {
+      if (curr_node->type == NODE_EXIT) return iterator{nullptr, std::nullopt};
+      curr_node = get_next_node(curr_node, curr_sw_state);
+   }
+
+   return iterator{curr_node, it.sw_state_};
+}
+
 bool TrackGraph::push_segment(uint8_t train, Segment segment) {
    SegEdges result_edges{};
 
@@ -335,6 +349,11 @@ bool TrackGraph::push_segment(uint8_t train, Segment segment) {
          if (edges.contains(curr_edge)) return false;
       }
    }
+
+   // Fix the switch state when this segment is pushed in case it will change when
+   // we pop out the segment and pop wrong edges
+   segment.first = iterator{segment.first.cur_, segment.first.sw_state()};
+   segment.second = iterator{segment.second.cur_, segment.second.sw_state()};
 
    train_seg_edges_[train].insert(result_edges.begin(), result_edges.end());
    train_seg_queue_[train].push(segment);
@@ -489,7 +508,6 @@ mm_t TrackGraph::iterator::distance_to(iterator const& other) const {
    if (distance == -1) {
       throw std::runtime_error{"unreachable dest iterator (dead end)"};
    } else if (distance == -2) {
-      user::log("%s to %s\r\n", name(), other.name());
       throw std::runtime_error{"unreachable dest iterator (looping)"};
    }
 

@@ -54,15 +54,22 @@ public:
     */
    class NormPos;
 
-   enum class Type { TrackA, TrackB };
-   enum class RouteOpt { NO_CONSTRAIN, NO_REVERSE, FORCE_REVERSE };
-   using Segment = std::pair<iterator, iterator>;
+   /**
+    * @brief
+    * Describe a route start point, which is a pair of iterators. The first
+    * iterator is the forward direction, and the second iterator is the reverse
+    * direction. Both could be nullptr, but at least one of them must be valid.
+    */
+   struct RouteStart;
 
    /**
     * @brief 
     * Return type for dijkstra routing
     */
    struct RouteResult;
+
+   enum class Type { TrackA, TrackB };
+   using Segment = std::pair<iterator, iterator>;
 
 public:
    static TrackGraph& inst();
@@ -74,7 +81,8 @@ public:
 
    iterator get_sensor(SensorId id);
    iterator get_boundary(int id, bool is_exit);
-   RouteResult dijkstra(iterator src, iterator dest, RouteOpt option = RouteOpt::NO_REVERSE);
+   RouteResult dijkstra(RouteStart src, iterator dest);
+   iterator pass_next_merge(iterator it);
 
    /**
     * @brief
@@ -168,6 +176,11 @@ private:
    track_node const* node_;
    mm_t offset_;
    std::optional<SwitchState> sw_state_;
+};
+
+struct TrackGraph::RouteStart {
+   iterator forward;
+   iterator reverse;
 };
 
 struct TrackGraph::RouteResult {

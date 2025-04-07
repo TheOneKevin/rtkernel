@@ -79,7 +79,7 @@ void Train::on_next_sensor_hit(tick_t when, uint8_t) {
    const auto last_sensor = it;
    const auto cur_sensor = ++it;
    const auto next_sensor = ++it;
-   const mm_t deltaX = last_sensor.distance_to(cur_sensor);
+   const mm_t deltaX = last_sensor.distance_to(cur_sensor) - k_state_.last_sensor_offset;
    // Then, the velocity is in mm/tick
    const tick_t deltaT = std::max(when - k_state_.last_sensor_time, 1_ticks);
    const mm_per_tick last_velocity = double(deltaX) / double(deltaT);
@@ -94,6 +94,7 @@ void Train::on_next_sensor_hit(tick_t when, uint8_t) {
    }
    // Update the current state
    ++k_state_.last_sensor;
+   k_state_.last_sensor_offset = mm_t{0};
    k_state_.average_last_velocity = last_velocity;
    k_state_.last_sensor_time = when;
    k_state_.last_arrival_time_error = arrival_error;
@@ -151,15 +152,17 @@ void Train::on_user_new_sequence(tid_t caller, SerializedSequenceT buf, bool blo
    tasks_.notify(TrainEvent::USER_NEW_SEQUENCE);
 }
 
-bool Train::try_route_from_stopped(TrackGraph::RouteOpt opt, TrackIt dest_it) {
+bool Train::try_route_from_stopped(TrackIt dest_it, bool try_reverse) {
    auto [st, fn] = cur_segment_;
    auto& tg = TrackGraph::inst();
    // Since the train is stopped, must route from start
    Segment route_seg;
-   auto result = tg.dijkstra(st, dest_it, opt);
+   TrackGraph::RouteStart src{st, {}};
+   if (try_reverse) src.reverse = fn.get_reverse();
+   auto result = tg.dijkstra(src, dest_it);
    {
       auto route_st = result.route_it;
-      if (!route_st) return -1;
+      if (!route_st) return false;
       auto route_fn = route_st;
       ++route_fn;
       route_seg = Segment{route_st, route_fn};
@@ -172,6 +175,7 @@ bool Train::try_route_from_stopped(TrackGraph::RouteOpt opt, TrackIt dest_it) {
    } else {
       cur_segment_ = route_seg;
       cur_state_.cur_route = route_seg.first;
+      k_state_.last_sensor = route_seg.first;
       user::log("Routing gives segment [%s - %s]\r\n", cur_segment_.first.name(),
                 cur_segment_.second.name());
       return true;
@@ -184,15 +188,19 @@ bool Train::try_route_from_stopped(TrackGraph::RouteOpt opt, TrackIt dest_it) {
       fflush(marklin_);
       tg.pop_all_segments(id_);
       tg.push_segment(id_, route_seg);
+      auto new_sw = cur_state_.cur_route.seg_sw_state(tg.sw_state(), route_seg);
+      update_switches(new_sw, false);
       cur_segment_ = route_seg;
       cur_state_.cur_route = route_seg.first;
+      k_state_.last_sensor = route_seg.first;
+      k_state_.last_sensor_offset = route_seg.first.distance_to(route_seg.second);
       user::log("Routing gives segment [%s - %s]\r\n", cur_segment_.first.name(),
                 cur_segment_.second.name());
       return true;
    }
    // Otherwise, we failed (reserve & unable to reserve). Try to route
    // in the forward direction...
-   return try_route_from_stopped(TrackGraph::RouteOpt::NO_REVERSE, dest_it);
+   return try_route_from_stopped(dest_it, false);
 }
 
 int Train::on_user_train_control(TrainControl ctl) {
@@ -213,14 +221,14 @@ int Train::on_user_train_control(TrainControl ctl) {
       if (!dest_pos) return -1;
       // Handle train stopped differently than train moving
       if (k_state_.speed_level == 0) {
-         if (!try_route_from_stopped(TrackGraph::RouteOpt::NO_REVERSE, dest_it)) {
+         if (!try_route_from_stopped(dest_it, true)) {
             return -1;
          }
          auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), cur_segment_);
          update_switches(new_sw, false);
          cur_state_.terminal = dest_pos;
       } else {
-         auto result = track.dijkstra(cur_segment_.second, dest_it);
+         auto result = track.dijkstra({cur_segment_.second, {}}, dest_it);
          auto route = result.route_it;
          if (!route) return -1;
          cur_state_.cur_route = route;
@@ -309,8 +317,9 @@ EventAwaitable Train::upload(Sequencer& seq) {
 }
 
 void Train::on_next_segment() {
+   auto& track = TrackGraph::inst();
    // Release the last segment
-   TrackGraph::inst().pop_segment(id_);
+   track.pop_segment(id_);
    ++cur_segment_.first;
    // Is it time to replace the iterator?
    if (!cur_state_.future_routes.empty() &&
@@ -327,7 +336,9 @@ void Train::on_next_segment() {
       user::log("Train %d has overstepped its reserved segments\r\n", id_);
       if (cur_state_.target_speed_level > 0) {
          Segment next_seg{cur_segment_.first, ++cur_segment_.second};
-         bool ok = TrackGraph::inst().push_segment(id_, next_seg);
+         bool ok = track.push_segment(id_, next_seg);
+         auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), next_seg);
+         update_switches(new_sw, false);
          if (!ok) {
             set_train_speed(0);
             throw std::runtime_error("Train overstepped its segments!\r\n");

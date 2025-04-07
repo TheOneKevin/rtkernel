@@ -45,9 +45,16 @@ cxx::generator<Train::ReservationInfo> Train::coh_reserve_next(double v0, mm_t d
       // Let the user know if we've reserved it, and which segment
       bool success = tg.push_segment(id_, seg);
       co_yield {success, seg};
-      cur_segment_.second = it;
+      if (overwrite) {
+         it = cur_segment_.second;
+         seg = {cur_segment_.first, it};
+      } else {
+         cur_segment_.second = it;
+      }
 
       // It is up to the user to ensure the segment is reserved here
+      user::log("Overwrite: %s, Update switches for segment [%s:%s]\r\n",
+                overwrite ? "true" : "false", seg.first.name(), seg.second.name());
       auto new_sw = cur_state_.cur_route.seg_sw_state(tg.sw_state(), seg);
       update_switches(new_sw, false);
 
@@ -57,11 +64,6 @@ cxx::generator<Train::ReservationInfo> Train::coh_reserve_next(double v0, mm_t d
          break;
       }
    } while (cur_segment_.first.distance_to(it) < dX && it != cur_state_.terminal);
-
-   // If we haven't reached the terminal, check if we're within dX of the terminal
-   if (!is_terminal) {
-      // TODO: Secondary check
-   }
 
    // If we've reached the final segment reservation, then let's compute stopping
    if (is_terminal) {
@@ -204,15 +206,56 @@ TrainTask Train::coro_resume_sequence() {
    k_state_.last_stop_dist_estimate = dX;
 
    // Finally, we wait to reserve all the segments
+   const int max_try = 6;
+   auto& track = TrackGraph::inst();
+
    for (auto [success, seg] : coh_reserve_next(v0, dX)) {
+      overwrite = false;
       if (success) continue;
-      while (!TrackGraph::inst().push_segment(id_, seg)) {
+      int try_count = 0;
+      while (!track.push_segment(id_, seg)) {
+         user::log("Current segment is [%s:%s]\r\n", cur_segment_.first.name(),
+                   cur_segment_.second.name());
+         auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), seg);
+         update_switches(new_sw, false);
          seq_.reset();
          seq_.add(SequenceCommand::DELAY(tick_t{1_s}));
          seq_.add(SequenceCommand::CO_RESUME());
          co_await upload(seq_);
+         if (try_count++ >= max_try) break;
+      }
+
+      user::log("Train %d reservation timeout, try to reverse\r\n", id_);
+      if (try_count >= max_try) {
+         auto [st, fn] = cur_segment_;
+         auto new_seg = Segment{};
+         if (cur_state_.terminal) {
+            TrackGraph::RouteStart src{{}, fn.get_reverse()};
+            auto result = track.dijkstra(src, cur_state_.terminal.value().it());
+            auto route_st = result.route_it;
+            if (!route_st) continue;
+            auto route_fn = route_st;
+            ++route_fn;
+            new_seg = Segment{route_st, route_fn};
+            cur_state_.cur_route = new_seg.first;
+         } else {
+            new_seg = Segment{fn.get_reverse(), st.get_reverse()};
+         }
+         putc(0x0F, marklin_);
+         putc(id_ & 0xFF, marklin_);
+         fflush(marklin_);
+         track.pop_all_segments(id_);
+         track.push_segment(id_, new_seg);
+         auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), seg);
+         update_switches(new_sw, false);
+         cur_segment_ = new_seg;
+         k_state_.last_sensor = new_seg.first;
+         overwrite = true;
+         user::log("New cur_segment_ = [%s:%s]\r\n", cur_segment_.first.name(),
+                   cur_segment_.second.name());
       }
    }
+   overwrite = false;
 
    // Now, we let the train continue
    co_await coh_resume_sequence();
