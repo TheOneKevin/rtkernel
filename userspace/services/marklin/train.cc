@@ -335,7 +335,7 @@ void Train::on_next_segment() {
    if (cur_segment_.first == cur_segment_.second) {
       user::log("Train %d has overstepped its reserved segments\r\n", id_);
       if (cur_state_.target_speed_level > 0) {
-         Segment next_seg{cur_segment_.first, ++cur_segment_.second};
+         Segment next_seg{cur_segment_.first, ++(++cur_segment_.second)};
          bool ok = track.push_segment(id_, next_seg);
          auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), next_seg);
          update_switches(new_sw, false);

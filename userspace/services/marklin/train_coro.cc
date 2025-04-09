@@ -53,8 +53,6 @@ cxx::generator<Train::ReservationInfo> Train::coh_reserve_next(double v0, mm_t d
       }
 
       // It is up to the user to ensure the segment is reserved here
-      user::log("Overwrite: %s, Update switches for segment [%s:%s]\r\n",
-                overwrite ? "true" : "false", seg.first.name(), seg.second.name());
       auto new_sw = cur_state_.cur_route.seg_sw_state(tg.sw_state(), seg);
       update_switches(new_sw, false);
 
@@ -214,10 +212,6 @@ TrainTask Train::coro_resume_sequence() {
       if (success) continue;
       int try_count = 0;
       while (!track.push_segment(id_, seg)) {
-         user::log("Current segment is [%s:%s]\r\n", cur_segment_.first.name(),
-                   cur_segment_.second.name());
-         auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), seg);
-         update_switches(new_sw, false);
          seq_.reset();
          seq_.add(SequenceCommand::DELAY(tick_t{1_s}));
          seq_.add(SequenceCommand::CO_RESUME());
@@ -225,8 +219,8 @@ TrainTask Train::coro_resume_sequence() {
          if (try_count++ >= max_try) break;
       }
 
-      user::log("Train %d reservation timeout, try to reverse\r\n", id_);
       if (try_count >= max_try) {
+         user::log("Train %d reservation timeout, try to reverse\r\n", id_);
          auto [st, fn] = cur_segment_;
          auto new_seg = Segment{};
          if (cur_state_.terminal) {
@@ -235,7 +229,7 @@ TrainTask Train::coro_resume_sequence() {
             auto route_st = result.route_it;
             if (!route_st) continue;
             auto route_fn = route_st;
-            ++route_fn;
+            ++(++route_fn);
             new_seg = Segment{route_st, route_fn};
             cur_state_.cur_route = new_seg.first;
          } else {
@@ -246,13 +240,16 @@ TrainTask Train::coro_resume_sequence() {
          fflush(marklin_);
          track.pop_all_segments(id_);
          track.push_segment(id_, new_seg);
-         auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), seg);
+         auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), new_seg);
          update_switches(new_sw, false);
          cur_segment_ = new_seg;
          k_state_.last_sensor = new_seg.first;
          overwrite = true;
          user::log("New cur_segment_ = [%s:%s]\r\n", cur_segment_.first.name(),
                    cur_segment_.second.name());
+      } else {
+         auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), seg);
+         update_switches(new_sw, false);
       }
    }
    overwrite = false;
