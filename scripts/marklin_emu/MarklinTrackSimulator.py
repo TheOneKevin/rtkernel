@@ -135,10 +135,14 @@ class MarklinTrackSimulator:
         self.command_buffer.append(b)
         handled = True
         result = None
+        # with open("output", "a") as f:
+            # f.write(f"Received byte: {b}\n")
         if len(self.command_buffer) == 2:
             command, value = self.command_buffer[0], self.command_buffer[1]
-            if command <= 14:  # Set speed command (0-14)
+            if 0 <= command <= 14:  # Set speed command (0-14)
                 self.set_train_speed(value, command)
+            elif 16 <= command <= 30:  # Set speed command with light on
+                self.set_train_speed(value, command - 16)
             elif command == 15:  # Reverse direction command
                 self.reverse_train(value)
             elif command == 0x21:  # Set switch to straight
