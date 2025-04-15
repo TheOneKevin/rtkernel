@@ -44,4 +44,5 @@ void platform::init_uart3() {
    PeripheralMemoryMap.UART3.CR->rx_en = 1;
    PeripheralMemoryMap.UART3.CR->tx_en = 1;
    PeripheralMemoryMap.UART3.CR->uart_en = 1;
+   PeripheralMemoryMap.UART3.CR->cts_en = 1;
 }

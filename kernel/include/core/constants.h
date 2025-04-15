@@ -76,6 +76,7 @@ struct tick_t {
    constexpr tick_t operator-(tick_t other) const { return tick_t{value - other.value}; }
    constexpr bool operator<(tick_t other) const { return value < other.value; }
    constexpr bool operator==(tick_t other) const { return value == other.value; }
+   constexpr bool operator>=(tick_t other) const { return value >= other.value; }
 #ifdef USERSPACE
    constexpr explicit operator double() const { return double(value); }
 #endif
