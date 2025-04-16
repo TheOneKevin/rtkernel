@@ -78,6 +78,7 @@ cxx::generator<Train::ReservationInfo> Train::coh_reserve_next(double v0, mm_t d
       // Check if the segment's end is the terminus
       if (fn == cur_state_.terminal || fn.type() == TrackItType::EXIT) {
          is_terminal = true;
+         process_stop_sw(seg);
          break;
       }
    }
@@ -194,14 +195,19 @@ TrainTask Train::coro_stop_sequence() {
       co_return;
    }
 
-   // Wait sensors till we hit the stop sensor
    auto stop_sensor = cur_state_.stop->sensor.value();
    auto it = cur_segment_.first;
-   for (;; ++it) {
-      auto sensor = it.to_sensor();
-      ensure_value(sensor, "Next segment node is not a sensor");
-      seq_.add(SequenceCommand::WAIT_FOR_SENSOR(sensor.value(), tick_t{10_s}, 0));
-      if (sensor == stop_sensor) break;
+   auto first_sensor = it.to_sensor();
+
+   // If segment start is not the stop sensor, we need to wait for sensors till
+   // we hit the stop sensor
+   if (first_sensor && first_sensor != stop_sensor) {
+      for (++it;; ++it) {
+         auto sensor = it.to_sensor();
+         ensure_value(sensor, "Next segment node is not a sensor");
+         seq_.add(SequenceCommand::WAIT_FOR_SENSOR(sensor.value(), tick_t{10_s}, 0));
+         if (sensor == stop_sensor) break;
+      }
    }
 
    // Wait for the delay then set speed to 0
@@ -292,36 +298,6 @@ TrainTask Train::coro_resume_sequence() {
       auto it = k_state_.last_sensor;
       auto st = it;
       auto fn = ++it;
-
-      // Check if we are stopping at a segment with a merge, we need to move out
-      // with a low speed
-      if (track.do_contain_merge({st, fn})) {
-         const char* msg = nullptr;
-         seq_.reset();
-         if (fn != cur_segment_.second) {
-            // We are still free to move one more segment
-            auto next_sensor = fn.to_sensor();
-            ensure_value(next_sensor, "Next segment node is not a sensor");
-            msg = "forward";
-            // FIXME(frank): how to get out the switch segment
-            seq_.add(SequenceCommand::SET_SPEED(14));
-            seq_.add(SequenceCommand::WAIT_FOR_SENSOR(next_sensor.value(), tick_t{5_s}, 0));
-            seq_.add(SequenceCommand::DELAY(tick_t{200_ms}));
-            seq_.add(SequenceCommand::SET_SPEED(0));
-            seq_.add(SequenceCommand::CO_RESUME());
-         } else {
-            // We only can reverse to the last segment
-            // FIXME(frank): do this
-            msg = "backward";
-         }
-         user::log("[Train %d] Stopping at a segment with merge, moving %s\r\n", (int)id_, msg);
-         co_await upload(seq_);
-
-         // Update iterators
-         it = k_state_.last_sensor;
-         st = it;
-         fn = ++it;
-      }
 
       // Update current segment
       if (cur_state_.terminal) {
@@ -419,6 +395,7 @@ TrainTask Train::coro_move_one_segment() {
 
    for (auto [success, seg] : coh_reserve_next(v0, dX)) {
       if (success) continue;
+      process_stop_sw(cur_segment_);
 
       // We failed on the reservation, cur_segment_ will be at the end of the last
       // successful reserved segment, we need to stop in front of it

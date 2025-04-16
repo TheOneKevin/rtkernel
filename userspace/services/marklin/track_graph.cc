@@ -285,6 +285,8 @@ TrackGraph::RouteResult TrackGraph::dijkstra(RouteStart src, iterator dest) {
       bool operator()(const State& a, const State& b) const { return a.cost > b.cost; }
    };
 
+   using SwType = SwitchState::Type;
+
    // Shortest distance from src to dest
    std::array<int, TRACK_MAX> dist{};
    // Unvisited nodes
@@ -331,17 +333,16 @@ TrackGraph::RouteResult TrackGraph::dijkstra(RouteStart src, iterator dest) {
 
          int new_cost = curr.cost + edge->dist;
          int dest_idx = edge->dest - track_;
-         if (new_cost < dist[dest_idx]) {
-            dist[dest_idx] = new_cost;
-            SwitchState new_sw_state = curr.sw_state;
-            // Only branch node will change the switch state
-            if (curr.node->type == NODE_BRANCH) {
-               SwitchState::Type curr_type =
-                     (i == 0) ? SwitchState::Type::STRAIGHT : SwitchState::Type::CURVED;
-               new_sw_state.set_switch(curr.node->num, curr_type);
-            }
-            pqueue.emplace(State{new_cost, curr.reverse, edge->dest, new_sw_state});
+         if (new_cost >= dist[dest_idx]) continue;
+
+         dist[dest_idx] = new_cost;
+         SwitchState new_sw_state = curr.sw_state;
+         // For branch we need to record where it will go
+         if (curr.node->type == NODE_BRANCH) {
+            SwType curr_type = (i == 0) ? SwType::STRAIGHT : SwType::CURVED;
+            new_sw_state.set_switch(curr.node->num, curr_type);
          }
+         pqueue.emplace(State{new_cost, curr.reverse, edge->dest, new_sw_state});
       }
    }
 

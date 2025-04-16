@@ -150,6 +150,10 @@ private: // Train private helper fnctions here
    double get_speed_estimate() const;
    bool try_route_from_stopped(TrackIt dest_it);
 
+   // If the stopping segment contains merge, we have to make sure its state
+   // allows fn -> st because we may reverse at this segment
+   void process_stop_sw(Segment seg);
+
 private: // Coroutines (`coro_`) and helpers (`coh_`) go here
    TrainTask coro_wait_for_sequence();
    TrainTask coro_run_user_sequence();

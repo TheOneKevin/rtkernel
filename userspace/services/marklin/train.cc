@@ -320,17 +320,16 @@ void Train::on_next_sub_segment() {
    // If we overstep our boundary, try to reserve the next one. Otherwise, stop.
    if (cur_segment_.first == cur_segment_.second) {
       user::log("[Train %d] Overstepped its reserved segments\r\n", (int)id_);
-      if (cur_state_.target_speed_level > 0) {
-         Segment next_seg{cur_segment_.first, ++(++cur_segment_.second)};
-         bool ok = track.push_segment(id_, next_seg);
-         auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), next_seg);
-         update_switches(new_sw, false);
-         if (!ok) {
-            set_train_speed(0);
-            throw std::runtime_error("Train overstepped its segments!\r\n");
-         }
+      Segment next_seg{cur_segment_.first, ++cur_segment_.second};
+      bool success = track.push_segment(id_, next_seg);
+      auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), next_seg);
+      update_switches(new_sw, false);
+      if (!success) {
+         set_train_speed(0);
+         throw std::runtime_error("Train overstepped its segments!\r\n");
       }
    }
+
    if (is_log_enabled(LogType::TrainDetails)) {
       auto it = cur_segment_.first;
       user::log("[Train %d] At [%s:%s (%s)]\r\n", (int)id_, it.name(), (++it).name(),
@@ -380,4 +379,28 @@ double Train::get_alpha_estimate(double v0) const {
 double Train::get_speed_estimate() const {
    // FIXME(kevin): Use calibration data here.
    return (cur_state_.target_speed_level / 14.0) * 5.5 /* mm/tick */;
+}
+
+void Train::process_stop_sw(Segment seg) {
+   const auto [st, fn] = seg;
+   auto& track = TrackGraph::inst();
+   if (!track.do_contain_merge(seg)) return;
+
+   if (is_log_enabled(LogType::TrainDebug)) {
+      user::log("[Train %d] Segment [%s:%s] contains merge\r\n", (int)id_, st.name(), fn.name());
+   }
+   auto fn_rev = fn.get_reverse();
+   auto st_rev = st.get_reverse();
+   auto result = track.dijkstra({fn_rev, {}}, st_rev);
+   auto route = result.route_it;
+   if (!route) {
+      user::log("[Train %d] Cannot route from %s back to %s\r\n", (int)id_, fn.name(), st.name());
+      throw std::runtime_error("Routing from segment end to start is impossible");
+   }
+   auto new_sw = route.seg_sw_state(track.sw_state(), {fn_rev, st_rev});
+   if (is_log_enabled(LogType::TrainDebug)) {
+      user::log("[Train %d] Old sw: %u, new sw: %u\r\n", (int)id_, track.sw_state().value(),
+                new_sw.value());
+   }
+   update_switches(new_sw, false);
 }
