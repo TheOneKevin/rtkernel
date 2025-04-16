@@ -76,13 +76,13 @@ public:
    static Type track_type() { return track_type_; }
    static void set_track_type(Type type) { track_type_ = type; }
 
-   void update_switch(SwitchState sw_state) { sw_state_ = sw_state; }
    SwitchState sw_state() const { return sw_state_; }
+   void update_switch(SwitchState sw_state) { sw_state_ = sw_state; }
+   bool do_contain_merge(Segment segment) const;
 
    iterator get_sensor(SensorId id);
    iterator get_boundary(int id, bool is_exit);
    RouteResult dijkstra(RouteStart src, iterator dest);
-   iterator pass_next_merge(iterator it);
 
    /**
     * @brief

@@ -1,8 +1,11 @@
 #include <user/rpc.h>
+#include <user/services.h>
 
+#include <cstdint>
 #include <experimental/coroutine>
 #include <optional>
 
+#include "core/constants.h"
 #include "corolib.h"
 #include "marklin.h"
 #include "rpc_wrapper/interface.h"
@@ -11,10 +14,11 @@
 
 namespace rpc_pub = rpc_wrapper::marklin;
 using namespace rpc_wrapper::marklin::_;
-using Segment = TrackGraph::Segment;
-using NormPos = TrackGraph::NormPos;
 using TrackIt = TrackGraph::iterator;
 using TrackItType = TrackIt::Type;
+using NormPos = TrackGraph::NormPos;
+using Segment = TrackGraph::Segment;
+using RouteSt = TrackGraph::RouteStart;
 
 //===----------------------------------------------------------------------===//
 // Coroutine helpers, involved with building sequences etc.
@@ -25,87 +29,112 @@ static bool operator==(std::optional<NormPos> const& a, TrackIt const& b) {
 }
 
 cxx::generator<Train::ReservationInfo> Train::coh_reserve_next(double v0, mm_t dX) {
+   auto& track = TrackGraph::inst();
    auto it = cur_segment_.second;
-   auto& tg = TrackGraph::inst();
+   auto old_end = cur_segment_.second;
    bool is_terminal = false;
+   if (is_log_enabled(LogType::TrainDebug)) {
+      user::log("[Train %d] Enter coh_reserve_next, old_end: %s, v0 = %f, dX = %ld\r\n", (int)id_,
+                old_end.name(), v0, int64_t(dX));
+   }
 
-   if (cur_state_.stop) co_return;
+   if (cur_state_.stop) {
+      co_return;
+   }
 
-   do {
+   while (old_end.distance_to(it) < dX) {
       // Construct the next segment
       auto st = it;
       auto fn = ++it;
       Segment seg{st, fn};
 
-      // Check if we've wrapped around
-      if (it == cur_segment_.first) {
-         break;
-      }
-
       // Let the user know if we've reserved it, and which segment
-      bool success = tg.push_segment(id_, seg);
+      bool success = track.push_segment(id_, seg);
       co_yield {success, seg};
+
+      // If we wanna overrite the iterator due to reverse
       if (overwrite) {
          it = cur_segment_.second;
-         seg = {cur_segment_.first, it};
+         old_end = cur_segment_.second;
+         seg = cur_segment_;
       } else {
          cur_segment_.second = it;
       }
 
-      // It is up to the user to ensure the segment is reserved here
-      auto new_sw = cur_state_.cur_route.seg_sw_state(tg.sw_state(), seg);
+      if (is_log_enabled(LogType::TrainDebug)) {
+         user::log("[Train %d] Overwrite: %s, it: %s, old_end: %s, seg: [%s:%s]\r\n", (int)id_,
+                   overwrite ? "true" : "false", it.name(), old_end.name(), seg.first.name(),
+                   seg.second.name());
+      }
+
+      // We have reserve this segment, it's safe to change the switches within it
+      auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), seg);
       update_switches(new_sw, false);
+      if (is_log_enabled(LogType::TrainDebug)) {
+         user::log("[Train %d] Update sw_state to %u in [%s:%s]\r\n", (int)id_, new_sw.value(),
+                   seg.first.name(), seg.second.name());
+      }
 
       // Check if the segment's end is the terminus
       if (fn == cur_state_.terminal || fn.type() == TrackItType::EXIT) {
          is_terminal = true;
          break;
       }
-   } while (cur_segment_.first.distance_to(it) < dX && it != cur_state_.terminal);
+   }
 
-   // If we've reached the final segment reservation, then let's compute stopping
-   if (is_terminal) {
-      auto pt = compute_stop_point(cur_segment_, dX);
-      if (pt) {
-         // Sensor + maybe delay
-         auto sensor = pt->it().to_sensor();
-         tick_t delay = 0_ticks;
-         if (v0 > 0) {
-            delay = tick_t{uint64_t(std::round(std::abs(double(pt->offset()) / v0)))};
-         }
-         if (is_log_enabled(LogType::TrainDetails)) {
-            user::log("Approaching final segment: %s + %ld ticks (%ld mm)\r\n", pt->it().name(),
-                      delay, pt->offset());
-         }
-         cur_state_.stop = StopInfo{sensor, delay};
-      } else {
-         // No sensor or delay, stop immediately
-         cur_state_.stop = StopInfo{std::nullopt, 0_ticks};
-         if (is_log_enabled(LogType::TrainDetails)) {
-            user::log("Approaching final segment: null + 0 ticks\r\n");
-         }
+   if (!is_terminal) {
+      if (is_log_enabled(LogType::TrainDebug)) {
+         user::log("[Train %d] not terminal return\r\n", (int)id_);
+      }
+      co_return;
+   }
+
+   // Compute stopping if we've reached the final segment
+   auto stop_pos = compute_stop_point({cur_segment_.first, it}, dX);
+   if (stop_pos) {
+      // Sensor + maybe delay
+      auto sensor = stop_pos->it().to_sensor();
+      tick_t delay = 0_ticks;
+      if (v0 > 0) {
+         delay = tick_t{uint64_t(std::round(std::abs(double(stop_pos->offset()) / v0)))};
+      }
+      if (is_log_enabled(LogType::TrainDetails)) {
+         user::log("[Train %d] Approaching final segment: %s + %ld ticks (%ld mm)\r\n", (int)id_,
+                   stop_pos->it().name(), delay, stop_pos->offset());
+      }
+      cur_state_.stop = StopInfo{sensor, delay};
+   } else {
+      // No sensor or delay, stop immediately
+      cur_state_.stop = StopInfo{std::nullopt, 0_ticks};
+      if (is_log_enabled(LogType::TrainDetails)) {
+         user::log("[Train %d] Approaching final segment: null + 0 ticks\r\n", (int)id_);
       }
    }
+
+   co_return;
 }
 
-EventAwaitable Train::coh_resume_sequence() {
-   bool should_stop = false;
-   // We have a stop request, but no sensor, so this segment is the stop segment
-   should_stop |= cur_state_.stop && !cur_state_.stop->sensor;
-   // We have a stop request, and we've hit the sensor node
-   should_stop |= cur_state_.stop && cur_state_.stop->sensor == cur_segment_.first.to_sensor();
-   // Either stop the train, or wait for the next sensor in the segment
+EventAwaitable Train::coh_resume_sequence(TrackIt old_end) {
+   if (is_log_enabled(LogType::TrainDebug)) {
+      user::log("[Train %d] Enter coh_resume_sequence, old_end = %s\r\n", (int)id_, old_end.name());
+   }
+
    seq_.reset();
    seq_.add(SequenceCommand::SET_SPEED(cur_state_.target_speed_level));
-   if (should_stop) {
+
+   if (cur_state_.stop) {
       seq_.add(SequenceCommand::CO_CALL(CoFunc::StopSequence));
    } else {
       auto it = cur_segment_.first;
-      auto s = (++it).to_sensor();
-      ensure_value(s, "Next segment node is not a sensor.");
-      seq_.add(SequenceCommand::WAIT_FOR_SENSOR(s.value(), tick_t{20_s}, 1));
+      for (++it;; ++it) {
+         auto sensor = it.to_sensor();
+         ensure_value(sensor, "Next segment node is not a sensor");
+         seq_.add(SequenceCommand::WAIT_FOR_SENSOR(sensor.value(), tick_t{10_s}, 0));
+         if (it == old_end) break;
+      }
       seq_.add(SequenceCommand::CO_CALL(CoFunc::MoveOneSegment));
    }
+
    return upload(seq_);
 }
 
@@ -114,9 +143,7 @@ EventAwaitable Train::coh_resume_sequence() {
 //===----------------------------------------------------------------------===//
 
 TrainTask Train::coro_wait_for_sequence() {
-   if (is_log_enabled(LogType::TrainDetails)) {
-      user::log("Wait for sequence called\r\n");
-   }
+   user::log("[Train %d] Wait for sequence called\r\n", (int)id_);
    // Wait for the coro_run_user_sequence() to be called
    co_await tasks_.await(TrainEvent::USER_NEW_SEQUENCE);
    co_return;
@@ -142,6 +169,7 @@ TrainTask Train::coro_run_user_sequence() {
  *   cross the segment boundary, and it reaches the terminal.
  *
  * - Last segment is reserved, no more segments.
+ * - cur_state_.stop != std::nullopt
  *
  * Postcondition:
  *
@@ -153,18 +181,45 @@ TrainTask Train::coro_run_user_sequence() {
  *
  */
 TrainTask Train::coro_stop_sequence() {
+   if (is_log_enabled(LogType::TrainDebug)) {
+      user::log("[Train %d] Enter coro_stop_sequence\r\n", (int)id_);
+   }
    seq_.reset();
-   if (cur_state_.stop) {
-      if (!(cur_state_.stop->delay < 0_ticks)) {
-         seq_.add(SequenceCommand::DELAY(cur_state_.stop->delay));
-      }
+
+   // No sensor to stop, we need to stop immediately
+   if (!cur_state_.stop->sensor) {
+      seq_.add(SequenceCommand::SET_SPEED(0));
+      seq_.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
+      co_await upload(seq_);
+      co_return;
+   }
+
+   // Wait sensors till we hit the stop sensor
+   auto stop_sensor = cur_state_.stop->sensor.value();
+   auto it = cur_segment_.first;
+   for (;; ++it) {
+      auto sensor = it.to_sensor();
+      ensure_value(sensor, "Next segment node is not a sensor");
+      seq_.add(SequenceCommand::WAIT_FOR_SENSOR(sensor.value(), tick_t{10_s}, 0));
+      if (sensor == stop_sensor) break;
+   }
+
+   // Wait for the delay then set speed to 0
+   if (cur_state_.stop->delay >= 0_ticks) {
+      seq_.add(SequenceCommand::DELAY(cur_state_.stop->delay));
    }
    seq_.add(SequenceCommand::SET_SPEED(0));
-   seq_.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
-
    cur_state_.reset();
-   auto it = cur_segment_.first;
-   while (++it != cur_segment_.second) on_next_segment();
+
+   // Now hopefully we can hit all the remaining sensors in the segment
+   for (++it;; ++it) {
+      auto sensor = it.to_sensor();
+      ensure_value(sensor, "Next segment node is not a sensor");
+      seq_.add(SequenceCommand::WAIT_FOR_SENSOR(sensor.value(), tick_t{3_s}, 0));
+      // Our estimation may not be acurate, it is possible to pass the seg end
+      if (it == cur_segment_.second) break;
+   }
+   seq_.add(SequenceCommand::CO_CALL(CoFunc::WaitForSequence));
 
    co_await upload(seq_);
    co_return;
@@ -188,6 +243,10 @@ TrainTask Train::coro_stop_sequence() {
  *   on the stop distance, calculated from the estimated target velocity.
  */
 TrainTask Train::coro_resume_sequence() {
+   if (is_log_enabled(LogType::TrainDebug)) {
+      user::log("[Train %d] Enter coro_resume_sequence\r\n", (int)id_);
+   }
+
    // If we don't command the train to move, then just bail out and await
    // further commands.
    if (cur_state_.target_speed_level == 0) {
@@ -199,17 +258,20 @@ TrainTask Train::coro_resume_sequence() {
    }
 
    // Since the train is at speed 0, we estimate the starting speed
-   double v0 = get_speed_estimate(cur_state_.target_speed_level);
+   double v0 = get_speed_estimate();
    mm_t dX = compute_stop_distance(v0);
    k_state_.last_stop_dist_estimate = dX;
 
    // Finally, we wait to reserve all the segments
    const int max_try = 6;
    auto& track = TrackGraph::inst();
+   auto old_end = cur_segment_.second;
 
    for (auto [success, seg] : coh_reserve_next(v0, dX)) {
+      // Reserve the overwrite flag
       overwrite = false;
       if (success) continue;
+
       int try_count = 0;
       while (!track.push_segment(id_, seg)) {
          seq_.reset();
@@ -219,43 +281,96 @@ TrainTask Train::coro_resume_sequence() {
          if (try_count++ >= max_try) break;
       }
 
-      if (try_count >= max_try) {
-         user::log("Train %d reservation timeout, try to reverse\r\n", id_);
-         auto [st, fn] = cur_segment_;
-         auto new_seg = Segment{};
-         if (cur_state_.terminal) {
-            TrackGraph::RouteStart src{{}, fn.get_reverse()};
-            auto result = track.dijkstra(src, cur_state_.terminal.value().it());
-            auto route_st = result.route_it;
-            if (!route_st) continue;
-            auto route_fn = route_st;
-            ++(++route_fn);
-            new_seg = Segment{route_st, route_fn};
-            cur_state_.cur_route = new_seg.first;
-         } else {
-            new_seg = Segment{fn.get_reverse(), st.get_reverse()};
-         }
-         putc(0x0F, marklin_);
-         putc(id_ & 0xFF, marklin_);
-         fflush(marklin_);
-         track.pop_all_segments(id_);
-         track.push_segment(id_, new_seg);
-         auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), new_seg);
-         update_switches(new_sw, false);
-         cur_segment_ = new_seg;
-         k_state_.last_sensor = new_seg.first;
-         overwrite = true;
-         user::log("New cur_segment_ = [%s:%s]\r\n", cur_segment_.first.name(),
-                   cur_segment_.second.name());
-      } else {
-         auto new_sw = cur_state_.cur_route.seg_sw_state(track.sw_state(), seg);
-         update_switches(new_sw, false);
+      if (try_count < max_try) continue;
+      if (is_log_enabled(LogType::TrackReservation)) {
+         user::log("[Train %d] Reservation timeout, try to reverse\r\n", (int)id_);
       }
+
+      // Handling like train just placed in the reversed segment
+      // We cannot guarantee the train's position when we stop it from moving,
+      // so we need to rely on last_sensor to determine the current sub-segment
+      auto it = k_state_.last_sensor;
+      auto st = it;
+      auto fn = ++it;
+
+      // Check if we are stopping at a segment with a merge, we need to move out
+      // with a low speed
+      if (track.do_contain_merge({st, fn})) {
+         const char* msg = nullptr;
+         seq_.reset();
+         if (fn != cur_segment_.second) {
+            // We are still free to move one more segment
+            auto next_sensor = fn.to_sensor();
+            ensure_value(next_sensor, "Next segment node is not a sensor");
+            msg = "forward";
+            // FIXME(frank): how to get out the switch segment
+            seq_.add(SequenceCommand::SET_SPEED(14));
+            seq_.add(SequenceCommand::WAIT_FOR_SENSOR(next_sensor.value(), tick_t{5_s}, 0));
+            seq_.add(SequenceCommand::DELAY(tick_t{200_ms}));
+            seq_.add(SequenceCommand::SET_SPEED(0));
+            seq_.add(SequenceCommand::CO_RESUME());
+         } else {
+            // We only can reverse to the last segment
+            // FIXME(frank): do this
+            msg = "backward";
+         }
+         user::log("[Train %d] Stopping at a segment with merge, moving %s\r\n", (int)id_, msg);
+         co_await upload(seq_);
+
+         // Update iterators
+         it = k_state_.last_sensor;
+         st = it;
+         fn = ++it;
+      }
+
+      // Update current segment
+      if (cur_state_.terminal) {
+         // If we have a destination, we need to re-route to it
+         // If fail, we only can wait and has no choice
+         RouteSt src{{}, st.get_reverse()};
+         auto dest_it = cur_state_.terminal->it();
+         auto route = track.dijkstra(src, dest_it).route_it;
+         if (!route) {
+            if (is_log_enabled(LogType::TrackReservation)) {
+               user::log("[Train %d] Reversing is not possible, waiting\r\n", (int)id_);
+            }
+            try_count = 0;
+            continue;
+         }
+         cur_state_.cur_route = route;
+         cur_segment_.first = TrackIt(fn.get_reverse(), route.sw_state());
+         cur_segment_.second = TrackIt(st.get_reverse(), route.sw_state());
+         old_end = cur_segment_.second;
+      } else {
+         cur_segment_.first = fn.get_reverse();
+         cur_segment_.second = st.get_reverse();
+      }
+
+      // Update segment reservation
+      track.pop_all_segments(id_);
+      track.push_segment(id_, cur_segment_);
+
+      // Update last sensor
+      k_state_.last_sensor = cur_segment_.first;
+      // We need to overwrite coh_reserve_next
+      overwrite = true;
+
+      // Send Marklin reverse cmd
+      putc(0x0F, marklin_);
+      putc(id_, marklin_);
+      fflush(marklin_);
+      // Some trains (like 54) need this delay
+      user::services::delay(1_ticks);
+
+      user::log("[Train %d] Update cur_segment_ from [%s:%s] to [%s:%s]\r\n", (int)id_, st.name(),
+                fn.name(), cur_segment_.first.name(), cur_segment_.second.name());
    }
+
+   // Reset overwrite flag
    overwrite = false;
 
    // Now, we let the train continue
-   co_await coh_resume_sequence();
+   co_await coh_resume_sequence(old_end);
    co_return;
 }
 
@@ -283,34 +398,60 @@ TrainTask Train::coro_resume_sequence() {
  *
  */
 TrainTask Train::coro_move_one_segment() {
-   double v0 = k_state_.average_last_velocity;
-   mm_t dX = compute_stop_distance(v0);
-   k_state_.last_stop_dist_estimate = dX;
+   if (is_log_enabled(LogType::TrainDebug)) {
+      user::log("[Train %d] Enter coro_move_one_segment\r\n", (int)id_);
+   }
+
+   if (cur_state_.stop) {
+      co_await coh_resume_sequence(cur_segment_.second);
+      co_return;
+   }
 
    /**
     * Reserve next segments. The `cur_segment_` is updated automatically.
     * If the reservation fails, stop the train. Then, `ResumeSequence`
     * will reserve all remaining the segments whilst the train is stopped.
     */
-   if (!cur_state_.stop) {
-      for (auto [success, seg] : coh_reserve_next(v0, dX)) {
-         if (success) continue;
-         user::log("Train %d is waiting to reserve segments\r\n", id_);
-         seq_.reset();
-         seq_.add(SequenceCommand::SET_SPEED(0));
-         auto it = cur_segment_.first;
-         for (++it; it != cur_segment_.second; ++it) {
-            auto s = it.to_sensor();
-            if (!s) break;
-            seq_.add(SequenceCommand::WAIT_FOR_SENSOR(s.value(), tick_t{2_s}, 0));
-         }
-         seq_.add(SequenceCommand::CO_CALL(CoFunc::ResumeSequence));
-         co_await upload(seq_);
-         co_return;
+   double v0 = k_state_.average_last_velocity;
+   mm_t dX = compute_stop_distance(v0);
+   auto old_end = cur_segment_.second;
+   k_state_.last_stop_dist_estimate = dX;
+
+   for (auto [success, seg] : coh_reserve_next(v0, dX)) {
+      if (success) continue;
+
+      // We failed on the reservation, cur_segment_ will be at the end of the last
+      // successful reserved segment, we need to stop in front of it
+      // Since we need to reverse, we do not wanna stop on a segment with merge
+      mm_t dX = compute_stop_distance(v0);
+      auto stop_pos = compute_stop_point(cur_segment_, dX);
+      seq_.reset();
+
+      if (stop_pos) {
+         auto sensor = stop_pos->it().to_sensor();
+         tick_t delay = tick_t{uint64_t(std::round(std::abs(double(stop_pos->offset()) / v0)))};
+         // Stop earlier in case our estimation is not accurate, we must not pass
+         // the segment boundary
+         delay = (delay >= tick_t{100_ms}) ? (delay - tick_t{100_ms}) : 0_ticks;
+         seq_.add(SequenceCommand::DELAY(delay));
       }
+      seq_.add(SequenceCommand::SET_SPEED(0));
+
+      // These on-route sensors are expected to be triggered, but it is not guaranteed
+      // since our estimation may be wrong. Thus we do nothing if we miss them to keep
+      // the last_sensor correct
+      auto it = k_state_.last_sensor;
+      for (++it; it != cur_segment_.second; ++it) {
+         auto sensor = it.to_sensor();
+         if (!sensor) break;
+         seq_.add(SequenceCommand::WAIT_FOR_SENSOR(sensor.value(), tick_t{3_s}, 0));
+      }
+      seq_.add(SequenceCommand::CO_CALL(CoFunc::ResumeSequence));
+      co_await upload(seq_);
+      co_return;
    }
 
    // Now, we let the train continue
-   co_await coh_resume_sequence();
+   co_await coh_resume_sequence(old_end);
    co_return;
 }

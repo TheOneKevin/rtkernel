@@ -3,6 +3,7 @@
 #include <array>
 #include <cassert>
 #include <optional>
+#include <unordered_set>
 
 #include "data/track_data.inc"
 #include "marklin.h"
@@ -118,6 +119,7 @@ void TrackGraph::get_segment_edges(SegEdges& edges, Segment segment) const {
    while (curr_node != *dest) {
       if (curr_node->type == NODE_EXIT) {
          edges.clear();
+         user::log("Detect dead end\r\n");
          throw std::runtime_error{"unreachable dest iterator (dead end)"};
       }
 
@@ -126,6 +128,7 @@ void TrackGraph::get_segment_edges(SegEdges& edges, Segment segment) const {
 
       if (edges.contains(curr_edge) || edges.contains(curr_edge->reverse)) {
          edges.clear();
+         user::log("Detect loop\r\n");
          throw std::runtime_error{"unreachable dest iterator (looping)"};
       }
 
@@ -188,6 +191,39 @@ TrackGraph& TrackGraph::inst() {
       default:
          throw std::invalid_argument{"invalid track type"};
    }
+}
+
+bool TrackGraph::do_contain_merge(Segment segment) const {
+   auto [src, dest] = segment;
+   if (!src) {
+      throw std::invalid_argument{"nullptr src iterator"};
+   } else if (!dest) {
+      throw std::invalid_argument{"nullptr dest iterator"};
+   }
+
+   track_node const* curr_node = src.cur_;
+   track_node const* dest_node = dest.cur_;
+   SwitchState sw_state = src.sw_state();
+   std::unordered_set<track_node const*> visited{};
+   bool result = false;
+
+   while (curr_node != dest_node) {
+      if (curr_node->type == NODE_EXIT) {
+         user::log("Detect dead end\r\n");
+         throw std::invalid_argument{"unreachable dest iterator (dead end)"};
+      } else if (visited.contains(curr_node)) {
+         user::log("Detect loop\r\n");
+         throw std::invalid_argument{"unreachable dest iterator (looping)"};
+      }
+
+      if (curr_node->type == NODE_MERGE) {
+         result = true;
+         break;
+      }
+      curr_node = get_next_node(curr_node, sw_state);
+   }
+
+   return result;
 }
 
 TrackGraph::iterator TrackGraph::get_sensor(SensorId id) {
@@ -312,33 +348,11 @@ TrackGraph::RouteResult TrackGraph::dijkstra(RouteStart src, iterator dest) {
    return result;
 }
 
-TrackGraph::iterator TrackGraph::pass_next_merge(iterator it) {
-   if (!it) {
-      throw std::invalid_argument{"nullptr iterator"};
-   }
-
-   track_node const* curr_node = it.cur_;
-   SwitchState curr_sw_state = it.sw_state();
-
-   while (curr_node->type != NODE_MERGE) {
-      if (curr_node->type == NODE_EXIT) return iterator{nullptr, std::nullopt};
-      curr_node = get_next_node(curr_node, curr_sw_state);
-   }
-
-   // Find merge node, go to the next sensor node
-   while (curr_node->type != NODE_SENSOR) {
-      if (curr_node->type == NODE_EXIT) return iterator{nullptr, std::nullopt};
-      curr_node = get_next_node(curr_node, curr_sw_state);
-   }
-
-   return iterator{curr_node, it.sw_state_};
-}
-
 bool TrackGraph::push_segment(uint8_t train, Segment segment) {
    SegEdges result_edges{};
 
    if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("Train %d try reserving [%s:%s]\r\n", train, segment.first.name(),
+      user::log("[Train %d] try reserving [%s:%s]\r\n", train, segment.first.name(),
                 segment.second.name());
    }
 
@@ -359,7 +373,7 @@ bool TrackGraph::push_segment(uint8_t train, Segment segment) {
    train_seg_queue_[train].push(segment);
 
    if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("Train %d reservation success\r\n", (int)train);
+      user::log("[Train %d] reservation success\r\n", (int)train);
       if (is_log_enabled(LogType::TrackGraphDetails)) {
          for (auto edge : result_edges) {
             user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
@@ -382,7 +396,7 @@ void TrackGraph::pop_segment(uint8_t train) {
    get_segment_edges(edges, segment);
 
    if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("Train %d released [%s:%s] \r\n", train, segment.first.name(),
+      user::log("[Train %d] released [%s:%s] \r\n", train, segment.first.name(),
                 segment.second.name());
    }
 
@@ -506,8 +520,10 @@ mm_t TrackGraph::iterator::distance_to(iterator const& other) const {
 
    mm_t distance = dist_between(curr, dest, sw_state());
    if (distance == -1) {
+      user::log("Detect dead end\r\n");
       throw std::runtime_error{"unreachable dest iterator (dead end)"};
    } else if (distance == -2) {
+      user::log("Detect loop\r\n");
       throw std::runtime_error{"unreachable dest iterator (looping)"};
    }
 

@@ -113,7 +113,7 @@ static void Defer_WaitForSensor(SensorId sensor, tick_t ttl, uint8_t payload) {
    const uint16_t mask = 1 << (16 - sensor.index);
    if (is_log_enabled(LogType::SensorNotification)) {
       const auto train_id = map_seq2train[seq_id];
-      user::log("Train %d is waiting for %c%d with TTL = %ld\r\n", train_id, sensor.bank,
+      user::log("[Train %d] Waiting for %c%d with TTL = %ld\r\n", train_id, sensor.bank,
                 sensor.index, ttl);
    }
    if (sensors.last_data.data[bank] & mask) {

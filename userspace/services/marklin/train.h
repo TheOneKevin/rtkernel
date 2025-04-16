@@ -93,8 +93,6 @@ private: // Data structures here
       tick_t last_arrival_time_error = 0_ticks;
       /// @brief Last sensor that was hit
       TrackIt last_sensor{};
-      /// @brief Offset to the last sensor
-      mm_t last_sensor_offset{0};
       /// @brief Time the last sensor was hit
       tick_t last_sensor_time = 0_ticks;
       /// @brief Last estimate of stop distance
@@ -124,14 +122,11 @@ private: // Data structures here
       std::optional<NormPos> terminal = std::nullopt;
       /// @brief Populated iff the train has a request to stop (i.e., terminal)
       std::optional<StopInfo> stop = std::nullopt;
-      /// @brief
-      std::queue<TrackIt> future_routes{};
 
       void reset() {
          stop = std::nullopt;
          terminal = std::nullopt;
          target_speed_level = 0;
-         while(!future_routes.empty()) future_routes.pop();
       }
    };
 
@@ -148,12 +143,12 @@ private: // Train private helper fnctions here
    /// Returns the start of segment if dX > length of segment.
    std::optional<NormPos> compute_stop_point(Segment, mm_t dX) const;
 
-   /// @brief Internal event triggered when the train exits the current segment.
-   void on_next_segment();
+   /// @brief Internal event triggered when the train exits the current sub-segment.
+   void on_next_sub_segment();
 
    double get_alpha_estimate(double v0) const;
-   double get_speed_estimate(int SL) const;
-   bool try_route_from_stopped(TrackIt, bool);
+   double get_speed_estimate() const;
+   bool try_route_from_stopped(TrackIt dest_it);
 
 private: // Coroutines (`coro_`) and helpers (`coh_`) go here
    TrainTask coro_wait_for_sequence();
@@ -162,7 +157,7 @@ private: // Coroutines (`coro_`) and helpers (`coh_`) go here
    TrainTask coro_resume_sequence();
    TrainTask coro_stop_sequence();
    cxx::generator<ReservationInfo> coh_reserve_next(double, mm_t);
-   EventAwaitable coh_resume_sequence();
+   EventAwaitable coh_resume_sequence(TrackIt old_end);
    EventAwaitable coh_stop_sequence(StopInfo, CoFunc);
 
 private: // Train's current internal state
@@ -175,6 +170,7 @@ private: // Train's current internal state
    TaskRegistry tasks_;
    Segment cur_segment_;
    Sequencer seq_{};
+   /// @brief True if overwrite the states in coh_reserve_next
    bool overwrite = false;
 
 private: // User's next requested states/commands are placed here
