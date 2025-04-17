@@ -351,30 +351,33 @@ TrackGraph::RouteResult TrackGraph::dijkstra(RouteStart src, iterator dest) {
 
 bool TrackGraph::push_segment(uint8_t train, Segment segment) {
    SegEdges result_edges{};
-
-   if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("[Train %d] try reserving [%s:%s]\r\n", train, segment.first.name(),
-                segment.second.name());
-   }
-
+   bool success = true;
    get_segment_edges(result_edges, segment);
+
    for (auto curr_edge : result_edges) {
       for (auto [owner, edges] : train_seg_edges_) {
          if (owner == train) continue;
-         if (edges.contains(curr_edge)) return false;
+         if (edges.contains(curr_edge)) {
+            success = false;
+            break;
+         }
+         if (!success) break;
       }
    }
 
-   // Fix the switch state when this segment is pushed in case it will change when
-   // we pop out the segment and pop wrong edges
-   segment.first = iterator{segment.first.cur_, segment.first.sw_state()};
-   segment.second = iterator{segment.second.cur_, segment.second.sw_state()};
+   if (success) {
+      // Fix the switch state when this segment is pushed in case it will change when
+      // we pop out the segment and pop wrong edges
+      segment.first = iterator{segment.first.cur_, segment.first.sw_state()};
+      segment.second = iterator{segment.second.cur_, segment.second.sw_state()};
 
-   train_seg_edges_[train].insert(result_edges.begin(), result_edges.end());
-   train_seg_queue_[train].push(segment);
+      train_seg_edges_[train].insert(result_edges.begin(), result_edges.end());
+      train_seg_queue_[train].push(segment);
+   }
 
    if (is_log_enabled(LogType::TrackReservation)) {
-      user::log("[Train %d] reservation success\r\n", (int)train);
+      user::log("[Train %d] try reserving [%s:%s]: %s\r\n", train, segment.first.name(),
+                segment.second.name(), success ? "success" : "failed");
       if (is_log_enabled(LogType::TrackGraphDetails)) {
          for (auto edge : result_edges) {
             user::log("(%s->%s)\r\n", edge->src->name, edge->dest->name);
@@ -382,7 +385,7 @@ bool TrackGraph::push_segment(uint8_t train, Segment segment) {
       }
    }
 
-   return true;
+   return success;
 }
 
 void TrackGraph::pop_segment(uint8_t train) {
