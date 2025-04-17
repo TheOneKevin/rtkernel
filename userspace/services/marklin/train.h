@@ -148,7 +148,7 @@ private: // Train private helper fnctions here
 
    double get_alpha_estimate(double v0) const;
    double get_speed_estimate() const;
-   bool try_route_from_stopped(TrackIt dest_it);
+   bool try_route_from_stopped(TrackIt dest_it, bool reverse_only = false);
 
    // If the stopping segment contains merge, we have to make sure its state
    // allows fn -> st because we may reverse at this segment
@@ -176,6 +176,8 @@ private: // Train's current internal state
    Sequencer seq_{};
    /// @brief True if overwrite the states in coh_reserve_next
    bool overwrite = false;
+   /// @brief True if the train hit the stop sensor after routing
+   bool hit_stop_sensor = false;
 
 private: // User's next requested states/commands are placed here
    struct {

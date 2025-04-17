@@ -82,7 +82,7 @@ public:
 
    iterator get_sensor(SensorId id);
    iterator get_boundary(int id, bool is_exit);
-   RouteResult dijkstra(RouteStart src, iterator dest);
+   RouteResult dijkstra(uint8_t train, RouteStart src, iterator dest);
 
    /**
     * @brief

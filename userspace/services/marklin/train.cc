@@ -9,6 +9,7 @@
 #include <optional>
 #include <stdexcept>
 
+#include "core/constants.h"
 #include "corolib.h"
 #include "marklin.h"
 #include "measure_data.inc"
@@ -72,7 +73,14 @@ void Train::dump() const {
 // Train event handlers
 //===----------------------------------------------------------------------===//
 
-void Train::on_next_sensor_hit(tick_t when, uint8_t) {
+void Train::on_next_sensor_hit(tick_t when, uint8_t payload) {
+   // Only update the state but not the segment info
+   if (payload == 3) {
+      user::log("[Train %d] Sensor hit with payload = 3\r\n", (int)id_);
+      hit_stop_sensor = true;
+      return;
+   }
+
    using mm_per_tick = double;
    if (!k_state_.last_sensor) return;
    // Do speed calculations here. We have to be careful with the iterator ++
@@ -157,12 +165,13 @@ void Train::on_user_new_sequence(tid_t caller, SerializedSequenceT buf, bool blo
    tasks_.notify(TrainEvent::USER_NEW_SEQUENCE);
 }
 
-bool Train::try_route_from_stopped(TrackIt dest_it) {
+bool Train::try_route_from_stopped(TrackIt dest_it, bool reverse_only) {
    auto [st, fn] = cur_segment_;
    auto& track = TrackGraph::inst();
-   TrackGraph::RouteStart src{fn, st.get_reverse()};
+   TrackGraph::RouteStart src{{}, st.get_reverse()};
+   if (!reverse_only) src.forward = fn;
 
-   auto result = track.dijkstra(src, dest_it);
+   auto result = track.dijkstra(id_, src, dest_it);
    auto route = result.route_it;
    if (!route) return false;
 
@@ -170,6 +179,10 @@ bool Train::try_route_from_stopped(TrackIt dest_it) {
    // Since this function is invoked when train is stopped, so cur_segment_ is
    // guaranteed to be consist of two consecutive iterators (aka sub-segment)
    if (result.reverse) {
+      // Since we have reversed, it does not matter if we hit the stop sensor
+      // from last time, so reset it
+      hit_stop_sensor = false;
+
       // Update current segment
       cur_segment_.first = TrackIt(fn.get_reverse(), route.sw_state());
       cur_segment_.second = TrackIt(st.get_reverse(), route.sw_state());
@@ -223,7 +236,7 @@ int Train::on_user_train_control(TrainControl ctl) {
          cur_state_.terminal = dest_pos;
       } else {
          RouteSt src{cur_segment_.second, {}};
-         auto route = track.dijkstra(src, dest_it).route_it;
+         auto route = track.dijkstra(id_, src, dest_it).route_it;
          if (!route) return -1;
          cur_state_.cur_route = route;
          cur_state_.terminal = dest_pos;
@@ -281,8 +294,13 @@ void Train::on_sensor_miss(SensorId id, uint8_t payload) {
          // Do nothing
          break;
       case 1:
-         // Update train position when we miss a sensor
+         // Update train position
          on_next_sub_segment();
+         break;
+      case 2:
+         throw std::runtime_error{"Missed sensor with payload = 2 should not be handled"};
+      case 3:
+         // Do nothing
          break;
       default:
          // Unknown payload
@@ -391,7 +409,7 @@ void Train::process_stop_sw(Segment seg) {
    }
    auto fn_rev = fn.get_reverse();
    auto st_rev = st.get_reverse();
-   auto result = track.dijkstra({fn_rev, {}}, st_rev);
+   auto result = track.dijkstra(id_, {fn_rev, {}}, st_rev);
    auto route = result.route_it;
    if (!route) {
       user::log("[Train %d] Cannot route from %s back to %s\r\n", (int)id_, fn.name(), st.name());

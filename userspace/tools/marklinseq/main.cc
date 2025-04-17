@@ -7,6 +7,8 @@
 #include <cctype>
 #include <charconv>
 #include <cstdio>
+#include <optional>
+#include <random>
 #include <string>
 
 #include "rpc_wrapper/interface.h"
@@ -34,6 +36,7 @@ static const char* promptText2 = "Sumbitted!\r\n";
 static user::rpc::client* marklin = nullptr;
 static int train_id = -1;
 static Sequencer seq{};
+std::mt19937 engine(658);
 
 //===----------------------------------------------------------------------===//
 // Lua function definitions
@@ -193,23 +196,50 @@ static int l_tc_ctl(lua_State* L) {
             .new_speed_level = (uint8_t)speed,
       });
    } else if (!strcmp(ctl, "route")) {
+      static std::optional<SensorId> last = std::nullopt;
       if (!lua_isstring(L, 2)) {
          return luaL_error(L, "Expected string (sensor name) as 2nd argument");
       } else if (!lua_isinteger(L, 3)) {
          return luaL_error(L, "Expected integer (offset) as 3rd argument");
       }
       const char* sensor = lua_tostring(L, 2);
-      int offset = lua_tointeger(L, 3);
-      if (!(sensor[0] >= 'A' && sensor[1] <= 'E')) {
-         return luaL_error(L, "Invalid sensor name provided");
-      }
-      SensorId id{.bank = sensor[0], .index = 0};
-      {
+      SensorId id{};
+      SensorId invalid_sensors[] = {
+            {'A', 1}, {'A', 13}, {'A', 10}, {'A', 8}, {'A', 5},  {'A', 3}, {'B', 7},
+            {'B', 8}, {'B', 11}, {'B', 12}, {'B', 9}, {'B', 10}, {'C', 3}, {'C', 4},
+      };
+
+      if (!strcmp(sensor, "random")) {
+         while (true) {
+            std::uniform_int_distribution<int> letter_dist(0, 4);
+            id.bank = 'A' + letter_dist(engine);
+            std::uniform_int_distribution<int> number_dist(1, 16);
+            id.index = number_dist(engine);
+
+            bool is_invalid = false;
+            for (auto& is : invalid_sensors) {
+               if (id == is) {
+                  is_invalid = true;
+                  break;
+               }
+            }
+
+            if (id == last) is_invalid = true;
+            if (!is_invalid) break;
+         }
+      } else {
+         if (!(sensor[0] >= 'A' && sensor[0] <= 'E')) {
+            return luaL_error(L, "Invalid sensor name provided");
+         }
+         id.bank = sensor[0];
          auto result = std::from_chars(&sensor[1], sensor + strlen(sensor), id.index);
          if (result.ec == std::errc::invalid_argument) {
             return luaL_error(L, "Invalid sensor name provided");
          }
       }
+      last = id;
+      int offset = lua_tointeger(L, 3);
+      user::log("Routing the train %d to %c%d%+d\r\n", train_id, id.bank, id.index, offset);
       marklin->invoke<rpc_wrapper::marklin::ControlTrain>(TrainControl{
             .cmd{
                   .set_destination = 1,
@@ -220,7 +250,6 @@ static int l_tc_ctl(lua_State* L) {
                   .offset_mm = (int16_t)offset,
             },
       });
-      std::printf("Routing the train to %s%+d\r\n", sensor, offset);
    } else if (!strcmp(ctl, "remove")) {
       marklin->invoke<rpc_wrapper::marklin::ControlTrain>(TrainControl{.cmd{
             .remove = 1,

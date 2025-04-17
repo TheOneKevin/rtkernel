@@ -267,7 +267,7 @@ TrackGraph::iterator TrackGraph::get_boundary(int id, bool is_exit) {
    return iterator{&track_[idx], std::nullopt};
 }
 
-TrackGraph::RouteResult TrackGraph::dijkstra(RouteStart src, iterator dest) {
+TrackGraph::RouteResult TrackGraph::dijkstra(uint8_t train, RouteStart src, iterator dest) {
    if ((!src.forward) && (!src.reverse)) {
       throw std::invalid_argument{"nullptr src iterator"};
    } else if (!dest) {
@@ -325,11 +325,14 @@ TrackGraph::RouteResult TrackGraph::dijkstra(RouteStart src, iterator dest) {
          break;
       }
 
+      // Dead end
+      if (curr.node->type == NODE_EXIT) continue;
+
       // Collect the forward edges, only branch node has two edges
       int edge_size = (curr.node->type == NODE_BRANCH) ? 2 : 1;
       for (int i = 0; i < edge_size; ++i) {
          track_edge const* edge = &curr.node->edge[i];
-         if (!edge->dest) continue;
+         if (edge->dest->type == NODE_NONE) continue;
 
          int new_cost = curr.cost + edge->dist;
          int dest_idx = edge->dest - track_;
@@ -361,8 +364,8 @@ bool TrackGraph::push_segment(uint8_t train, Segment segment) {
             success = false;
             break;
          }
-         if (!success) break;
       }
+      if (!success) break;
    }
 
    if (success) {

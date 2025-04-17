@@ -167,6 +167,8 @@ void NotifySensorData(RawSensorData raw) {
          const SensorId id{.bank = (char)(bank + 'A'), .index = (unsigned char)(i + 1)};
          const tick_t time = raw.time;
          std::erase_if(sensors.states[bank][i].waiting_seqs, [time, id](SensorWaiter x) {
+            // Should never timeout on a sensor with payload = 2
+            if (x.payload == 2) return false;
             bool expired = (x.ttl < time);
             if (expired) {
                get_train_by_id(map_seq2train[x.id]).on_sensor_miss(id, x.payload);
