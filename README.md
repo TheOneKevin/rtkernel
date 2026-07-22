@@ -55,9 +55,12 @@ underneath it:
 
 ## Documentation
 
+> :warning: **Disclosure** :warning: Parts of the documentation are generated with Claude. They have all been independently reviewed and edited by me for accuracy. The most detailed documentation is reading the code.
+
 | Document | What's in it |
 | --- | --- |
 | [docs/kernel.md](docs/kernel.md) | **Kernel design.** Boot flow, tasks/threads, scheduling and real-time characteristics, syscalls, SRR IPC, events, and virtual memory (with the full memory map). |
+| [docs/boot.md](docs/boot.md) | **Boot and image loading.** The hand-rolled first-stage loader, the `kernel8.img` layout, how the image and TAR initrd are assembled, ELF loading and initial page tables, and the `LoaderData` handoff to the kernel. |
 | [docs/runtime-abi.md](docs/runtime-abi.md) | **Userspace runtime and library ports.** The per-program startup harness, the ABI shims, stdio-as-RPC, the static/non-PIE linking model, crash traces, and the mimalloc / libc / libc++ / libunwind / Lua ports. |
 | [docs/writing-a-service.md](docs/writing-a-service.md) | **Writing a system service.** The type-safe RPC framework, the name server, deferred replies, and how to register and launch a service. |
 | [docs/writing-a-program.md](docs/writing-a-program.md) | **Writing a user program.** The available libraries and runtime, the `add_user_program` build factory, spawning child tasks, and a worked example. |
@@ -146,8 +149,6 @@ cd scripts
 
 then attach (`target remote localhost:1234`) and load symbols from
 `build/rtkernel.elf`.
-
----
 
 ## Repository layout
 

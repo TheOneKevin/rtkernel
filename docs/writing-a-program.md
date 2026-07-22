@@ -24,8 +24,6 @@ boot server (an I/O server, the name server, the clock server) that comes up
 - [Running it](#running-it)
 - [See also](#see-also)
 
----
-
 ## Overview
 
 A user program is a task, and a task is an ELF image in the initrd that the
@@ -98,14 +96,11 @@ char*            getenv(const char* name);       // <cstdlib>, backed by the env
 Returning from `main()` (or calling [`user::thread::exit()`](../lib/user/thread.h#L130))
 signals the parent and issues the `Exit()` syscall.
 
----
-
 ## Available libraries
 
-This is the payoff of the runtime port work: a user program gets a genuinely
-modern C++ environment on bare metal. The table summarizes what is available;
-the port details (which upstream project, which patches) are in
-[docs/runtime-abi.md](runtime-abi.md#library-ports).
+A user program gets a genuinely modern C++ environment on bare metal. The table
+summarizes what is available; the port details (which upstream project, which
+patches) are in [docs/runtime-abi.md](runtime-abi.md#library-ports).
 
 | Facility | Available? | Notes |
 | --- | --- | --- |
@@ -198,7 +193,7 @@ namespace user::services {
 bound to a server's TID; you then `invoke<Method>(args...)` on it. The RPC
 framework is described in
 [docs/writing-a-service.md](writing-a-service.md) and
-[docs/kernel.md](kernel/README.md#remote-procedure-calls-rpc).
+[docs/kernel.md](kernel.md#remote-procedure-calls-rpc).
 
 **Task control** ([`user/thread.h`](../lib/user/thread.h)) covers argv/env access,
 child spawning, and exit (see [Spawning child tasks](#spawning-child-tasks)).
@@ -212,8 +207,6 @@ int  user::print(const char* fmt, ...);   // -> stdout (the terminal)
 
 An ordinary program has both channels wired; a system service only has
 `user::log`. Standard `printf` (to `stdout`) works too.
-
----
 
 ## The build factory
 
@@ -266,8 +259,6 @@ build at your program's directory (its `build.cmake` needs to be reachable from
 the userspace CMake tree; existing tools live under
 [userspace/tools](../userspace/tools) and are pulled in from
 [userspace/build.cmake](../userspace/build.cmake)).
-
----
 
 ## Spawning child tasks
 
@@ -326,8 +317,6 @@ threading; there is no shared memory beyond the read-only initrd.
 > just `listen_once()`s for one child-exit RPC, so treat "wait for a specific
 > child" as best-effort.
 
----
-
 ## Worked example: `dmesg`
 
 [dmesg](../userspace/tools/dmesg/dmesg.cc) is the smallest end-to-end tool: it
@@ -367,7 +356,7 @@ void main() {
 }
 ```
 
-Things to notice, all grounded in the APIs above:
+Points to note, all grounded in the APIs above:
 
 - **`who_is("/var/log")`** returns an `rpc::client&`; `client.invoke<Read>(...)`
   is a type-safe RPC that bottoms out on `Send`.
@@ -376,8 +365,6 @@ Things to notice, all grounded in the APIs above:
   [`_user_abi.cc`](../lib/user/_user_abi.cc) before `main()`.
 - **`user::services::delay(5_ticks)`** RPCs the clock server (`/dev/rtc`).
 - **`user::thread::exit()`** ends the task and signals the parent.
-
----
 
 ## Running it
 
@@ -421,13 +408,7 @@ typed command to an initrd path and spawns it the same way.
 
 ---
 
-## See also
-
-- [docs/runtime-abi.md](runtime-abi.md): the per-program harness (`crt0`, the
-  two ABI shims, stdio-over-RPC, the linker model, crash backtraces) and the
-  third-party library ports (mimalloc, libc++, libunwind, libc, Lua).
-- [docs/writing-a-service.md](writing-a-service.md): writing a system service:
-  the `SYSTEM_COMPONENT` shim, the RPC server framework, and registering with the
-  name server.
-- [docs/kernel.md](kernel/README.md): kernel design (tasks, scheduling,
-  IPC, events, virtual memory).
+See [`CONTRIBUTING.md`](../CONTRIBUTING.md) for environment setup,
+[`docs/kernel.md`](kernel.md) for the kernel design,
+[`docs/runtime-abi.md`](runtime-abi.md) for the userspace runtime, and
+[`docs/writing-a-service.md`](writing-a-service.md) for writing a system service.

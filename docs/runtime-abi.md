@@ -6,12 +6,12 @@ build wraps around every executable, and the **third-party library ports**
 (mimalloc, libc++ and its dependencies, and Lua) that make a modern C++
 userspace possible on a freestanding AArch64 target with no host OS underneath.
 
-None of these libraries expect to run without an operating system. Getting them
-to link and run meant two things. First, supplying the handful of primitives
-each one bottoms out on. Second, patching out the parts that assume Linux/macOS
-syscalls, a dynamic loader, threads, locales, or a filesystem. The ports were
-done in the order **mimalloc → libc++ (+ libc, libunwind, libc++abi) → Lua**,
-because each layer depends on the one before it.
+None of these libraries expect to run without an operating system. Making each
+link and run required two things: supplying the handful of primitives it bottoms
+out on, and patching out the parts that assume Linux/macOS syscalls, a dynamic
+loader, threads, locales, or a filesystem. The ports were done in the order
+**mimalloc → libc++ (+ libc, libunwind, libc++abi) → Lua**, since each layer
+depends on the one before it.
 
 - [The runtime stack](#the-runtime-stack)
 - [Per-program harness](#per-program-harness)
@@ -27,8 +27,6 @@ because each layer depends on the one before it.
   - [4. libc++ / libc++abi](#4-libc--libcabi)
   - [5. Lua](#5-lua)
 - [Summary of hacks](#summary-of-hacks)
-
----
 
 ## The runtime stack
 
@@ -63,20 +61,18 @@ add_library(user STATIC ${USER_LIB_SOURCES})
 target_link_libraries(user mimalloc cxx unwind)   # cxx pulls in c (libc)
 ```
 
-**Why the port order matters.** mimalloc must be first because it *interposes*
-`malloc`/`free`/`operator new`/`operator delete` for every layer above it (built
-with `MI_MALLOC_OVERRIDE`). libc and libc++abi/libunwind form the C++ runtime
-that the STL needs. Lua sits on top of a working C++ runtime and heap, so it
-came last.
-
----
+The port order follows the dependency chain. mimalloc must be first because it
+*interposes* `malloc`/`free`/`operator new`/`operator delete` for every layer
+above it (built with `MI_MALLOC_OVERRIDE`). libc and libc++abi/libunwind form the
+C++ runtime the STL needs. Lua sits on top of a working C++ runtime and heap, so
+it comes last.
 
 ## Per-program harness
 
 There is no `execve`, no ELF interpreter, and no libc startup object from a host
 toolchain, so each program gets its own hand-built startup path. The kernel
 loads the ELF, maps its segments, and `eret`s to the ELF entry point. That entry
-point is our own `_start`, not a vendor `crt0.o`.
+point is a custom `_start`, not a vendor `crt0.o`.
 
 ### Entry: `crt0`
 
@@ -108,10 +104,10 @@ point is our own `_start`, not a vendor `crt0.o`.
 }
 ```
 
-Two things worth calling out:
+Two details:
 
 - **`__program_segment_end` is the heap break.** It starts at the base of the
-  lazily-committed heap region the kernel gave us and is bumped by mimalloc's
+  lazily-committed heap region provided by the kernel and is bumped by mimalloc's
   allocator backend (see [mimalloc](#1-mimalloc-the-allocator)). There is no
   `sbrk` syscall. Growth is just a pointer moving into already-reserved,
   fault-committed virtual space.
@@ -219,10 +215,10 @@ ASLR or PIE.
 
 ### Crash stack traces
 
-Printing a symbolized C++ backtrace on a fault or uncaught exception took real
-effort, because it spans the EL0/EL1 boundary and neither side can do it alone.
-The kernel has the fault but not the symbols or the faulting address space; the
-task has the symbols but is no longer running. The pipeline that makes it work:
+Printing a symbolized C++ backtrace on a fault or uncaught exception spans the
+EL0/EL1 boundary, and neither side can do it alone: the kernel has the fault but
+not the symbols or the faulting address space, while the task has the symbols but
+is no longer running. The pipeline:
 
 1. **Frame-pointer chains everywhere.** Both the kernel and userspace are built
    with `-fno-omit-frame-pointer` ([`toolchain.cmake`](../scripts/toolchain.cmake)),
@@ -250,18 +246,16 @@ task has the symbols but is no longer running. The pipeline that makes it work:
    symbols. Uncaught exceptions and non-zero exits reach the same
    `print_stack_trace()` directly from `user::thread::exit()`.
 
-The payoff: a bad memory access in, say, a train coroutine prints a demangled,
-per-frame backtrace to the log ([`dmesg`](../userspace/tools/dmesg/dmesg.cc)),
-resolved entirely on the device.
-
----
+A bad memory access in, say, a train coroutine thus prints a demangled, per-frame
+backtrace to the log ([`dmesg`](../userspace/tools/dmesg/dmesg.cc)), resolved
+entirely on the device.
 
 ## Library ports
 
 Each port follows the same shape in its `build.cmake`. `FetchContent` clones a
 pinned commit, `try_apply_patch` applies a local `.patch`/`*.patch`, overlay
 files are copied in, and the result is compiled with the freestanding userspace
-flags (`-ffreestanding -nostdinc++ -nostdlib++`, our own `--target=aarch64-none-elf`).
+flags (`-ffreestanding -nostdinc++ -nostdlib++`, the project's `--target=aarch64-none-elf`).
 
 ### 1. mimalloc (the allocator)
 
@@ -271,13 +265,13 @@ flags (`-ffreestanding -nostdinc++ -nostdlib++`, our own `--target=aarch64-none-
   [`src/prim/cs452-kernel/prim.cc`](../lib/third-party/mimalloc/src/prim/cs452-kernel/prim.cc)
 
 mimalloc is normally an *OS* allocator: it `mmap`s memory, manages threads, reads
-environment variables, and interposes on the system libc. We keep its front end
-(the fast malloc/free path) and replace its entire OS backend.
+environment variables, and interposes on the system libc. Its front end (the fast
+malloc/free path) is kept; its entire OS backend is replaced.
 
 **The custom OS primitive layer.** mimalloc funnels all OS interaction through a
-small set of `_mi_prim_*` functions. We swap `src/prim/prim.c`'s
-`#include "unix/prim.c"` for a freestanding `cs452-kernel/prim.cc` that maps them
-onto our runtime:
+small set of `_mi_prim_*` functions. `src/prim/prim.c`'s `#include "unix/prim.c"`
+is swapped for a freestanding `cs452-kernel/prim.cc` that maps them onto the
+runtime:
 
 ```cpp
 // The allocator "OS": a bump pointer over the kernel's lazily-committed heap.
@@ -295,7 +289,7 @@ bool _mi_prim_random_buf(void*, size_t)     { return false; } // no entropy sour
 ```
 
 `_mi_prim_mem_init` advertises 4 KiB pages, a 48-bit address space, no
-overcommit, and no partial free, matching what the kernel's VM actually offers.
+overcommit, and no partial free, matching what the kernel's VM offers.
 
 **Patches to sever host dependencies** ([`.patch`](../lib/third-party/mimalloc/.patch)):
 
@@ -321,7 +315,7 @@ overcommit, and no partial free, matching what the kernel's VM actually offers.
   [`libc.patch`](../lib/third-party/libc/libc.patch),
   [`newlib.patch`](../lib/third-party/libc/newlib.patch)
 
-libc++ needs a C library, and we assemble one from three sources.
+libc++ needs a C library, assembled here from three sources.
 embeddedartistry's libc supplies `ctype`/`stdlib`/`stdio`/`string`/`wchar`,
 **openlibm** supplies the math functions (only the handful actually used: `pow`,
 `sqrt`, `fmod`, `exp`, and the `s_*` helpers), and eyalroz's **`printf`** handles
@@ -330,37 +324,35 @@ formatted output. newlib is pulled in *only as a header overlay*. Its `sys/` and
 the embeddedartistry include tree to supply the POSIX/filesystem declarations
 embeddedartistry itself lacked. None of newlib's `.c` is compiled.
 
-> **Why headers-only?** The overlay was added specifically to *improve
-> filesystem support* (commit `3fd481a`). embeddedartistry's own header set was
-> too thin for POSIX/`<filesystem>`: there was no proper `sys/` type layer
-> (`ino_t` and friends), no `<dirent.h>`, and only a hand-written stub
-> `unistd.h` (just `PATH_MAX`, `chdir`, `getcwd`, `pathconf`, `realpath`). libc++'s
-> `<filesystem>` (`directory_iterator`, `operations`) and the shell's directory
-> listing need those declarations to compile and link. Rather than hand-author a
-> full POSIX header tree, we graft in newlib's mature one (its `sys/`/`machine/`
-> types, real `unistd.h`/`time.h`, and so on), replacing the stub `unistd.h`, and
-> add our own [`dirent.h`](../lib/third-party/libc/include/dirent.h) on top. It
-> stays headers-*only* because we still want embeddedartistry's
-> freestanding-friendly *implementations*, not newlib's, which are bound to its
-> `struct _reent` reentrancy model, syscall-stub layer, and build system. (One
-> snag handled in passing: `_SYS__STDINT_H` is defined and newlib's
-> `<sys/_stdint.h>` include is patched out so it doesn't clash with our own
-> `stdint`.)
+The overlay was added to improve filesystem support (commit `3fd481a`).
+embeddedartistry's own header set was too thin for POSIX/`<filesystem>`: no proper
+`sys/` type layer (`ino_t` and friends), no `<dirent.h>`, and only a hand-written
+stub `unistd.h` (just `PATH_MAX`, `chdir`, `getcwd`, `pathconf`, `realpath`).
+libc++'s `<filesystem>` (`directory_iterator`, `operations`) and the shell's
+directory listing need those declarations to compile and link. Rather than
+hand-author a full POSIX header tree, newlib's mature one (its `sys/`/`machine/`
+types, real `unistd.h`/`time.h`) is grafted in over the stub `unistd.h`, with a
+local [`dirent.h`](../lib/third-party/libc/include/dirent.h) added on top. It
+stays headers-*only* because embeddedartistry's freestanding-friendly
+*implementations* are still preferred over newlib's, which are bound to its
+`struct _reent` reentrancy model, syscall-stub layer, and build system.
+(`_SYS__STDINT_H` is defined and newlib's `<sys/_stdint.h>` include patched out so
+it does not clash with the local `stdint`.)
 
 **Key patches:**
 
 - **`FILE` is ours, not newlib's** ([`libc.patch`](../lib/third-party/libc/libc.patch)).
   The built-in `struct __sFILE`/`__sbuf` definitions are deleted from `stdio.h`;
-  `FILE` stays an opaque `__sFILE_fake` that we define as
-  [`_IO_FILE`](#stdio-is-rpc). We add the `extern FILE* stdin/stdout/stderr`
+  `FILE` stays an opaque `__sFILE_fake`, defined as
+  [`_IO_FILE`](#stdio-is-rpc). Added alongside it: the `extern FILE* stdin/stdout/stderr`
   declarations, the `SEEK_*`, `_IO*BF`, and `BUFSIZ` macros, and a `PATH_MAX`.
 - **Weak `calloc`/`realloc`/`reallocf`.** Marked `__attribute__((weak))` so
   mimalloc's implementations win at link time instead of colliding.
 - **`realpath` declared** (and stubbed in the runtime), `putchar`/`putchar_native`
-  removed (we provide our own, routed through the I/O server).
+  removed (a custom one is provided, routed through the I/O server).
 - **newlib header fixes** ([`newlib.patch`](../lib/third-party/libc/newlib.patch)):
   include `_wint_t` in `sys/_types.h`, drop a stray `<sys/_stdint.h>` include that
-  conflicts with our stdint.
+  conflicts with the local stdint.
 
 ### 3. libunwind
 
@@ -368,10 +360,10 @@ embeddedartistry itself lacked. None of newlib's `.c` is compiled.
 - **Files:** [`build.cmake`](../lib/third-party/libunwind/build.cmake),
   [`.patch`](../lib/third-party/libunwind/.patch)
 
-We enable **C++ exceptions and RTTI in userspace** (see the toolchain flags
+**C++ exceptions and RTTI are enabled in userspace** (toolchain flags
 `-fexceptions -frtti -funwind-tables`), so `throw`/`catch` needs a real unwinder
-that reads the `.eh_frame` tables and runs our `cxa_personality`. Crash
-*backtraces*, by contrast, don't use libunwind at all. They walk the
+that reads the `.eh_frame` tables and runs the custom `cxa_personality`. Crash
+*backtraces*, by contrast, do not use libunwind at all; they walk the
 frame-pointer chain manually (see [Crash stack traces](#crash-stack-traces)).
 Patches:
 
@@ -390,14 +382,14 @@ Patches:
   [`libcxx.patch`](../lib/third-party/libcxx/libcxx.patch),
   [`libcpp-repo.patch`](../lib/third-party/libcxx/libcpp-repo.patch)
 
-This is the STL and its ABI runtime. It's built with `_LIBCPP_HAS_NO_THREADS`-style
-baremetal settings, the LLVM unwinder, and our own GCC-compatible
+This is the STL and its ABI runtime, built with `_LIBCPP_HAS_NO_THREADS`-style
+baremetal settings, the LLVM unwinder, and a custom GCC-compatible
 `cxa_personality.cpp`. Notable patches:
 
 - **Coroutines turned back on.** The `_LIBCPP_HAS_NO_COROUTINES` guard is
   commented out in `__config`, and the experimental-coroutines namespace macros
   are redirected into `std::`. The train controller is written with C++
-  coroutines, so this is load-bearing.
+  coroutines, so this is required.
 - **All `operator new`/`operator delete` overloads made `weak`.** Every global
   allocation operator in `<new>` gets `__attribute__((weak))` so mimalloc's
   overrides bind instead of libc++'s, without duplicate-symbol errors.
@@ -418,8 +410,8 @@ baremetal settings, the LLVM unwinder, and our own GCC-compatible
   [`.patch`](../lib/third-party/lua/.patch)
 
 Lua is the init/config interpreter: `initd` runs [`init.lua`](../userspace/services/init.lua)
-to bring the system up. It's the easiest port, because it's already written for
-freestanding C, but it still assumes an OS in a few places. Patches:
+to bring the system up. It is the easiest port: already written for freestanding
+C, though it still assumes an OS in a few places. Patches:
 
 - **Drop OS-dependent standard modules** in `linit.c`: `package` (dynamic
   loading), `coroutine`, `io`, `os`, `math` (would need compiler-rt), and `utf8`
@@ -433,8 +425,6 @@ freestanding C, but it still assumes an OS in a few places. Patches:
 - **No signals / no locale.** `l_signalT` becomes `int`;
   `lua_getlocaledecpoint()` is hard-coded to `'.'`.
 - **Compiled as C++** (`LANGUAGE CXX`) and linked against `cxx` + `mimalloc`.
-
----
 
 ## Summary of hacks
 
@@ -452,8 +442,10 @@ freestanding C, but it still assumes an OS in a few places. Patches:
 | Early boot vs. normal programs | Two ABI shims (`_service_abi.cc` vs `_user_abi.cc`) chosen by `SYSTEM_COMPONENT` |
 | System components have no terminal | Diagnostics via `user::log()` → `/var/log` (read by `dmesg`), falling back to the UART0 kernel console |
 
+---
+
 See [`CONTRIBUTING.md`](../CONTRIBUTING.md) for environment setup,
-[`docs/kernel.md`](kernel/README.md) for the kernel design, and
+[`docs/kernel.md`](kernel.md) for the kernel design, and
 [`docs/writing-a-program.md`](writing-a-program.md) /
 [`docs/writing-a-service.md`](writing-a-service.md) for how to build on this
 runtime.

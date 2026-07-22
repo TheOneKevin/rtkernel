@@ -18,7 +18,7 @@ covers how to write one, grounded in the code that already exists.
 - [Registering and launching a service](#registering-and-launching-a-service)
 - [Cross-references](#cross-references)
 
----
+
 
 ## Overview
 
@@ -46,11 +46,11 @@ Throughout this doc, "the clock server" refers to
 [`userspace/services/rtc/main.cc`](../userspace/services/rtc/main.cc), which is
 built as the program `sbin/clockd`.
 
----
+
 
 ## The RPC framework
 
-Raw [SRR IPC](kernel/README.md#inter-process-communication-ipc) (`Send`/`Receive`/
+Raw [SRR IPC](kernel.md#inter-process-communication-ipc) (`Send`/`Receive`/
 `Reply`) is the only way tasks exchange data, but hand-packing byte buffers is
 tedious and error-prone. Userspace layers a **type-safe RPC framework** over it
 ([`lib/user/rpc.h`](../lib/user/rpc.h),
@@ -196,7 +196,7 @@ event, and the server uses `sender_tid()` inside the deferred handler to remembe
 who to wake, then `defer_reply<Fn>(tid, ...)` when the condition is met. The
 [worked example](#worked-example-the-clock-server) below shows both halves.
 
----
+
 
 ## The name server
 
@@ -256,7 +256,7 @@ namespace user::services {
 }
 ```
 
----
+
 
 ## Anatomy of a service
 
@@ -289,7 +289,7 @@ Every service shares the same skeleton:
 There is no `stdin`/`stdout` involved anywhere; all input and output is RPC and
 `AwaitEvent`.
 
----
+
 
 ## Worked example: the clock server
 
@@ -383,7 +383,7 @@ From the caller's point of view `invoke<Time>()` is an ordinary function call
 that returns a `tick_t`. The `Send`, the block, the deferred wake-up, and the
 reply are all hidden.
 
----
+
 
 ## Registering and launching a service
 
@@ -431,16 +431,14 @@ ordinary programs like the shell). I/O servers have their own binding,
 `initd.spawn_io_server{...}`. Because the topology lives in Lua, adding or
 reordering services needs no recompile of `initd`.
 
----
-
 ## Cross-references
 
 - [docs/runtime-abi.md](runtime-abi.md): the per-program runtime harness. The
   `_service_abi` vs `_user_abi` shims, how `argv`/`env` arrive over RPC, the
   fully-static/fixed-address linking model, and why a system component logs to
   `/var/log` instead of a terminal.
-- [Inter-process communication (IPC)](kernel/README.md#inter-process-communication-ipc)
+- [Inter-process communication (IPC)](kernel.md#inter-process-communication-ipc)
   in the kernel design doc: the Send/Receive/Reply rendezvous primitives that
   the RPC framework is built on.
-- [Remote procedure calls (RPC)](kernel/README.md#remote-procedure-calls-rpc):
+- [Remote procedure calls (RPC)](kernel.md#remote-procedure-calls-rpc):
   the high-level summary this document expands on.

@@ -10,7 +10,7 @@ The project descends from the CS452 real-time kernel assignments (`k1`–`k4`),
 but has since grown a real virtual-memory subsystem, an ELF loader, a name
 server, a POSIX-ish service layer, and a type-safe RPC framework.
 
-Key constants (see [`kernel/include/core/constants.h`](../../kernel/include/core/constants.h)):
+Key constants (see [`kernel/include/core/constants.h`](../kernel/include/core/constants.h)):
 
 - **64** task descriptors (`MaxThreadsNum`)
 - **32** priority levels (`MaxPriorityNum`)
@@ -28,14 +28,12 @@ Key constants (see [`kernel/include/core/constants.h`](../../kernel/include/core
 - [Interrupts and events](#interrupts-and-events)
 - [Virtual memory](#virtual-memory)
 
----
-
 ## Boot flow
 
 1. **Loader** (`loader/`) runs first from the front of `kernel8.img`. It parses
    the device tree and boot arguments, sets up initial page tables, unpacks the
    initrd, and hands a `LoaderData` structure to the kernel.
-2. **`kernel_main`** ([`kernel/core/main.cc`](../../kernel/core/main.cc)) takes over:
+2. **`kernel_main`** ([`kernel/core/main.cc`](../kernel/core/main.cc)) takes over:
    it reclaims the loader's memory, rebuilds the physical-frame database, runs
    C++ static constructors (`.init_array`), and initializes the exception
    vectors, slab allocator, thread pool, and event subsystem.
@@ -49,7 +47,7 @@ The kernel is linked to run in the high half of the address space
 
 ## Tasks and threads
 
-Each task is a `Thread` ([`kernel/include/core/thread.h`](../../kernel/include/core/thread.h))
+Each task is a `Thread` ([`kernel/include/core/thread.h`](../kernel/include/core/thread.h))
 drawn from a fixed pool of 64, allocated via an intrusive free-list. Stripped of
 its methods, the descriptor looks like this:
 
@@ -92,9 +90,12 @@ copied into the new address space lazily, on first schedule, in
 
 ## Scheduling and real-time characteristics
 
-The scheduler ([`thread::schedule`](../../kernel/core/thread.cc)) is **fixed-priority
+The scheduler ([`thread::schedule`](../kernel/core/thread.cc)) is **fixed-priority
 preemptive with round-robin within a priority**:
 
+- Cooperation is required at the kernel level: the kernel does not preempt on
+  its own. Tick-based preemption is driven from userspace, and every kernel
+  entry - including any interrupt - triggers a rescheduling.
 - There is one ready queue per priority level (32 total). Lower numeric
   priority = higher urgency (priority 0 is the most urgent).
 - On every scheduling decision the kernel picks the **highest-priority
@@ -104,10 +105,9 @@ preemptive with round-robin within a priority**:
   a higher-priority task becoming ready, for example when a clock or serial
   interrupt wakes a high-priority driver.
 
-This is what gives the system its real-time character. **The highest-priority
-runnable task always runs**, and blocking is explicit, so worst-case latency is
-bounded by the (short, non-looping) kernel primitives rather than by unbounded
-kernel work. The scheduler and IPC paths are O(1)/O(small) with no dynamic
+This gives the system its real-time property: **the highest-priority runnable
+task always runs**, and blocking is explicit, so worst-case latency is bounded by
+the (short, non-looping) kernel primitives rather than by unbounded kernel work. The scheduler and IPC paths are O(1)/O(small) with no dynamic
 allocation on the hot path. When every queue is empty and no task is
 event-blocked, the kernel declares deadlock and halts; if tasks are merely
 event-blocked it idles.
@@ -120,8 +120,8 @@ tool. An `idle` task (priority 31) reports CPU utilization.
 ## System calls
 
 System calls are AArch64 `svc #imm` traps; the immediate encodes the call
-number. Argument marshalling lives in [`lib/user/private/svc.h`](../../lib/user/private/svc.h)
-and the user-facing wrappers in [`lib/user/syscalls.h`](../../lib/user/syscalls.h).
+number. Argument marshalling lives in [`lib/user/private/svc.h`](../lib/user/private/svc.h)
+and the user-facing wrappers in [`lib/user/syscalls.h`](../lib/user/syscalls.h).
 The complete set (`SYSCALL_LIST_MACRO` in `constants.h`) is deliberately small:
 
 | Syscall | Purpose |
@@ -136,7 +136,7 @@ The complete set (`SYSCALL_LIST_MACRO` in `constants.h`) is deliberately small:
 | `Reply(tid, reply, rplen)` | Reply to a sender, unblocking it |
 | `AwaitEvent(event)` | Block until a hardware/virtual event fires |
 
-Kernel-side implementations are in [`kernel/core/syscall.cc`](../../kernel/core/syscall.cc).
+Kernel-side implementations are in [`kernel/core/syscall.cc`](../kernel/core/syscall.cc).
 Return values are delivered by writing the saved `x0` of the blocked task.
 
 ## Inter-process communication (IPC)
@@ -197,14 +197,14 @@ FIFO order, giving predictable service.
 ## Remote procedure calls (RPC)
 
 Raw SRR is verbose, so userspace layers a **type-safe RPC framework** on top of
-it ([`lib/user/rpc.h`](../../lib/user/rpc.h)). Server methods are ordinary C++
+it ([`lib/user/rpc.h`](../lib/user/rpc.h)). Server methods are ordinary C++
 functions, arguments are serialized and dispatched by a compile-time hash of the
 handler's name, and results are returned transparently to the caller. This is
 how the name server, clock server, serial I/O, filesystem, and train commands
 are all expressed.
 
 The RPC framework is documented in
-[`docs/writing-a-service.md`](../writing-a-service.md), since it is the
+[`docs/writing-a-service.md`](writing-a-service.md), since it is the
 foundation for building userspace services. That covers deferred replies, the
 name server, and the notifier/server driver pattern.
 
@@ -213,7 +213,7 @@ name server, and the notifier/server driver pattern.
 Hardware interrupts are handled through the **`AwaitEvent`** mechanism, which
 keeps device policy in userspace. A driver task calls `AwaitEvent(event)` and
 blocks in `EVENT_WAIT`. When the corresponding IRQ fires, the kernel's interrupt
-handler ([`kernel/platform/irq.cc`](../../kernel/platform/irq.cc)) calls
+handler ([`kernel/platform/irq.cc`](../kernel/platform/irq.cc)) calls
 `event::handle(event, data)`, which unblocks every task waiting on that event
 and delivers the data word as the syscall return value.
 
@@ -234,7 +234,7 @@ the UART3 CTS handshake line.
 ## Virtual memory
 
 Each task has a full private AArch64 4-level page table
-([`kernel/core/vm.cc`](../../kernel/core/vm.cc), [`kernel/include/core/vm.h`](../../kernel/include/core/vm.h)).
+([`kernel/core/vm.cc`](../kernel/core/vm.cc), [`kernel/include/core/vm.h`](../kernel/include/core/vm.h)).
 The design:
 
 - **Address spaces** are collections of **regions**, where a region is a
@@ -268,8 +268,8 @@ The design:
 
 **Memory map.** Every task sees the same fixed layout in the low half
 (`TTBR0`); the kernel occupies the high half (`TTBR1`), shared across all tasks.
-Addresses are from [`kernel/include/core/constants.h`](../../kernel/include/core/constants.h)
-and [`lib/user/linker.ld`](../../lib/user/linker.ld).
+Addresses are from [`kernel/include/core/constants.h`](../kernel/include/core/constants.h)
+and [`lib/user/linker.ld`](../lib/user/linker.ld).
 
 _User address space (`TTBR0`, private per task):_
 
@@ -291,13 +291,13 @@ _Kernel address space (`TTBR1`, shared):_
 | Recursive page tables | L0 slot `511` | self-map; lets the kernel edit any task's tables by VA |
 
 Data/instruction aborts are decoded and reported by the exception layer
-([`kernel/platform/exception.cc`](../../kernel/platform/exception.cc)). A
+([`kernel/platform/exception.cc`](../kernel/platform/exception.cc)). A
 lazy-commit fault in a committable region is satisfied transparently, while a
 genuine fault is surfaced with a decoded ISS.
 
 ---
 
-See the top-level [`README.md`](../../README.md) for build/run instructions,
-[`docs/runtime-abi.md`](../runtime-abi.md) for the userspace runtime and library
-ports, and [`docs/writing-a-service.md`](../writing-a-service.md) /
-[`docs/writing-a-program.md`](../writing-a-program.md) for building on the kernel.
+See the top-level [`README.md`](../README.md) for build/run instructions,
+[`docs/runtime-abi.md`](runtime-abi.md) for the userspace runtime and library
+ports, and [`docs/writing-a-service.md`](writing-a-service.md) /
+[`docs/writing-a-program.md`](writing-a-program.md) for building on the kernel.
