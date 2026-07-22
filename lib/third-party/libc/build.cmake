@@ -4,8 +4,8 @@
 
 FetchContent_Declare(
    newlib_overlay_repo
-   GIT_REPOSITORY https://github.com/bminor/newlib.git
-   GIT_TAG newlib-4.5.0
+   GIT_REPOSITORY  https://sourceware.org/git/newlib-cygwin.git
+   GIT_TAG 5e5e51f1dc56a99eb4648c28e00d73b6ea44a8b0
    # GIT_SHALLOW 1
    EXCLUDE_FROM_ALL
 )

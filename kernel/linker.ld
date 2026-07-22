@@ -15,10 +15,10 @@ SECTIONS
    {
       *(.rodata*)
       *(.gnu.linkonce.r.*)
-      init_array_start_ = .;
+      __init_array_start = .;
       KEEP (*(SORT(.init_array.*)))
       KEEP (*(.init_array ))
-      init_array_end_ = .;
+      __init_array_end = .;
    }
 
    .data ALIGN (4K) :

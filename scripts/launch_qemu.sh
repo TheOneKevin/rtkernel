@@ -2,7 +2,7 @@
 
 # Grab the QEMU binary, depends on if we're in WSL or not
 QEMU_BINARY=""
-if grep -qi microsoft /proc/version; then
+if [ -f /proc/version ] && grep -qi microsoft /proc/version; then
 	QEMU_BINARY=qemu-system-aarch64.exe
 	export QEMU_IP=$(cat /etc/resolv.conf | grep nameserver | awk '{print $2}')
 else

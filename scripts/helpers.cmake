@@ -155,9 +155,13 @@ function(validate_tool common_name compiler validator)
 endfunction()
 
 function(try_detect_tools)
+   # NOTE: Homebrew's llvm@17 is listed first so that on macOS we pick its
+   # `clang++` over Apple's `/usr/bin/clang++`. Apple Clang also reports version
+   # 17 (passing the validator) but emits LTO bitcode that Homebrew's llvm-ar
+   # cannot read, producing a broken, mismatched toolchain.
    set(CLANG_HINT_PATHS
-      /usr/bin/
       /opt/homebrew/opt/llvm@17/bin/
+      /usr/bin/
    )
 
    # Find clang only when we disable override
